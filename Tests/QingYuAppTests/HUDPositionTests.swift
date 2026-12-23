@@ -8,8 +8,8 @@ final class HUDPositionTests: XCTestCase {
 
     func testDefaultAndResizeWithoutDrift() {
         let initial = HUDPosition.frame(for: pill, in: screen, position: nil)
-        XCTAssertEqual(initial.midX, screen.midX)
-        XCTAssertEqual(initial.minY, screen.minY + 64)
+        XCTAssertEqual(initial.maxX, screen.maxX - HUDPosition.defaultRightMargin)
+        XCTAssertEqual(initial.minY, screen.minY + HUDPosition.defaultBottomMargin)
         let dropped = initial.offsetBy(dx: 380, dy: 512)
         let position = HUDPosition(frame: dropped, visible: screen, display: 12)
         for size in [NSSize(width: 160, height: 84), NSSize(width: 660, height: 600)] {

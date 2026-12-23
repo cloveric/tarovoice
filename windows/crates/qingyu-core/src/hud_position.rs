@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 /// Default distance (in logical/screen pixels) from the HUD bottom edge to the work-area bottom.
 pub const DEFAULT_HUD_BOTTOM_MARGIN: f64 = 64.0;
 
+/// Default distance from the HUD right edge to the work-area right edge.
+pub const DEFAULT_HUD_RIGHT_MARGIN: f64 = 24.0;
+
 /// Screen rectangle in standard Windows / egui top-down coordinates (`+x` right, `+y` down).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,8 +69,10 @@ impl HUDPosition {
     }
 
     /// Computes a clamped panel rectangle inside `visible`.
-    /// When `position` is `None`, centers horizontally and places the bottom edge
-    /// `64.0` units above `visible.bottom()` (clamped into `visible`).
+    /// When `position` is `None`, sits in the bottom-right corner:
+    /// `DEFAULT_HUD_RIGHT_MARGIN` from the right edge and `DEFAULT_HUD_BOTTOM_MARGIN`
+    /// above `visible.bottom()` (clamped into `visible`) so the HUD stays clear of
+    /// the input field it was opened over.
     pub fn frame_for(
         width: f64,
         height: f64,
@@ -76,10 +81,12 @@ impl HUDPosition {
     ) -> ScreenRect {
         let dx = (visible.width - width).max(0.0);
         let dy = (visible.height - height).max(0.0);
-        let x = position.map_or(0.5, |p| p.x_frac) * dx;
-        let y = match position {
-            Some(p) => p.y_frac * dy,
-            None => dy - DEFAULT_HUD_BOTTOM_MARGIN,
+        let (x, y) = match position {
+            Some(p) => (p.x_frac * dx, p.y_frac * dy),
+            None => (
+                dx - DEFAULT_HUD_RIGHT_MARGIN,
+                dy - DEFAULT_HUD_BOTTOM_MARGIN,
+            ),
         };
         ScreenRect {
             x: visible.x + x.round().clamp(0.0, dx),

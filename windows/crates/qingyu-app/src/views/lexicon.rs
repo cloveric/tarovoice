@@ -617,7 +617,7 @@ pub fn render_editor_modal(ctx: &egui::Context, theme: &Theme, state: &mut AppSt
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     ui.label(RichText::new(ui_text("标准词条")).font(theme.font(TypeScale::Action)).color(theme.ink_secondary));
-                    styled_text_edit(
+                    let term_resp = styled_text_edit(
                         ui,
                         theme,
                         &mut modal.term,
@@ -626,6 +626,9 @@ pub fn render_editor_modal(ctx: &egui::Context, theme: &Theme, state: &mut AppSt
                         iw,
                         None,
                     );
+                    if std::mem::take(&mut modal.focus_term) {
+                        term_resp.request_focus();
+                    }
                     if !draft.term.is_empty() {
                         ui.label(
                             RichText::new(ui_text_fmt(

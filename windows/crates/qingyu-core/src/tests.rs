@@ -1672,8 +1672,8 @@ fn paraformer_setup_is_independent_of_other_models() {
 fn test_hud_position_default_roundtrip_and_clamp() {
     let work = ScreenRect::new(0.0, 0.0, 1920.0, 1040.0);
     let default_frame = HUDPosition::frame_for(400.0, 100.0, work, None);
-    assert_eq!(default_frame.x, 760.0);
-    assert_eq!(default_frame.bottom(), 1040.0 - 64.0);
+    assert_eq!(default_frame.x, 1920.0 - 400.0 - DEFAULT_HUD_RIGHT_MARGIN);
+    assert_eq!(default_frame.bottom(), 1040.0 - DEFAULT_HUD_BOTTOM_MARGIN);
 
     // Secondary monitor with offset origin.
     let monitor2 = ScreenRect::new(1920.0, 100.0, 1280.0, 720.0);

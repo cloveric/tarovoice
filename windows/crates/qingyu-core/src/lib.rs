@@ -37,7 +37,9 @@ pub use formatter::{
     format_chinese_cardinal, parse_chinese_cardinal, ChineseFormatter, FormatOutput,
     NEGATION_TOKENS,
 };
-pub use hud_position::{HUDPosition, ScreenRect, DEFAULT_HUD_BOTTOM_MARGIN};
+pub use hud_position::{
+    HUDPosition, ScreenRect, DEFAULT_HUD_BOTTOM_MARGIN, DEFAULT_HUD_RIGHT_MARGIN,
+};
 pub use i18n::{
     apply_windows_terminology, current_interface_language, resolved_interface_language,
     set_interface_language, set_system_languages, set_windows_terminology, translation_count, ui_text, ui_text_fmt,

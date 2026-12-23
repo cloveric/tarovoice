@@ -18,11 +18,16 @@ struct HUDPosition {
         y = fraction(frame.minY - visible.minY, visible.height - frame.height)
     }
 
+    /// Gaps from the visible-frame edges before the user moves the panel. The HUD
+    /// defaults to the bottom-right corner so it never lands on the input field.
+    static let defaultRightMargin: CGFloat = 24
+    static let defaultBottomMargin: CGFloat = 64
+
     static func frame(for size: NSSize, in visible: NSRect, position: Self?) -> NSRect {
         let dx = max(0, visible.width - size.width)
         let dy = max(0, visible.height - size.height)
-        let x = (position?.x ?? 0.5) * dx
-        let y = position.map { $0.y * dy } ?? 64
+        let (x, y) = position.map { ($0.x * dx, $0.y * dy) }
+            ?? (dx - Self.defaultRightMargin, Self.defaultBottomMargin)
         return NSRect(x: visible.minX + min(dx, max(0, x.rounded())),
                       y: visible.minY + min(dy, max(0, y.rounded())),
                       width: size.width, height: size.height)
@@ -158,7 +163,7 @@ struct HUDDragArea: NSViewRepresentable {
 final class FloatingHUDController: NSObject {
     private let panel: EditableHUDPanel
     private let hostingView: NSHostingView<FloatingHUDView>
-    // Shared by all dictations in this run. Relaunching starts at bottom center.
+    // Shared by all dictations in this run. Relaunching starts at the bottom right.
     private var position: HUDPosition?
 
     init(viewModel: AppViewModel) {

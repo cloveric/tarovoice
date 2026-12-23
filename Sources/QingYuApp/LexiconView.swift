@@ -525,6 +525,7 @@ private struct LexiconEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var term: String = ""
+    @FocusState private var termFocused: Bool
     @State private var category: LexiconCategory = .custom
     @State private var aliasesText: String = ""
     @State private var note: String = ""
@@ -569,6 +570,7 @@ private struct LexiconEditorSheet: View {
                 Text(uiText("标准词条")).font(.qingYu(.action, weight: .medium)).foregroundStyle(QingYuTheme.inkSecondary)
                 TextField(uiText("例如：清语输入法 / Qwen3-ASR / 产品评审"), text: $term)
                     .textFieldStyle(.roundedBorder)
+                    .focused($termFocused)
                 if !draftEntry.term.isEmpty {
                     Text(uiText("自动拼音：\(draftEntry.pinyin)   首字母：\(draftEntry.initials)"))
                         .font(.qingYu(.note))
@@ -656,6 +658,9 @@ private struct LexiconEditorSheet: View {
                 aliasesText = entry.aliases.joined(separator: ", ")
                 note = entry.note
                 pinned = entry.pinned
+            } else {
+                // The sheet is not key yet on the first pass; ask for the caret next runloop.
+                DispatchQueue.main.async { termFocused = true }
             }
         }
     }
