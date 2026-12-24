@@ -1341,6 +1341,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var learnFromEdits: Bool = true
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     public var fixSoundAlikes: Bool = true
+    /// Only with a membership: words and associations are the same on all of the owner's devices.
+    public var syncLexicon: Bool = true
+    /// Copied text goes to the owner's other devices. Off until the owner wants it.
+    public var syncClipboard: Bool = false
+    /// Text copied on another device is ready to paste here.
+    public var takeRemoteClipboard: Bool = true
     public var restoreClipboard: Bool = true
     public var guardFocusChange: Bool = true
 
@@ -1604,6 +1610,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         enableAssociations = (try? c.decodeIfPresent(Bool.self, forKey: .enableAssociations)) ?? d.enableAssociations
         maxAssociations = (try? c.decodeIfPresent(Int.self, forKey: .maxAssociations)) ?? d.maxAssociations
         autoLearnCorrections = (try? c.decodeIfPresent(Bool.self, forKey: .autoLearnCorrections)) ?? d.autoLearnCorrections
+        syncLexicon = (try? c.decodeIfPresent(Bool.self, forKey: .syncLexicon)) ?? d.syncLexicon
+        syncClipboard = (try? c.decodeIfPresent(Bool.self, forKey: .syncClipboard)) ?? d.syncClipboard
+        takeRemoteClipboard = (try? c.decodeIfPresent(Bool.self, forKey: .takeRemoteClipboard)) ?? d.takeRemoteClipboard
         learnFromEdits = (try? c.decodeIfPresent(Bool.self, forKey: .learnFromEdits)) ?? d.learnFromEdits
         fixSoundAlikes = (try? c.decodeIfPresent(Bool.self, forKey: .fixSoundAlikes)) ?? d.fixSoundAlikes
         restoreClipboard = (try? c.decodeIfPresent(Bool.self, forKey: .restoreClipboard)) ?? d.restoreClipboard

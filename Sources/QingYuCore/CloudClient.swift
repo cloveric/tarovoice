@@ -15,10 +15,14 @@ public struct CloudMember: Decodable, Equatable, Sendable {
             public var until: Date
             public var renews: Bool
             public var active: Bool
+            public init(source: String, until: Date, renews: Bool, active: Bool) {
+                (self.source, self.until, self.renews, self.active) = (source, until, renews, active)
+            }
         }
         public var active: Bool
         public var until: Date?
         public var sources: [Source]
+        public init(active: Bool, until: Date?, sources: [Source]) { (self.active, self.until, self.sources) = (active, until, sources) }
     }
     public struct Device: Decodable, Equatable, Identifiable, Sendable {
         public var id: String
@@ -26,11 +30,18 @@ public struct CloudMember: Decodable, Equatable, Sendable {
         public var platform: String
         public var lastSeenAt: Date
         public var isThis: Bool
+        public init(id: String, name: String, platform: String, lastSeenAt: Date, isThis: Bool) {
+            (self.id, self.name, self.platform, self.lastSeenAt, self.isThis) = (id, name, platform, lastSeenAt, isThis)
+        }
     }
     public var accountId: String
     public var keyId: String?
     public var membership: Membership
     public var devices: [Device]
+
+    public init(accountId: String, keyId: String?, membership: Membership, devices: [Device]) {
+        (self.accountId, self.keyId, self.membership, self.devices) = (accountId, keyId, membership, devices)
+    }
 }
 
 public struct RemoteRecord: Decodable, Equatable, Sendable {

@@ -8,6 +8,8 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
     /// Name of the device.
     public var from: String
 
+    public init(id: String, text: String, at: Date, from: String) { (self.id, self.text, self.at, self.from) = (id, text, at, from) }
+
     /// 64 KB with everything around it.
     public static let longest = 60_000
 }

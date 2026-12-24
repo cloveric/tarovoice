@@ -191,6 +191,9 @@ final class TextInjector {
         return pb.setString(text, forType: .string)
     }
 
+    /// The last change that dictation made. Nobody copied that, so it stays on this computer.
+    private(set) static var ownChange = -1
+
     static func replaceContents(of pb: NSPasteboard, with text: String, temporary: Bool) -> Int {
         let count = temporary ? pb.prepareForNewContents(with: .currentHostOnly) : pb.clearContents()
         let item = NSPasteboardItem()
@@ -198,6 +201,7 @@ final class TextInjector {
         // Convention shared by clipboard managers, http://nspasteboard.org
         if temporary { item.setData(Data(), forType: .init("org.nspasteboard.TransientType")) }
         pb.writeObjects([item])
+        ownChange = count
         return count
     }
 
@@ -320,7 +324,7 @@ final class TextInjector {
     }
 
     private func restorePasteboard(_ pb: NSPasteboard, items: [SavedPasteboardItem]) {
-        pb.clearContents()
+        Self.ownChange = pb.clearContents()
         guard !items.isEmpty else { return }
         let restored = items.map { saved -> NSPasteboardItem in
             let item = NSPasteboardItem()

@@ -13,6 +13,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     case engines
     case theme
     case history
+    case member
     case permissions
 
     var id: String { rawValue }
@@ -27,6 +28,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .engines: return uiText("识别与润色")
         case .theme: return uiText("主题")
         case .history: return uiText("历史记录")
+        case .member: return uiText("会员与同步")
         case .permissions: return uiText("权限与隐私")
         }
     }
@@ -41,6 +43,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .engines: return "waveform.badge.magnifyingglass"
         case .theme: return "paintpalette"
         case .history: return "clock.arrow.circlepath"
+        case .member: return "arrow.triangle.2.circlepath"
         case .permissions: return "hand.raised"
         }
     }
@@ -341,6 +344,7 @@ final class AppViewModel: ObservableObject {
     let store: LexiconStore
     let pipeline: DictationPipeline
     private let secretStore: SecretStoring
+    let member: MemberAccount
     private let injector = TextInjector()
     private let hotkeyManager = HotkeyManager()
     private let cancelKeyManager = HotkeyManager()
@@ -454,6 +458,9 @@ final class AppViewModel: ObservableObject {
         systemHooksEnabled = enableSystemHooks
         self.store = store
         self.secretStore = resolvedSecrets
+        member = MemberAccount(store: store, server: enableSystemHooks ? MemberAccount.server : nil,
+                               vault: enableSystemHooks ? KeychainMemberVault() : MemoryMemberVault(),
+                               pasteboard: enableSystemHooks ? .general : nil)
         self.pipeline = DictationPipeline(
             store: store,
             secretResolver: { [resolvedSecrets] mode, slot, storage in
@@ -481,10 +488,19 @@ final class AppViewModel: ObservableObject {
         }
 
         if let problem = store.lastPersistenceError { showBanner(problem) }
+        member.isPrivateApp = { [weak self] in self?.pipeline.isPrivateApp(bundleID: $0) ?? true }
+        member.onLexiconChange = { [weak self] in
+            guard let self else { return }
+            // Going back to an older lexicon would also take away what just came from another device.
+            self.lexiconUndoStack.removeAll()
+            (self.entries, self.associations) = (self.store.entries, self.store.associations)
+            self.updateSandboxLiveAssociations()
+        }
         editObserver.onChange = { [weak self] in self?.learn(from: $0) }
         if enableSystemHooks {
             Self.installCommonWords()
             syncLocalAgent()
+            member.start()
             restoreCachedRelease()
             if CommandLine.arguments.contains("--update-failed") {
                 showBanner(uiText("自动更新未完成，已恢复原版本，请前往 GitHub 页面手动下载。"))
@@ -540,6 +556,7 @@ final class AppViewModel: ObservableObject {
 
     func shutDown(keepsUnfinishedAudio: Bool? = nil) {
         editObserver.shutDown()
+        member.stop()
         let keepsAudio = keepsUnfinishedAudio ?? systemHooksEnabled
         // Speech that has no text yet stays on disk and is offered again at the next launch.
         // Recordings from private apps are never kept.
@@ -1140,6 +1157,7 @@ final class AppViewModel: ObservableObject {
         associations = store.associations
         history = store.history
         settings = store.settings
+        member.syncSoon()
         QingYuTheme.currentPalette = settings.palette
         QingYuTheme.largeText = settings.prefersLargeText
         applyAppearance()

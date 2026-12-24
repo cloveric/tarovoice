@@ -33,6 +33,8 @@ struct MainWindowView: View {
                         ThemeView(viewModel: viewModel)
                     case .history:
                         HistoryView(viewModel: viewModel)
+                    case .member:
+                        MemberView(viewModel: viewModel, member: viewModel.member)
                     case .permissions:
                         PermissionsView(viewModel: viewModel)
                     }
@@ -118,7 +120,8 @@ struct MainWindowView: View {
             ViewThatFits(in: .vertical) {
                 navigation(rowHeight: 42)
                 navigation(rowHeight: 37)
-                ScrollView { navigation(rowHeight: 37) }.scrollBounceBehavior(.basedOnSize)
+                navigation(rowHeight: 32)
+                ScrollView { navigation(rowHeight: 32) }.scrollBounceBehavior(.basedOnSize)
             }
             .frame(maxHeight: .infinity, alignment: .top)
 

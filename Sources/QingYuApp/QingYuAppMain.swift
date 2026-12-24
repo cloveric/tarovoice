@@ -268,6 +268,34 @@ private enum PreviewSnapshotRenderer {
             vm.settings.aiPolishEnabled = true
             vm.enginesUI.page = .polish
         }
+        func account(active: Bool) -> CloudMember {
+            func at(_ hours: Double) -> Date { Date(timeIntervalSinceNow: hours * 3600) }
+            let until = at(active ? 720 : -48)
+            return CloudMember(accountId: "demo", keyId: nil, membership: .init(active: active, until: until, sources: [
+                .init(source: "apple", until: until, renews: active, active: active)
+            ]), devices: [
+                .init(id: "1", name: "MacBook Pro", platform: "macos", lastSeenAt: at(0), isThis: true),
+                .init(id: "2", name: "iPhone", platform: "ios", lastSeenAt: at(-0.1), isThis: false),
+                .init(id: "3", name: "Windows PC", platform: "windows", lastSeenAt: at(-20), isThis: false)
+            ])
+        }
+        func signedIn(_ vm: AppViewModel) {
+            vm.settings.syncClipboard = true
+            vm.member.pose(.signedIn, member: account(active: true), clips: [
+                SharedClip(id: "1", text: uiText("明天下午三点半开产品评审会。"), at: Date(timeIntervalSinceNow: -40), from: "iPhone"),
+                SharedClip(id: "2", text: "https://github.com/cloveric/tarovoice", at: Date(timeIntervalSinceNow: -900), from: "Windows PC")
+            ], lastSync: Date())
+        }
+        guard settingsShot("member", section: .member),
+              settingsShot("member-pairing", section: .member, {
+                  $0.member.pose(.pairing(code: "K7QM-3XRD-9TWB", link: "tarovoice://pair/K7QM3XRD9TWB"))
+              }),
+              settingsShot("member-signed-in", section: .member, signedIn),
+              settingsShot("member-signed-in-dark", section: .member, dark: true, signedIn),
+              settingsShot("member-low", section: .member, height: 640, { $0.member.pose(.signedOut, problem: .offline) }),
+              settingsShot("member-ended", section: .member, {
+                  $0.member.pose(.signedIn, member: account(active: false), lastSync: Date(), deletedWords: 34)
+              }) else { return false }
         guard settingsShot("engines-browse", section: .engines, { $0.enginesUI.viewedASR = .aliyunQwen }),
               settingsShot("engines-polish", section: .engines, showPolish),
               settingsShot("engines-polish-dark", section: .engines, dark: true, showPolish),
