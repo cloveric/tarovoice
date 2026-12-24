@@ -1,0 +1,166 @@
+import Foundation
+
+/// Something that was copied on one of the owner's devices.
+public struct SharedClip: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var text: String
+    public var at: Date
+    /// Name of the device.
+    public var from: String
+
+    /// 64 KB with everything around it.
+    public static let longest = 60_000
+}
+
+/// Brings the lexicon of this device and of the owner's other devices together, and hands copied text around.
+/// One call at a time.
+@MainActor public final class SyncEngine {
+    public enum Halt: Error, Equatable {
+        /// More than half of the words are gone here. Only the owner knows whether that was on purpose.
+        case manyDeleted(Int)
+        case unreadable
+        case notSaved
+    }
+
+    public struct Outcome: Sendable {
+        public var changedLexicon = false
+        /// Oldest first.
+        public var clips: [SharedClip] = []
+        public var removedClips: Set<String> = []
+    }
+
+    private let client: CloudClient
+    private let token: String
+    private let key: AccountKey
+    private let device: String
+    private let store: LexiconStore
+    private let file: URL
+    private var sync: LexiconSync
+    /// The owner said that the words may go everywhere.
+    public var deletionsAreMeant = false
+
+    public init(client: CloudClient, token: String, key: AccountKey, accountID: String, device: String, store: LexiconStore) {
+        (self.client, self.token, self.key, self.device, self.store) = (client, token, key, device, store)
+        file = store.dataDirectory.appendingPathComponent("sync.json")
+        let account = "\(accountID) \(key.id)"
+        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(SyncState.self, from: $0) }
+        sync = LexiconSync(key: key, state: saved?.account == account ? saved! : SyncState(account: account))
+        if store.lostWords { startOver() }
+    }
+
+    public static func forget(in store: LexiconStore) { try? FileManager.default.removeItem(at: store.dataDirectory.appendingPathComponent("sync.json")) }
+
+    private func save() { try? JSONEncoder().encode(sync.state).write(to: file, options: .atomic) }
+
+    /// Everything the server has comes back, and nothing is deleted there.
+    public func startOver() {
+        sync.state = SyncState(account: sync.state.account)
+        save()
+    }
+
+    /// Goes through all words again, for example after the owner had this off for a while.
+    public func readAgain() {
+        sync.state.since = 0
+        save()
+    }
+
+    /// - Parameter sends: false after the membership ended. What is there can still be fetched for a while.
+    public func run(lexicon: Bool, sends: Bool) async throws -> Outcome {
+        guard !lexicon || store.canReadWords else { throw Halt.unreadable }
+        var outcome = Outcome()
+        try await fetch(lexicon, &outcome)
+        guard lexicon, sends else { return outcome }
+        for _ in 0..<8 {
+            let (sync, entries, rules) = (sync, store.entries, store.associations)
+            let outgoing = try await Task.detached { try sync.outgoing(entries, rules) }.value
+            let deleted = outgoing.count { $0.digest == nil }
+            if deleted > 20, deleted * 2 > sync.state.known.count, !deletionsAreMeant { throw Halt.manyDeleted(deleted) }
+            guard !outgoing.isEmpty else { break }
+            var next = outgoing[...], conflicts: [RemoteRecord] = []
+            while !next.isEmpty {
+                try Task.checkCancellation()
+                var size = 0
+                let part = Array(next.prefix(200).prefix { size += ($0.change.blob?.utf8.count ?? 0) + 100; return size < 700_000 })
+                next = next.dropFirst(part.count)
+                let answer = try await client.push(part.map(\.change), keyID: key.id, token: token)
+                conflicts += self.sync.sent(part, answer)
+                save()
+            }
+            deletionsAreMeant = false
+            if conflicts.isEmpty { break }
+            try take(conflicts, &outcome)
+        }
+        return outcome
+    }
+
+    private func fetch(_ lexicon: Bool, _ outcome: inout Outcome) async throws {
+        let before = sync.state.since
+        // A full download also shows what is missing.
+        var seen: Set<String>? = before == 0 && !sync.state.known.isEmpty ? [] : nil
+        while true {
+            let page = try await client.pull(since: sync.state.since, token: token)
+            if page.reset { seen = [] }
+            seen?.formUnion(page.records.map(\.id))
+            if lexicon { try take(page.records, &outcome) }
+            for record in page.records where record.collection == SyncCollection.clipboard.rawValue {
+                if let clip = read(record) { outcome.clips.append(clip) } else { outcome.removedClips.insert(record.id) }
+            }
+            sync.state.since = page.seq
+            if !page.more { break }
+        }
+        // The server is older than what this device saw, for instance after a backup was put back. That deletes nothing here.
+        if sync.state.since < before, let seen { sync.state.known = sync.state.known.filter { seen.contains($0.key) } }
+        if lexicon, let seen {
+            var (entries, rules) = (store.entries, store.associations)
+            if sync.keepOnly(seen, &entries, &rules) {
+                guard store.takeSynced(entries: entries, associations: rules) else { throw Halt.notSaved }
+                outcome.changedLexicon = true
+            }
+        }
+        save()
+    }
+
+    /// The words first, then the note that they are here. The other way round one could get lost.
+    private func take(_ records: [RemoteRecord], _ outcome: inout Outcome) throws {
+        var (entries, rules, next) = (store.entries, store.associations, sync)
+        if next.take(records, &entries, &rules) {
+            guard store.takeSynced(entries: entries, associations: rules) else { throw Halt.notSaved }
+            outcome.changedLexicon = true
+        }
+        sync = next
+    }
+
+    // MARK: Clipboard
+
+    private struct ClipValue: Codable { var text: String; var at: Int; var from: String }
+
+    private func read(_ record: RemoteRecord) -> SharedClip? {
+        guard let blob = record.blob.flatMap({ Data(base64URL: $0) }), let text = try? key.decrypt(blob, .clipboard, id: record.id),
+              let value = try? JSONDecoder().decode(ClipValue.self, from: text) else { return nil }
+        return SharedClip(id: record.id, text: value.text, at: Date(timeIntervalSince1970: Double(value.at) / 1000), from: value.from)
+    }
+
+    /// The last things that were copied, newest first. They are not kept on the disk.
+    public func clips() async throws -> [SharedClip] {
+        var all: [SharedClip] = [], since = 0
+        while true {
+            let page = try await client.pull(since: since, only: .clipboard, token: token)
+            all += page.records.compactMap(read)
+            since = page.seq
+            if !page.more { return all.reversed() }
+        }
+    }
+
+    /// The same text again only moves to the front.
+    public func share(_ text: String) async throws -> SharedClip {
+        let clip = SharedClip(id: key.recordID(.clipboard, [text]), text: text, at: Date(), from: device)
+        let value = try JSONEncoder().encode(ClipValue(text: text, at: Int(clip.at.timeIntervalSince1970 * 1000), from: device))
+        let blob = try key.encrypt(value, .clipboard, id: clip.id).base64URL
+        _ = try await client.push([SyncChange(collection: .clipboard, id: clip.id, base: 0, blob: blob)], keyID: key.id, token: token)
+        return clip
+    }
+
+    public func remove(_ clip: SharedClip) async throws {
+        _ = try await client.push([SyncChange(collection: .clipboard, id: clip.id, base: 0, blob: nil)], keyID: key.id, token: token)
+    }
+}

@@ -13,6 +13,8 @@ public final class LexiconStore {
     /// Counts failed saves, so a caller can tell whether its own change reached the disk.
     public private(set) var persistenceFailures = 0
     private var unreadable = Set<URL>()
+    /// Some words of the file could not be read. Another device may still have them.
+    private(set) var lostWords = false
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -95,6 +97,19 @@ public final class LexiconStore {
     public func replaceAssociations(_ newAssociations: [AssociationRule]) {
         associations = newAssociations
         saveAssociations()
+    }
+
+    /// Nothing is known about words in a file that cannot be read, so nothing is said to other devices either.
+    var canReadWords: Bool { unreadable.isDisjoint(with: [entriesURL, associationsURL]) }
+
+    /// What other devices changed. False when it did not reach the disk.
+    func takeSynced(entries next: [LexiconEntry], associations rules: [AssociationRule]) -> Bool {
+        guard next == entries || writeJSON(next, to: entriesURL) else { return false }
+        entries = next
+        guard rules == associations || writeJSON(rules, to: associationsURL) else { return false }
+        associations = rules
+        lostWords = false
+        return true
     }
 
     // MARK: - Conflict & Duplicate Detection
@@ -825,6 +840,7 @@ public final class LexiconStore {
         } while FileManager.default.fileExists(atPath: backup.path) && (try? Data(contentsOf: backup)) != data
         guard (try? data.write(to: backup, options: .atomic)) != nil else { return nil }
         unreadable.remove(url)
+        if url == entriesURL || url == associationsURL { lostWords = true }
         lastPersistenceError = uiText("\(url.lastPathComponent) 有 \(rows.count - good.count) 条无法读取，已跳过。原文件备份为 \(backup.lastPathComponent)")
         return good
     }

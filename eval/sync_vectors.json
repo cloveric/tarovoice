@@ -1,0 +1,27 @@
+{
+  "accountKey": "TYUVnPW5FvVRQLnkJFFM94cslPW9LMgTbk_9gQRusko",
+  "keyId": "hWcwGsEKye1BMtp45Xk15w",
+  "recordId": "y4pEV_u2rujIij83WDA6hQ",
+  "recordKey": "JjezPnDPSqW4c4QFCF-1aro8LJb_qqbWrXw5ctFAxhU",
+  "recovered": "hWcwGsEKye1BMtp45Xk15w",
+  "wrapped": "AT4DkSalRFFD9FfQh9jAQ_szKlMixCiEKzAkXp9Hcxa1C5ikaGByMZWHVWdLlRVOceHKMjW6et6CKOVGCw",
+  "decrypted": {
+    "kind": "term",
+    "term": "清语",
+    "aliases": [
+      "轻语",
+      "Qing\"Yu/"
+    ]
+  },
+  "blob": "AVwnxU6ESmds3DRi-pJ_Up9a9g_FS3E0t75J9YajBFels3dSUTFHdIwKYm_MHJYiTbDUR-30Uf3f0MHjJYfYfFZWHbxhR3A0RyRnlEqaOf68EPsth8jnuHievLwmXCYJMdBVW32Uc_e1-0rn6zBp1xvhrKIjKRx3iQOTdNHaYNtBUfR4049Zo7OoRXtsXu5Oh8akhly8L7RGP8dGlw",
+  "received": "hWcwGsEKye1BMtp45Xk15w",
+  "sealed": "m4iYLZf7-VU-kQDNbBHggRRer9cLp1YhkzQcL1JSXXwBgg0L8lOoFP7h4b4xprkTJ6CFSE4FbmnKyQnDDRbxQvsY6XfllN5vk85L6_EByAKRSqz0tyZ12LCZdL4u",
+  "accountId": "0b7f4f0e-1111-4222-8333-444455556666",
+  "lookup": "cX8R68kU0QN6Aem3erxOoA",
+  "publicKey": "XT5TDJNu0zqEinVzKcw92XFCD6OVDXVYV4FTRAzYfSA",
+  "mark": "9JAkjTmDGF1RkqNAPtGJfLgW_uu1EeQ9u3u5LaaI2Uw",
+  "about": {
+    "name": "书房的 Mac",
+    "platform": "macos"
+  }
+}
