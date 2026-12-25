@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod clipboard;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod edit_observer;
 pub mod hotkey;
@@ -14,12 +15,13 @@ pub mod window_style;
 pub(crate) mod win_util;
 
 pub use audio::{AudioLevelSample, AudioRecorder, MicPermissionStatus, RecordedAudio};
+pub use clipboard::{system_clipboard, Clipboard, ClipboardContents, ClipboardMark, ClipboardWatch, MemoryClipboard};
 pub use edit_observer::EditObserver;
 pub use hotkey::{HotkeyEvent, HotkeyManager};
 pub use injector::{CaretRange, FocusSnapshot, InjectionOutcome, TextInjector};
 pub use local_service::{LocalServiceController, LocalServiceStatus};
-pub use locale::system_ui_languages;
-pub use secrets::{default_secret_store, is_persistent_store_available, WindowsCredentialStore};
+pub use locale::{computer_name, system_ui_languages};
+pub use secrets::{default_secret_store, is_persistent_store_available, MemberVault, WindowsCredentialStore};
 pub use tray::{
     clear_tray_captured_window, last_external_foreground_window, take_tray_captured_window,
     SingleInstanceGuard, SystemTray, TrayEvent,

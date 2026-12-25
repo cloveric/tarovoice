@@ -31,15 +31,24 @@ use qingyu_platform::{
     launch_windows_silent_installer, open_folder, open_system_mic_settings, open_url,
     request_show_main_window, set_app_autostart, system_prefers_dark, take_tray_captured_window,
     wake_window_paint, AudioRecorder, CaretRange, EditObserver, FocusSnapshot, HotkeyEvent,
-    HotkeyManager, InjectionOutcome, LocalServiceController, MicPermissionStatus, MonitorInfo,
-    NativeWindowId, RecordedAudio, SystemTray, TextInjector, TrayEvent,
+    HotkeyManager, InjectionOutcome, LocalServiceController, MemberVault, MicPermissionStatus, MonitorInfo,
+    NativeWindowId, RecordedAudio, SystemTray, TextInjector, TrayEvent, system_clipboard,
 };
 
 use crate::fonts::LOCAL_WORKER_PY;
 use crate::icons::Icon;
 use crate::learning::{LearningNews, LearningNotice};
+use crate::member::MemberAccount;
 use crate::theme::Theme;
 use crate::widgets::{extract_host, is_loopback_host};
+
+/// Something changed on another thread. Works while the main window is hidden too.
+pub(crate) fn wake_interface(ctx: &Mutex<Option<egui::Context>>, hwnd: &AtomicIsize) {
+    if let Some(ctx) = ctx.lock().ok().and_then(|ctx| ctx.clone()) {
+        ctx.request_repaint();
+    }
+    wake_window_paint(hwnd.load(Ordering::SeqCst));
+}
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_UNDO_STEPS: usize = 20;
@@ -55,11 +64,12 @@ pub enum AppTab {
     Engines,
     Theme,
     History,
+    Member,
     Permissions,
 }
 
 impl AppTab {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Sandbox,
         Self::Shortcuts,
         Self::Lexicon,
@@ -68,6 +78,7 @@ impl AppTab {
         Self::Engines,
         Self::Theme,
         Self::History,
+        Self::Member,
         Self::Permissions,
     ];
 
@@ -81,6 +92,7 @@ impl AppTab {
             Self::Engines => ui_text("识别与润色"),
             Self::Theme => ui_text("主题"),
             Self::History => ui_text("历史记录"),
+            Self::Member => ui_text("会员与同步"),
             Self::Permissions => ui_text("权限与隐私"),
         }
     }
@@ -95,6 +107,7 @@ impl AppTab {
             Self::Engines => Icon::Engines,
             Self::Theme => Icon::Theme,
             Self::History => Icon::History,
+            Self::Member => Icon::Sync,
             Self::Permissions => Icon::Permissions,
         }
     }
@@ -637,6 +650,16 @@ impl PreviewRunner {
             "shortcuts_added",
             "sandbox_translation",
             "learning_notice",
+            "member",
+            "member_browser",
+            "member_digits",
+            "member_asking",
+            "member_recovery",
+            "member_no_phone",
+            "member_none",
+            "member_signed_in",
+            "member_low",
+            "member_ended",
         ];
         Self {
             output_dir,
@@ -662,6 +685,7 @@ impl PreviewRunner {
             "shortcuts_added" => egui::vec2(1180.0, 1080.0),
             "onboarding" => egui::vec2(980.0, 740.0),
             "sandbox" | "sandbox_translation" => crate::MAIN_WINDOW_SIZE,
+            "member_low" => egui::vec2(1180.0, 640.0),
             _ => egui::vec2(1180.0, 780.0),
         }
     }
@@ -707,6 +731,12 @@ pub struct AppState {
     pub settings: AppSettings,
     pub ui_preferences: UiPreferences,
     pub project_invitation: crate::invitation::Invitation,
+    pub member: MemberAccount,
+    /// What the owner typed so far. `None`: not asked for.
+    pub recovery_code: Option<String>,
+    /// The device whose removal is being asked about.
+    pub removing_device: Option<String>,
+    seen_synced_changes: u64,
     pub entries: Vec<LexiconEntry>,
     pub associations: Vec<AssociationRule>,
     pub history: Vec<HistoryRecord>,
@@ -935,6 +965,17 @@ impl AppState {
             },
         ));
         let recorder = Arc::new(AudioRecorder::new());
+        let main_hwnd_shared = Arc::new(AtomicIsize::new(0));
+        let wake = {
+            let (ctx, hwnd) = (Arc::clone(&repaint_ctx), Arc::clone(&main_hwnd_shared));
+            move || wake_interface(&ctx, &hwnd)
+        };
+        let (server, vault, clipboard) = if is_preview {
+            (None, MemberVault::memory(), None)
+        } else {
+            (MemberAccount::server(), MemberVault::system(), system_clipboard())
+        };
+        let member = MemberAccount::new(store.clone(), runtime.handle().clone(), server, vault, clipboard, wake);
 
         let system_dark = if is_preview {
             preview_cfg.map_or(dark_flag, |c| c.dark)
@@ -956,7 +997,7 @@ impl AppState {
             tx,
             rx,
             repaint_ctx,
-            main_hwnd_shared: Arc::new(AtomicIsize::new(0)),
+            main_hwnd_shared,
             store,
             pipeline,
             secret_store,
@@ -974,6 +1015,10 @@ impl AppState {
             logo_texture: None,
             settings,
             project_invitation: Default::default(),
+            member,
+            recovery_code: None,
+            removing_device: None,
+            seen_synced_changes: 0,
             ui_preferences,
             entries,
             associations,
@@ -1141,6 +1186,7 @@ impl AppState {
             state.refresh_engine_health();
             state.restore_cached_release();
             state.maybe_auto_check_updates();
+            state.member.start();
         }
 
         state
@@ -1636,6 +1682,12 @@ impl AppState {
             "theme" => self.selected_tab = AppTab::Theme,
             "associations" => self.selected_tab = AppTab::Associations,
             "history" => self.selected_tab = AppTab::History,
+            _ if screen.starts_with("member") => {
+                self.selected_tab = AppTab::Member;
+                self.settings.sync_clipboard = screen == "member_signed_in";
+                self.recovery_code = (screen == "member_recovery").then(|| "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345".into());
+                self.member.pose(crate::views::member::pose(screen));
+            }
             "history_revision" => {
                 self.selected_tab = AppTab::History;
                 if let Some(item) = self.history.first_mut() {
@@ -1654,11 +1706,28 @@ impl AppState {
         if let Ok(guard) = self.store.lock() {
             self.settings = guard.settings.clone();
             self.ui_preferences = guard.ui_preferences.clone();
-            self.entries = guard.entries.clone();
-            self.associations = guard.associations.clone();
             self.history = guard.history.clone();
             self.learned = guard.learned.clone();
+            if self.entries != guard.entries || self.associations != guard.associations {
+                self.entries = guard.entries.clone();
+                self.associations = guard.associations.clone();
+                self.member.sync_soon();
+            }
         }
+    }
+
+    /// Words that other devices changed.
+    fn take_synced_words(&mut self) {
+        let Ok(store) = self.store.try_lock() else { return };
+        if store.synced_changes == self.seen_synced_changes {
+            return;
+        }
+        self.seen_synced_changes = store.synced_changes;
+        (self.entries, self.associations) = (store.entries.clone(), store.associations.clone());
+        drop(store);
+        // Going back to an older lexicon would also take away what just came from another device.
+        self.lexicon_undo_stack.clear();
+        self.update_sandbox_live_associations();
     }
 
     pub fn persist_settings(&mut self) {
@@ -1754,6 +1823,7 @@ impl AppState {
             self.interrupt_recording(ui_text("麦克风已断开或录音中断，只识别了中断前的内容。"));
         }
         self.report_persistence_failure();
+        self.take_synced_words();
 
         let now = Instant::now();
 
@@ -3665,7 +3735,8 @@ impl AppState {
     ) {
         self.last_injection = None;
         self.record_commit_history(session, &raw_text, &text, style);
-        if !self.copy_text(&text) {
+        let copied = if session.is_private_app { self.leave_text(&text) } else { self.copy_text(&text) };
+        if !copied {
             self.show_clipboard_failure(session.engine_location, text);
             self.sync_pending_draft();
             return;
@@ -3825,7 +3896,7 @@ impl AppState {
             }
             InjectionOutcome::PasswordField => {
                 self.last_injection = None;
-                if !self.copy_text(&text) {
+                if !self.leave_text(&text) {
                     self.show_clipboard_failure(session.engine_location, text);
                     return;
                 }
@@ -3846,7 +3917,7 @@ impl AppState {
                 self.last_injection = None;
                 self.record_commit_history(&session, &raw_text, &text, style);
                 // `msg` tells the user the text is on the clipboard, so make sure that is true.
-                if !self.copy_text(&text) {
+                if !self.leave_text(&text) {
                     self.show_clipboard_failure(session.engine_location, text);
                     return;
                 }
@@ -3888,7 +3959,7 @@ impl AppState {
                 let outcome = TextInjector::paste_text(&prompt.text, Some(&prompt.actual), self.settings.restore_clipboard, self.settings.terminal_paste);
                 if matches!(outcome, InjectionOutcome::FocusMismatch) {
                     // Never rewrite the focus-mismatch target to our own HUD if reactivation failed.
-                    let fallback = if self.copy_text(&prompt.text) {
+                    let fallback = if self.leave_text(&prompt.text) {
                         InjectionOutcome::CopiedOnly(ui_text("文本已保存到剪贴板，请按 ⌘V 粘贴。"))
                     } else {
                         InjectionOutcome::Failed(ui_text("剪贴板写入失败，请重试"))
@@ -3902,7 +3973,7 @@ impl AppState {
                 activate_and_wait_for_target(prompt.expected.hwnd);
                 let outcome = TextInjector::paste_text(&prompt.text, Some(&prompt.expected), self.settings.restore_clipboard, self.settings.terminal_paste);
                 if matches!(outcome, InjectionOutcome::FocusMismatch) {
-                    let fallback = if self.copy_text(&prompt.text) {
+                    let fallback = if self.leave_text(&prompt.text) {
                         InjectionOutcome::CopiedOnly(ui_text("文本已保存到剪贴板，请按 ⌘V 粘贴。"))
                     } else {
                         InjectionOutcome::Failed(ui_text("剪贴板写入失败，请重试"))
@@ -3966,7 +4037,7 @@ impl AppState {
             if let Some(last) = matching_last {
                 self.replace_last_commit(last, &raw, CandidateStyle::Raw, &ui_text("已复制原文"));
             } else {
-                let _ = self.copy_text(&raw);
+                let _ = self.leave_text(&raw);
                 if let Some(id) = hid {
                     self.update_history_record(id, &raw, CandidateStyle::Raw);
                 }
@@ -3998,7 +4069,7 @@ impl AppState {
             self.last_injection.clone().filter(|l| l.history_record_id == hid)
         };
         let Some(last) = matching_last else {
-            let _ = self.copy_text(&replacement);
+            let _ = self.leave_text(&replacement);
             if let Some(id) = hid {
                 self.update_history_record(id, &replacement, CandidateStyle::AiPolished);
             }
@@ -4024,7 +4095,7 @@ impl AppState {
         if last.inserted_into_sandbox {
             if last.committed_sandbox_text.as_deref() != Some(self.sandbox_text.as_str()) {
                 if history_style == CandidateStyle::AiPolished {
-                    let _ = self.copy_text(replacement);
+                    let _ = self.leave_text(replacement);
                     self.show_banner(ui_text("试写区已修改，未覆盖后续输入（已复制到剪贴板）"), false);
                 } else {
                     self.show_banner(ui_text("试写区已修改，未覆盖后续输入"), false);
@@ -4061,7 +4132,7 @@ impl AppState {
                         self.dismiss_hud();
                         return;
                     }
-                    let _ = self.copy_text(replacement);
+                    let _ = self.leave_text(replacement);
                     let detail = match outcome {
                         InjectionOutcome::Failed(msg)
                         | InjectionOutcome::NoPermission(msg)
@@ -4088,7 +4159,7 @@ impl AppState {
                 }
             }
         }
-        let _ = self.copy_text(replacement);
+        let _ = self.leave_text(replacement);
         self.show_banner(fallback_banner.to_string(), false);
         self.hud_mode = HUDMode::Error(HUDErrorInfo {
             kind: HUDErrorKind::InjectionFailed,
@@ -4130,7 +4201,7 @@ impl AppState {
         let raw = session.raw_text.clone();
         let style = session.primary_style;
         self.record_commit_history(&session, &raw, &text, style);
-        let _ = self.copy_text(&text);
+        let _ = self.leave_text(&text);
         self.show_banner(ui_text("已保留上一段规则版到历史与剪贴板"), false);
     }
 
@@ -4409,10 +4480,12 @@ impl AppState {
     }
 
     pub fn copy_text(&mut self, text: &str) -> bool {
-        match TextInjector::copy_to_clipboard(text) {
-            Ok(()) => true,
-            Err(_) => false,
-        }
+        TextInjector::copy_to_clipboard(text).is_ok()
+    }
+
+    /// Dictated text that nobody copied, or that is private. It does not go to the owner's other devices.
+    fn leave_text(&mut self, text: &str) -> bool {
+        TextInjector::leave_in_clipboard(text).is_ok()
     }
 
     pub fn copy_history_item(&mut self, id: Uuid, text: &str) {
@@ -4454,6 +4527,9 @@ impl AppState {
             StoreSnapshot::Entries { label, .. } | StoreSnapshot::Associations { label, .. } => label,
         });
         if let Ok(mut guard) = self.store.lock() {
+            if guard.synced_changes != self.seen_synced_changes {
+                return;
+            }
             guard.restore_snapshot(snap);
         }
         self.sync_from_store();
@@ -5744,7 +5820,7 @@ impl AppState {
 
     pub fn copy_unconfirmed_private_text(&mut self) {
         let Some((_, text)) = self.unconfirmed_private_text.clone() else { return };
-        if self.copy_text(&text) {
+        if self.leave_text(&text) {
             self.unconfirmed_private_text = None;
             self.show_banner(ui_text("已复制到剪贴板"), false);
         } else {
@@ -6033,6 +6109,7 @@ impl AppState {
 
     pub fn shutdown(&mut self) {
         self.edit_observer = None;
+        self.member.stop();
         self.end_xasr_preview();
         self.preserve_pending_direct_polish();
         self.set_aside_unfinished();

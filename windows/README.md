@@ -5,7 +5,7 @@
 ## 为什么选纯 Rust + `egui`
 
 - **单一原生可执行文件**：无需打包 Chromium / WebView2 运行时，启动快、常驻内存占用低。
-- **跨平台数据互通**：与 macOS 版共用 `v0.9.5` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1397 条 `en` / `ja` 本地化词条。
+- **跨平台数据互通**：与 macOS 版共用 `v0.9.5` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1469 条 `en` / `ja` 本地化词条。
 - **本机优先 + 按需 AI 润色**：默认本机离线识别与规则整理，可按需一键开启轻量 AI 后端润色（3 档整理程度 + 7 种可选语气风格（含心理咨询） + 3 档标点风格），隐私应用强制退回本机。
 
 在「识别与润色 → 本机识别」选择 X-ASR 后可开启「在输入框实时预览」。默认关闭。直接上屏模式下会将草稿写入支持的输入框，定稿原位替换。输入框不支持时仍在结束后上屏。旧版服务更新 [X-ASR 脚本](../docs/LOCAL_ASR.md#x-asr) 并重启后即可预览，无需重新下载模型。
@@ -14,7 +14,7 @@
 
 | 能力模块 | Windows 实现 |
 | --- | --- |
-| 桌面 UI 与浮窗 | `egui` / `eframe 0.31.1`（`wgpu`），独立「主题」页（4 套配色 × 浅/深色/跟随系统、标准/大字号与静态浮窗预览）、3 步首次引导、8 个主窗口页面、7 状态浮窗与 4 抽屉、桌面浮标与托盘速控面板 |
+| 桌面 UI 与浮窗 | `egui` / `eframe 0.31.1`（`wgpu`），独立「主题」页（4 套配色 × 浅/深色/跟随系统、标准/大字号与静态浮窗预览）、3 步首次引导、10 个主窗口页面、7 状态浮窗与 4 抽屉、桌面浮标与托盘速控面板 |
 | 系统托盘与单实例 | 原生 Win32 `Shell_NotifyIconW`（支持 Explorer 重启 `TaskbarCreated` 自动恢复）、左键弹出速控面板、右键快捷菜单、`CreateMutexW` 单实例唤醒 |
 | 非抢焦点浮窗 | `WS_EX_NOACTIVATE \| WS_EX_TOOLWINDOW \| WS_EX_TOPMOST` + `WM_MOUSEACTIVATE` 子类化；进入候选编辑态时自动允许聚焦 |
 | 全局快捷键 | `WH_KEYBOARD_LL`（忽略 `LLKHF_INJECTED` 与自身注入标记），按 Esc 取消听写，取消按键可自定义。支持 `右 Alt（长按）`、`右 Ctrl × 2`、`Alt + Space`、`Ctrl + Shift + Space`，也能录制单独的左右修饰键、功能键或组合键，选择按住说话或按键切换。翻译和风格可以各录各的键，说完直接上屏译文或对应的风格，在「更多快捷键」里还能继续添加 |
@@ -26,6 +26,16 @@
 | 整理与词库 | 59 条内置词库 + 29 条联想短语、3 档标点风格（标准 / 空格断句 / 极简留空，可选仅聊天生效）、按「场景 / 排版 / 口语整理」分组并标明对 AI 润色是否有效、保护盾（引号/代码/URL/邮箱/路径/IP/`snake_case`/人名/数字/否定词）、原文 Diff 逐项撤销与一键恢复。自动学词和 Mac 版共用规则与测试用例：在输入框里改过的词自动记住，读音很像的词直接改对，拿不准的在词库页问一声，两个开关默认打开 |
 | 多语言与更新 | 自动从 `Sources/QingYuApp/Resources/{en,ja}.lproj/Localizable.strings` 同步简体中文 / English / 日本語，并叠加 Windows 术语；GitHub Releases 自动检查更新，安装版支持应用内 SHA-256 校验与一键静默升级 |
 
+## 会员与同步
+
+和 macOS 版是同一套规则，服务器端的约定见 `eval/sync_vectors.json`（各端逐字节一致）。不登录时不连接服务器。
+
+- **登录**：在默认浏览器里用 Apple 或 Google 登录（OAuth + PKCE）。清语只在登录期间监听 `127.0.0.1` 的一个临时端口，收到答复、取消或满 5 分钟就关闭。
+- **密钥**：登录后先看得到会员和设备。要同步，还得在手机上核对 6 位数字并点「允许」，或者输入恢复码。
+- **保存在哪里**：登录信息和密钥一起存在 Windows 凭据管理器，目标名 `QingYuIME:member`。同步进度在数据目录的 `sync.json`，里面没有词。
+- **剪贴板**：默认关闭。标为保密或不进剪贴板历史的内容、隐私应用里复制的内容，以及听写自己写进剪贴板的文字都不传。收到的文字不进云剪贴板。
+- **测试**：`QINGYU_CLOUD_URL` 可以换成别的服务器。设了 `QINGYU_CLOUD_TEST` 才跑连真服务器的测试。
+
 ## 目录结构
 
 ```text
@@ -33,7 +43,7 @@ windows/
 ├── Cargo.toml                  # Rust workspace（4 个 crate）
 ├── assets/
 │   ├── i18n/{en,ja}.json       # 由 scripts/sync-assets.py 同步生成
-│   ├── icons/                  # qingyu.ico / icon-256.png / tray-32.png
+│   ├── icons/                  # qingyu.ico / icon-256.png / tray-32.png / Apple 与 Google 标志
 │   └── qingyu_local_win.py     # 可选的本机 Qwen3-ASR 常驻推理脚本（127.0.0.1:18412）
 ├── crates/
 │   ├── qingyu-core/            # 纯 Rust 核心：模型、整理、词库、差分、9 个 ASR 客户端、流水线、i18n

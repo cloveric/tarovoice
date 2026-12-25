@@ -29,6 +29,22 @@ pub fn system_ui_languages() -> Vec<String> {
     }
 }
 
+/// The name this computer has in the network settings.
+pub fn computer_name() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows::core::PWSTR;
+        use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
+
+        let mut name = [0u16; 256];
+        let mut len = name.len() as u32;
+        unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, PWSTR(name.as_mut_ptr()), &mut len) }.ok()?;
+        Some(String::from_utf16_lossy(&name[..len as usize])).filter(|name| !name.is_empty())
+    }
+    #[cfg(not(windows))]
+    None
+}
+
 /// Splits a double-NUL-terminated list of UTF-16 strings.
 #[cfg(any(windows, test))]
 fn split_multi_sz(buf: &[u16]) -> Vec<String> {

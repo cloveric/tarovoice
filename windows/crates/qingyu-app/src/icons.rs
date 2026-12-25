@@ -77,6 +77,9 @@ pub enum Icon {
     RecordDot,
     Lightbulb,
     List,
+    Sync,
+    Phone,
+    Monitor,
 }
 
 pub fn icon_for_provider(mode: ASREngineMode) -> Icon {
@@ -383,6 +386,22 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Refresh => {
             paint_arc(painter, p(0.5, 0.5), s * 0.32, -0.35, 1.55 * PI, stroke, 20);
             painter.add(Shape::line(vec![p(0.66, 0.18), p(0.80, 0.34), p(0.60, 0.38)], stroke));
+        }
+        Icon::Sync => {
+            for turn in [0.0, PI] {
+                paint_arc(painter, p(0.5, 0.5), s * 0.33, turn - 0.90 * PI, turn - 0.16 * PI, stroke, 14);
+                let at = |x: f32, y: f32| p(0.5 + x * turn.cos(), 0.5 + y * turn.cos());
+                painter.add(Shape::line(vec![at(0.36, -0.36), at(0.32, -0.13), at(0.09, -0.17)], stroke));
+            }
+        }
+        Icon::Phone => {
+            painter.rect_stroke(r(0.27, 0.10, 0.46, 0.80), cr(0.10), stroke, StrokeKind::Inside);
+            line((0.43, 0.77), (0.57, 0.77), thin);
+        }
+        Icon::Monitor => {
+            painter.rect_stroke(r(0.12, 0.18, 0.76, 0.50), cr(0.07), stroke, StrokeKind::Inside);
+            line((0.50, 0.68), (0.50, 0.82), stroke);
+            line((0.32, 0.83), (0.68, 0.83), stroke);
         }
         Icon::Search => {
             painter.circle_stroke(p(0.45, 0.45), s * 0.27, stroke);
