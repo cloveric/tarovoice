@@ -137,6 +137,7 @@ mod imp {
         ClientToScreen, CreateRectRgn, DeleteObject, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint,
         MonitorFromWindow, RedrawWindow, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
         MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, RDW_INTERNALPAINT, RDW_INVALIDATE,
+        FillRect, GetDC, GetStockObject, ReleaseDC, BLACK_BRUSH, HBRUSH,
     };
     use windows::Win32::System::Memory::{
         SetProcessWorkingSetSizeEx, SETPROCESSWORKINGSETSIZEEX_FLAGS,
@@ -145,7 +146,7 @@ mod imp {
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Controls::{MARGINS, WM_MOUSELEAVE};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        EnableWindow, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+        EnableWindow, GetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
     };
     use windows::Win32::UI::Shell::{
         DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass, ShellExecuteW,
@@ -162,6 +163,7 @@ mod imp {
         SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWNA, SW_SHOWNORMAL,
         WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST,
         WM_RBUTTONDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        GetClientRect, WINDOWPOS, WM_ERASEBKGND, WM_WINDOWPOSCHANGED, WS_EX_LAYERED,
         WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
@@ -175,6 +177,7 @@ mod imp {
 
     const HUD_SUBCLASS_ID: usize = 0x5159;
     const MAIN_SUBCLASS_ID: usize = 0x515A;
+    const SEE_THROUGH_SUBCLASS_ID: usize = 0x515B;
     const MONITORINFOF_PRIMARY: u32 = 1;
     /// Width of the resize handles along the main window, in pixels at 100% scaling.
     const RESIZE_EDGE: i32 = 5;
@@ -184,11 +187,15 @@ mod imp {
 
     static SHOW_MAIN_REQUESTED: AtomicBool = AtomicBool::new(false);
     static DESIRED_TRAY_HIDDEN: AtomicBool = AtomicBool::new(false);
+    /// The floating windows are drawn through DirectComposition.
+    static COMPOSED: AtomicBool = AtomicBool::new(false);
     static MAIN_CLOAKED: AtomicBool = AtomicBool::new(false);
     static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
     /// `true` until the HUD window has forwarded a real cursor position to winit since it was
     /// (re)created or last left by the pointer.
     static HUD_CURSOR_UNPRIMED: AtomicBool = AtomicBool::new(true);
+    /// The HUD kept a WM_MOUSELEAVE to itself since it last heard of the mouse.
+    static HUD_LEAVE_HELD_BACK: AtomicBool = AtomicBool::new(false);
 
     fn wm_show_main() -> u32 {
         static MSG: OnceLock<u32> = OnceLock::new();
@@ -418,6 +425,81 @@ mod imp {
         }
     }
 
+    /// Empty in every colour channel and in alpha, which is what lets the desktop through.
+    unsafe fn empty_ground(hwnd: HWND, dc: HDC) {
+        let mut all = RECT::default();
+        if GetClientRect(hwnd, &mut all).is_ok() {
+            FillRect(dc, &all, HBRUSH(GetStockObject(BLACK_BRUSH).0));
+        }
+    }
+
+    unsafe extern "system" fn see_through_subclass_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        uid: usize,
+        _ref_data: usize,
+    ) -> LRESULT {
+        match msg {
+            WM_ERASEBKGND => {
+                empty_ground(hwnd, HDC(wparam.0 as *mut c_void));
+                return LRESULT(1);
+            }
+            // Before anything else sees it larger, not only once it is painted.
+            WM_WINDOWPOSCHANGED if (*(lparam.0 as *const WINDOWPOS)).flags & SWP_NOSIZE != SWP_NOSIZE => {
+                let dc = GetDC(hwnd);
+                empty_ground(hwnd, dc);
+                ReleaseDC(hwnd, dc);
+            }
+            WM_NCDESTROY => {
+                let _ = RemoveWindowSubclass(hwnd, Some(see_through_subclass_proc), uid);
+            }
+            _ => {}
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
+
+    pub(super) fn prepare_see_through(hwnd: NativeWindowId) {
+        if hwnd == 0 {
+            return;
+        }
+        COMPOSED.store(true, Ordering::SeqCst);
+        enable_per_pixel_transparency(hwnd);
+        let window = HWND(hwnd as *mut c_void);
+        unsafe {
+            let _ = SetWindowSubclass(window, Some(see_through_subclass_proc), SEE_THROUGH_SUBCLASS_ID, 0);
+            let dc = GetDC(window);
+            empty_ground(window, dc);
+            ReleaseDC(window, dc);
+        }
+    }
+
+    pub(super) fn set_click_through(hwnd: NativeWindowId, on: bool) {
+        // An OpenGL window would go blank.
+        if hwnd == 0 || !COMPOSED.load(Ordering::SeqCst) {
+            return;
+        }
+        let window = HWND(hwnd as *mut c_void);
+        // Windows asks for both before a click goes on to another program.
+        let both = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+        unsafe {
+            let now = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+            let next = if on { now | both } else { now & !both };
+            if next != now {
+                SetWindowLongPtrW(window, GWL_EXSTYLE, next as isize);
+                // The mouse moved unseen meanwhile, and a press would count for where it was last seen.
+                HUD_CURSOR_UNPRIMED.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+
+    pub(super) fn window_title(hwnd: NativeWindowId) -> String {
+        let mut buf = [0u16; 128];
+        let len = unsafe { GetWindowTextW(HWND(hwnd as *mut c_void), &mut buf) } as usize;
+        from_wide_slice(&buf[..len.min(buf.len())])
+    }
+
     /// Returns `true` when DWM accepted both the rounded corner preference and the border color
     /// (Windows 11). Windows 10 rejects them, so the caller must keep drawing its own outline.
     pub(super) fn apply_native_rounded_corners(
@@ -541,22 +623,32 @@ mod imp {
         if msg == WM_MOUSEACTIVATE && ref_data == 0 {
             return LRESULT(MA_NOACTIVATE as isize);
         }
+        if matches!(msg, WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN)
+            && HUD_LEAVE_HELD_BACK.swap(false, Ordering::SeqCst)
+        {
+            let _ = ask_for_mouse_leave(hwnd);
+        }
         match msg {
             WM_MOUSELEAVE => {
+                // While a button is held the HUD hears of the mouse wherever it goes, and losing it
+                // now would lose the press.
+                if GetCapture() == hwnd {
+                    HUD_LEAVE_HELD_BACK.store(true, Ordering::SeqCst);
+                    return LRESULT(0);
+                }
                 // Restyling, resizing or (un)cloaking a sibling window can deliver WM_MOUSELEAVE
                 // while the cursor never left the HUD. winit forwards it as `CursorLeft` but keeps
                 // its cached cursor position, so no `CursorMoved` follows when the pointer is still
                 // on the same pixel and egui-winit then drops the next button press on the floor.
-                if cursor_is_over(hwnd) {
-                    let mut track = TRACKMOUSEEVENT {
-                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: hwnd,
-                        dwHoverTime: 0,
-                    };
-                    if TrackMouseEvent(&mut track).is_ok() {
-                        return LRESULT(0);
-                    }
+                //
+                // Held back once only: when the last move went to the window behind, Windows answers
+                // the renewed request with another WM_MOUSELEAVE right away. Posted messages come
+                // before input and painting, so going on like this would stop the HUD for good.
+                if cursor_is_over(hwnd)
+                    && !HUD_LEAVE_HELD_BACK.swap(true, Ordering::SeqCst)
+                    && ask_for_mouse_leave(hwnd)
+                {
+                    return LRESULT(0);
                 }
                 HUD_CURSOR_UNPRIMED.store(true, Ordering::SeqCst);
             }
@@ -585,6 +677,17 @@ mod imp {
             wake_window_paint(MAIN_HWND.load(Ordering::SeqCst));
         }
         result
+    }
+
+    /// Asks for a WM_MOUSELEAVE once the mouse is gone. It comes at once if Windows thinks it already is.
+    fn ask_for_mouse_leave(hwnd: HWND) -> bool {
+        let mut track = TRACKMOUSEEVENT {
+            cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: hwnd,
+            dwHoverTime: 0,
+        };
+        unsafe { TrackMouseEvent(&mut track).is_ok() }
     }
 
     fn cursor_is_over(hwnd: HWND) -> bool {
@@ -1060,6 +1163,34 @@ pub fn enable_per_pixel_transparency(hwnd: NativeWindowId) {
     imp::enable_per_pixel_transparency(hwnd);
     #[cfg(not(windows))]
     let _ = hwnd;
+}
+
+/// For a new window with DirectComposition contents: Windows gives it a white sheet below them, which has to go.
+pub fn prepare_see_through(hwnd: NativeWindowId) {
+    #[cfg(windows)]
+    imp::prepare_see_through(hwnd);
+    #[cfg(not(windows))]
+    let _ = hwnd;
+}
+
+/// Whether the mouse reaches what lies behind the window instead of the window.
+pub fn set_click_through(hwnd: NativeWindowId, on: bool) {
+    #[cfg(windows)]
+    imp::set_click_through(hwnd, on);
+    #[cfg(not(windows))]
+    let _ = (hwnd, on);
+}
+
+pub fn window_title(hwnd: NativeWindowId) -> String {
+    #[cfg(windows)]
+    {
+        imp::window_title(hwnd)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        String::new()
+    }
 }
 
 /// Asks DWM for rounded corners plus a matching 1px border. Returns `false` when the OS does not

@@ -2916,7 +2916,7 @@ checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "qingyu-app"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -2938,7 +2938,7 @@ dependencies = [
 
 [[package]]
 name = "qingyu-cli"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "qingyu-core",
  "qingyu-platform",
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "qingyu-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -2974,7 +2974,7 @@ dependencies = [
 
 [[package]]
 name = "qingyu-platform"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "chrono",
  "cpal",
@@ -4339,8 +4339,6 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "24.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f112f464674ca69f3533248508ee30cb84c67cf06c25ff6800685f5e0294e259"
 dependencies = [
  "android_system_properties",
  "arrayvec",

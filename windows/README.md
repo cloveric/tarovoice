@@ -1,16 +1,16 @@
 # 清语 · QingYu for Windows（TaroVoice）
 
-> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.10.0`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
+> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.10.1`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
 
 ## 为什么选纯 Rust + `egui`
 
 - **单一原生可执行文件**：无需打包 Chromium / WebView2 运行时，启动快、常驻内存占用低。
-- **跨平台数据互通**：与 macOS 版共用 `v0.10.0` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1474 条 `en` / `ja` 本地化词条。
+- **跨平台数据互通**：与 macOS 版共用 `v0.10.1` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1474 条 `en` / `ja` 本地化词条。
 - **本机优先 + 按需 AI 润色**：默认本机离线识别与规则整理，可按需一键开启轻量 AI 后端润色（3 档整理程度 + 7 种可选语气风格（含心理咨询） + 3 档标点风格），隐私应用强制退回本机。
 
 在「识别与润色 → 本机识别」选择 X-ASR 后可开启「在输入框实时预览」。默认关闭。直接上屏模式下会将草稿写入支持的输入框，定稿原位替换。输入框不支持时仍在结束后上屏。旧版服务更新 [X-ASR 脚本](../docs/LOCAL_ASR.md#x-asr) 并重启后即可预览，无需重新下载模型。
 
-## 功能对齐清单（对照 macOS `v0.10.0`）
+## 功能对齐清单（对照 macOS `v0.10.1`）
 
 | 能力模块 | Windows 实现 |
 | --- | --- |
@@ -50,6 +50,7 @@ windows/
 │   ├── qingyu-platform/        # Win32 适配层：凭据、快捷键、录音、焦点/上屏、浮窗样式、托盘、本地服务
 │   ├── qingyu-cli/             # 命令行工具（providers / health / format / transcribe / conflicts / stop-local-service）
 │   └── qingyu-app/             # 纯 Rust egui 桌面应用（QingYu.exe）
+├── vendor/wgpu-hal/            # 打了小补丁的 wgpu-hal，让浮窗可以透明，见 vendor/README.md
 └── scripts/
     ├── sync-assets.py          # 同步并校验 i18n 与 Windows 图标（--check 供 CI 使用）
     ├── build-windows.ps1       # 一键测试、Release 编译、便携 ZIP、NSIS 安装包与 SHA-256
@@ -61,7 +62,7 @@ windows/
 - **快捷键显示与映射**：JSON 内部保留与 macOS 兼容的键名（`rightOptionHold` / `rightControlDoubleTap` / `optionSpace` / `controlShiftSpace`），Windows 界面显示为 `右 Alt（长按）` / `右 Ctrl × 2` / `Alt + Space` / `Ctrl + Shift + Space`，确认上屏为 `Ctrl+Enter`。
 - **远程终端**　先在终端里试一下用哪组键能粘贴。在「快捷键与翻译 → 终端与远程桌面粘贴快捷键」选同一组。默认 Ctrl+V，也支持 Ctrl+Shift+V 和 Shift+Insert。清语按本机前台进程匹配 Windows Terminal、PuTTY、Xshell、MobaXterm、远程桌面等客户端。浏览器中的网页终端和编辑器内嵌终端仍用 Ctrl+V。
 - **未看到文字时**　从桌面浮标的快捷面板或「历史记录」复制本次听写，再使用客户端的粘贴功能。想每次说完都看到「已请求粘贴」和复制图标，可在「快捷键与翻译 → 上屏与取消」打开提示，它只表示快捷键已发出。清语不会追加 Enter 或 Shift+Enter。
-- **只有一颗珠**　Windows 的浮窗不能做成透明，珠下面垫着一张小圆角卡片。Mac 上直接浮在桌面上。
+- **浮窗透明**　默认用 DX12 绘制，浮窗和 Mac 一样直接浮在桌面上。系统不支持，或者用 `--renderer` 换成 `wgpu-auto`、`glow-opaque` 时，浮窗下面会垫一张圆角卡片。
 - **提权窗口（UIPI）**：普通权限运行的清语无法向“以管理员身份运行”的目标窗口自动发送 `Ctrl+V`。检测到该情况时会自动复制文本并提示手动粘贴，不会静默失败。
 - **本机千问推理后端**：macOS 使用 `mlx-qwen3-asr`；Windows 使用 `qingyu_local_win.py`（优先 `qwen-asr`，自动选择 CUDA 或 CPU，其次 `transformers`；保持 `127.0.0.1:18412` 与 `8412` 共用退让协议一致）。
 - **数据目录**：默认位于 `%APPDATA%\QingYuIME`（可通过 `QINGYU_DATA_DIR` 覆盖）；本机模型与 `agent.pid` 默认位于 `%LOCALAPPDATA%\QingYuIME\LocalASR`。
@@ -75,13 +76,13 @@ windows/
 python windows/scripts/sync-assets.py --check
 
 # 2. 运行全部测试并打 Release 包（生成 ZIP、setup.exe 与 SHA256SUMS.txt）
-./windows/scripts/build-windows.ps1 -Version "0.10.0"
+./windows/scripts/build-windows.ps1 -Version "0.10.1"
 ```
 
 产物输出到 `windows/dist/`：
 
-- `QingYu-v0.10.0-win-x64.zip`（免安装便携版）
-- `QingYu-v0.10.0-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
+- `QingYu-v0.10.1-win-x64.zip`（免安装便携版）
+- `QingYu-v0.10.1-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
 - `SHA256SUMS.txt`
 
 ### 从源码直接运行

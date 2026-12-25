@@ -34,9 +34,9 @@ pub use window_style::{
     find_own_window_by_title, is_covered, focus_existing_window_by_title, install_main_window_subclass,
     is_app_autostart_enabled, is_shell_taskbar_window, move_window_no_activate, open_folder,
     open_system_mic_settings, open_url, request_hide_main_window, request_show_main_window,
-    set_app_autostart, set_window_position_no_activate, show_error_dialog, ambient_motion_allowed, system_prefers_dark,
+    prepare_see_through, set_app_autostart, set_click_through, set_window_position_no_activate, show_error_dialog, ambient_motion_allowed, system_prefers_dark,
     take_show_main_requested, wake_window_paint, window_handle_from_raw, window_monitor_work_area,
-    window_rect_physical, MonitorInfo, NativeWindowId,
+    window_rect_physical, window_title, MonitorInfo, NativeWindowId,
 };
 
 pub const INJECTED_EVENT_MARKER: usize = 0x5159_5531;

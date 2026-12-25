@@ -32,3 +32,9 @@ The list of ordinary words (Sources/QingYuApp/Resources/common-words.txt) is bui
   OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
   ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
   DEALINGS IN THE SOFTWARE.
+
+The Windows app is built with a changed copy of wgpu-hal (windows/vendor/wgpu-hal):
+
+- wgpu-hal, https://github.com/gfx-rs/wgpu
+  Copyright (c) 2021 The gfx-rs developers, MIT License or Apache License 2.0
+  Both licences are in that folder, and windows/vendor/README.md says what was changed.

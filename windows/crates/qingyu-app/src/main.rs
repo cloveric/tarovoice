@@ -31,7 +31,7 @@ use qingyu_platform::{
     apply_hud_window_style, apply_native_rounded_corners, confirm_error_dialog, current_monitor_work_area, monitor_at, disable_dwm_blur_behind,
     enable_per_pixel_transparency, find_own_window_by_title, focus_existing_window_by_title,
     install_main_window_subclass, last_external_foreground_window, request_hide_main_window,
-    request_show_main_window, set_window_position_no_activate, show_error_dialog,
+    request_show_main_window, cursor_screen_pos_physical, set_click_through, set_window_position_no_activate, window_rect_physical, show_error_dialog,
     system_ui_languages, take_show_main_requested, take_tray_captured_window,
     window_handle_from_raw, LocalServiceController, NativeWindowId, SingleInstanceGuard,
     TextInjector,
@@ -261,7 +261,15 @@ fn main() {
         .with_decorations(false)
         .with_inner_size(initial_size)
         .with_min_inner_size(min_size);
-    let transparent_root = cfg!(windows) && choice == RendererChoice::GlowTransparent;
+    // Only the floating windows can be seen through, but eframe asks the main one whether it may allow that.
+    #[cfg(windows)]
+    let transparent_root = match choice {
+        RendererChoice::GlowTransparent => true,
+        RendererChoice::WgpuDx12 => cli.render_previews.is_none() && dx12_only() && see_through::enable(is_floating_window),
+        _ => false,
+    };
+    #[cfg(not(windows))]
+    let transparent_root = false;
     if transparent_root {
         viewport = viewport.with_transparent(true);
     }
@@ -382,6 +390,7 @@ fn main() {
                     frames_rendered: 0,
                     suppress_hud_focus_restore_until: None,
                     transparent_root,
+                    clear_floats: transparent_root,
                     dwm_chrome_supported: true,
                     hud_border: None,
                     last_theme_key: None,
@@ -392,6 +401,7 @@ fn main() {
                     main_hwnd: None,
                     main_initialized: false,
                     main_was_cloaked: false,
+                    hud_hwnd: None,
                     hud_hwnd_styled: false,
                     tray_hwnd_styled: false,
                     tray_last_size: vec2(374.0, 360.0),
@@ -502,6 +512,44 @@ fn fit_main_window(work_area: egui::Vec2) -> (egui::Vec2, egui::Vec2) {
     (MAIN_WINDOW_SIZE.min(room), MIN_WINDOW_SIZE.min(room))
 }
 
+/// What a see-through window leaves free around its contents. The shadows fall downwards.
+const SHADOW_ROOM: Margin = Margin { left: 14, right: 14, top: 14, bottom: 22 };
+const HUD_TITLE: &str = "QingYuHUD";
+const TRAY_TITLE: &str = "QingYuTray";
+
+#[cfg(windows)]
+use eframe::wgpu::hal::dx12::see_through;
+
+/// Whether nothing else than DX12 may draw: `WGPU_BACKEND` can ask for something else.
+#[cfg(windows)]
+fn dx12_only() -> bool {
+    eframe::wgpu::Backends::from_env().is_none_or(|b| b == eframe::wgpu::Backends::DX12)
+}
+
+/// Asked for each new window before anything is drawn in it.
+#[cfg(windows)]
+fn is_floating_window(hwnd: isize) -> bool {
+    let hwnd = hwnd as NativeWindowId;
+    let floats = [HUD_TITLE, TRAY_TITLE].contains(&qingyu_platform::window_title(hwnd).as_str());
+    if floats {
+        qingyu_platform::prepare_see_through(hwnd);
+    }
+    floats
+}
+
+/// Id of the parts of a see-through window that are there for the mouse. Nothing noted means all of its contents.
+pub(crate) fn solid_id() -> egui::Id {
+    egui::Id::new("solid_parts")
+}
+
+/// Whether there is nothing at `at`, a place in the window. Outside of it there is nothing to decide.
+fn is_hollow(ctx: &egui::Context, contents: egui::Rect, at: egui::Pos2) -> bool {
+    // A menu or a hint may lie anywhere in the window.
+    let covered = ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| matches!(l.order, egui::Order::Foreground | egui::Order::Tooltip)));
+    let parts: Vec<egui::Rect> = ctx.data(|d| d.get_temp(solid_id())).unwrap_or_else(|| vec![contents]);
+    !covered && ctx.screen_rect().contains(at) && !parts.iter().any(|r| r.contains(at))
+}
+
 struct QingYuEframeApp {
     state: AppState,
     started_ok: Arc<AtomicBool>,
@@ -509,7 +557,10 @@ struct QingYuEframeApp {
     /// Brief expiry window preventing passive-HUD transitions from yanking focus back away from
     /// an async `request_show_main_window` activation; expires automatically so it cannot linger.
     suppress_hud_focus_restore_until: Option<std::time::Instant>,
+    /// The floating windows are made see-through.
     transparent_root: bool,
+    /// And they turned out to be.
+    clear_floats: bool,
     /// Cleared once DWM turns down rounded corners or border colors (Windows 10).
     dwm_chrome_supported: bool,
     hud_border: Option<Color32>,
@@ -521,6 +572,7 @@ struct QingYuEframeApp {
     main_hwnd: Option<NativeWindowId>,
     main_initialized: bool,
     main_was_cloaked: bool,
+    hud_hwnd: Option<NativeWindowId>,
     hud_hwnd_styled: bool,
     tray_hwnd_styled: bool,
     tray_last_size: egui::Vec2,
@@ -566,6 +618,14 @@ impl eframe::App for QingYuEframeApp {
                 self.suppress_hud_focus_restore_until =
                     Some(std::time::Instant::now() + std::time::Duration::from_secs(1));
             }
+        }
+
+        // Windows may refuse when the first one is made. Then they get their card back.
+        #[cfg(windows)]
+        if self.clear_floats && see_through::failed() {
+            self.clear_floats = false;
+            self.hud_hwnd_styled = false;
+            self.tray_hwnd_styled = false;
         }
 
         self.state.tick(ctx);
@@ -713,7 +773,7 @@ impl eframe::App for QingYuEframeApp {
 
 impl QingYuEframeApp {
     fn floating_chrome(&self) -> FloatingChrome {
-        if cfg!(not(windows)) || self.transparent_root {
+        if cfg!(not(windows)) || self.clear_floats {
             FloatingChrome::Painted
         } else if self.dwm_chrome_supported {
             FloatingChrome::Dwm
@@ -724,9 +784,12 @@ impl QingYuEframeApp {
 
     /// Lets DWM draw corners and border of a floating window, or remembers that it cannot.
     fn style_floating_window(&mut self, hwnd: NativeWindowId, dark: bool, border: Color32) {
-        if self.transparent_root {
+        if self.clear_floats {
             enable_per_pixel_transparency(hwnd);
         } else if cfg!(windows) {
+            if self.transparent_root {
+                disable_dwm_blur_behind(hwnd);
+            }
             self.dwm_chrome_supported =
                 apply_native_rounded_corners(hwnd, dark, (border.r(), border.g(), border.b()));
         }
@@ -742,6 +805,7 @@ impl QingYuEframeApp {
             self.last_hud_mode_disc = None;
             self.hud_hwnd_styled = false;
             self.hud_border = None;
+            self.hud_hwnd = None;
             return;
         }
         let cur_disc = std::mem::discriminant(&self.state.hud_mode);
@@ -760,8 +824,8 @@ impl QingYuEframeApp {
             self.state.launcher == LauncherState::Expanded
         };
 
-        let use_transparent = cfg!(not(windows)) || self.transparent_root;
-        let pad: i8 = if use_transparent { 14 } else { 0 };
+        let use_transparent = cfg!(not(windows)) || self.clear_floats;
+        let pad = if use_transparent { SHADOW_ROOM } else { Margin::ZERO };
         let hud_theme = theme.with_floating_chrome(self.floating_chrome());
         let border = if show_live_hud {
             hud_border_color(&hud_theme, &self.state.hud_mode)
@@ -769,7 +833,7 @@ impl QingYuEframeApp {
             hud_theme.floating_border()
         };
         // Below the lowest bar (42 pt) and the narrowest one (the launcher, 130 pt). A larger floor leaves a gap beside its content.
-        let min_est = vec2(96.0, 40.0) + egui::Vec2::splat(2.0 * pad as f32);
+        let min_est = vec2(96.0, 40.0) + pad.sum();
         let est_size = self.state.hud_last_size.max(min_est);
         let mon = self.state.active_monitor();
         let mon_scale = mon.scale_factor.max(1.0) as f64;
@@ -792,10 +856,11 @@ impl QingYuEframeApp {
         // recreation and calls `set_window(_, None)` -> `surfaces.clear()`, which wipes the root
         // surface and panics in `get_current_texture()` whenever the main window is minimized (0x0).
         // `apply_hud_window_style` toggles `WS_EX_NOACTIVATE` and subclass handling in place instead.
+        // The same goes for `with_transparent`.
         let builder = ViewportBuilder::default()
-            .with_title("QingYuHUD")
+            .with_title(HUD_TITLE)
             .with_decorations(false)
-            .with_transparent(use_transparent)
+            .with_transparent(cfg!(not(windows)) || self.transparent_root)
             .with_taskbar(false)
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
@@ -807,10 +872,16 @@ impl QingYuEframeApp {
         let mut panel_actions = Vec::new();
         let mut measured_size = est_size;
         let mut pointer_primary_down = false;
+        // Where the mouse is, seen or not: while it passes through, the window itself is not told.
+        let pointer = self.hud_hwnd.filter(|_| self.clear_floats && !self.state.is_dragging_hud).and_then(|hwnd| {
+            let ((x, y), (left, top, ..)) = (cursor_screen_pos_physical()?, window_rect_physical(hwnd)?);
+            Some((hwnd, vec2((x - left) as f32, (y - top) as f32)))
+        });
 
         ctx.show_viewport_immediate(vp_id, builder, |vctx, _class| {
             hud_theme.apply_to_egui_context(vctx);
             pointer_primary_down = vctx.input(|i| i.pointer.primary_down());
+            vctx.data_mut(|d| d.remove::<Vec<egui::Rect>>(solid_id()));
             if !vctx.memory(|m| m.any_popup_open())
                 && vctx.input_mut(|i| i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, Key::Escape))
             {
@@ -832,7 +903,7 @@ impl QingYuEframeApp {
                 hud_theme.hud_background
             };
             egui::CentralPanel::default()
-                .frame(Frame::new().fill(bg_fill).inner_margin(Margin::same(pad)))
+                .frame(Frame::new().fill(bg_fill).inner_margin(pad))
                 .show(vctx, |ui| {
                     let resp = ui
                         .vertical(|ui| {
@@ -865,7 +936,15 @@ impl QingYuEframeApp {
                             }
                         })
                         .response;
-                    measured_size = resp.rect.size() + vec2(pad as f32 * 2.0, pad as f32 * 2.0);
+                    measured_size = resp.rect.size() + pad.sum();
+                    if let Some((hwnd, at)) = pointer.filter(|_| !pointer_primary_down) {
+                        let hollow = is_hollow(vctx, resp.rect, (at / vctx.pixels_per_point()).to_pos2());
+                        set_click_through(hwnd, hollow);
+                        if hollow {
+                            // Look again soon, or the mouse would never be let back in.
+                            vctx.request_repaint_after_for(std::time::Duration::from_millis(40), ViewportId::ROOT);
+                        }
+                    }
                 });
         });
 
@@ -889,7 +968,8 @@ impl QingYuEframeApp {
             );
             ctx.send_viewport_cmd_to(vp_id, ViewportCommand::InnerSize(cmd_size));
             ctx.send_viewport_cmd_to(vp_id, ViewportCommand::OuterPosition(cmd_pos));
-            if let Some(hwnd) = find_own_window_by_title("QingYuHUD") {
+            self.hud_hwnd = find_own_window_by_title(HUD_TITLE);
+            if let Some(hwnd) = self.hud_hwnd {
                 if editable_changed {
                     apply_hud_window_style(hwnd, editable);
                     self.style_floating_window(hwnd, hud_theme.dark, border);
@@ -931,7 +1011,7 @@ impl QingYuEframeApp {
 
         // Same window, new state (e.g. transcribing -> error): keep the DWM border in step.
         if self.hud_hwnd_styled && self.hud_border.is_some_and(|b| b != border) {
-            if let Some(hwnd) = find_own_window_by_title("QingYuHUD") {
+            if let Some(hwnd) = find_own_window_by_title(HUD_TITLE) {
                 self.style_floating_window(hwnd, hud_theme.dark, border);
                 self.hud_border = Some(border);
             }
@@ -957,11 +1037,13 @@ impl QingYuEframeApp {
             return;
         }
         let opened_at = *self.tray_opened_at.get_or_insert_with(std::time::Instant::now);
-        let use_transparent = cfg!(not(windows)) || self.transparent_root;
-        let pad: i8 = if use_transparent { 8 } else { 0 };
+        let use_transparent = cfg!(not(windows)) || self.clear_floats;
+        let pad = if use_transparent { SHADOW_ROOM } else { Margin::ZERO };
+        // Between the panel and the taskbar, the room for its shadow included.
+        let gap = f64::from((12.0 - pad.bottomf()).max(0.0));
         let tray_theme = theme.with_floating_chrome(self.floating_chrome());
         let panel_w = tray_theme.quick_panel_width();
-        let est_w = (self.tray_last_size.x.max(panel_w + pad as f32 * 2.0)).max(260.0);
+        let est_w = (self.tray_last_size.x.max(panel_w + pad.sum().x)).max(260.0);
         let est_h = self.tray_last_size.y.max(220.0);
         let (ax_phys, ay_phys) = self.state.tray_anchor;
         // The icon's screen, not the cursor's: the open panel must not follow the mouse.
@@ -973,9 +1055,9 @@ impl QingYuEframeApp {
             let x = (ax - sz.x as f64 * 0.5)
                 .clamp(mon.work_area.x + 8.0, (mon.work_area.right() - sz.x as f64 - 8.0).max(mon.work_area.x));
             let y = if ay > 0.0 && ay > mon.work_area.y + mon.work_area.height * 0.5 {
-                (ay - sz.y as f64 - 12.0).max(mon.work_area.y + 8.0)
+                (ay - sz.y as f64 - gap).max(mon.work_area.y + 8.0)
             } else {
-                (mon.work_area.bottom() - sz.y as f64 - 12.0).max(mon.work_area.y + 8.0)
+                (mon.work_area.bottom() - sz.y as f64 - gap).max(mon.work_area.y + 8.0)
             };
             (x, y)
         };
@@ -985,9 +1067,9 @@ impl QingYuEframeApp {
 
         let vp_id = ViewportId::from_hash_of("qingyu_tray");
         let builder = ViewportBuilder::default()
-            .with_title("QingYuTray")
+            .with_title(TRAY_TITLE)
             .with_decorations(false)
-            .with_transparent(use_transparent)
+            .with_transparent(cfg!(not(windows)) || self.transparent_root)
             .with_taskbar(false)
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
@@ -1017,7 +1099,7 @@ impl QingYuEframeApp {
                     Frame::new()
                         .fill(bg_fill)
                         .corner_radius(tray_theme.floating_radius(20))
-                        .inner_margin(Margin::same(pad)),
+                        .inner_margin(pad),
                 )
                 .show(vctx, |ui| {
                     let resp = ui
@@ -1025,7 +1107,7 @@ impl QingYuEframeApp {
                             panel_actions = render_quick_panel(ui, &tray_theme, &self.state, false, true, "tray_panel");
                         })
                         .response;
-                    measured_size = resp.rect.size() + vec2(pad as f32 * 2.0, pad as f32 * 2.0);
+                    measured_size = resp.rect.size() + pad.sum();
                 });
         });
 
@@ -1043,7 +1125,7 @@ impl QingYuEframeApp {
             );
             ctx.send_viewport_cmd_to(vp_id, ViewportCommand::InnerSize(cmd_size));
             ctx.send_viewport_cmd_to(vp_id, ViewportCommand::OuterPosition(cmd_pos));
-            if let Some(hwnd) = find_own_window_by_title("QingYuTray") {
+            if let Some(hwnd) = find_own_window_by_title(TRAY_TITLE) {
                 if !self.tray_hwnd_styled {
                     self.style_floating_window(hwnd, tray_theme.dark, tray_theme.floating_border());
                     let _ = TextInjector::activate_window(hwnd as usize);

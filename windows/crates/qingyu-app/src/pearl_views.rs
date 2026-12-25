@@ -252,6 +252,10 @@ fn recording_ball(ui: &mut Ui, theme: &Theme, what: &Recording, actions: &mut Ve
                     });
                 });
                 let line = line.response.rect;
+                if painted && what.is_desktop {
+                    // Beside the ball there is nothing but its waves.
+                    ui.data_mut(|d| d.insert_temp(crate::solid_id(), vec![touch, line]));
+                }
                 if painted {
                     ui.painter().set(ground, porcelain(ui.painter(), theme, line, capsule(line)));
                 }
@@ -470,6 +474,25 @@ mod tests {
             let moved = press(&theme, Voice::Listening, ball, vec2(60.0, 10.0));
             assert!(matches!(moved.first(), Some(HudAction::DragStarted(_))) && !moved.iter().any(|a| matches!(a, HudAction::StopRecording)), "{moved:?}");
         }
+    }
+
+    #[test]
+    fn beside_the_ball_the_mouse_reaches_what_lies_behind() {
+        let shown = |look, chrome| {
+            let theme = pearl_theme(look, chrome);
+            let what = Recording { voice: Voice::Listening, title: "正在听", elapsed: Some(3.4), action: None, location: EngineLocation::Local, hint: "", loudness: 0.5, is_desktop: true, interactive: true };
+            let mut desk = Desk::new();
+            let mut show = |ui: &mut Ui| recording(ui, &theme, &what, &mut Vec::new());
+            desk.frame(vec![], &mut show);
+            let (rect, words) = desk.frame(vec![], &mut show);
+            let hit = |p: Pos2| !crate::is_hollow(&desk.ctx, rect, p);
+            let y = rect.top() + rect.height() * 0.4;
+            (hit(pos2(rect.center().x, y)), hit(words[0].1.center()), hit(pos2(rect.left() + 30.0, y)), hit(pos2(rect.right() - 30.0, y)))
+        };
+        assert_eq!(shown(RecordingLook::Ball, FloatingChrome::Painted), (true, true, false, false));
+        // A card and a bar have no holes.
+        assert_eq!(shown(RecordingLook::Ball, FloatingChrome::Dwm), (true, true, true, true));
+        assert!(shown(RecordingLook::Bar, FloatingChrome::Painted).2);
     }
 
     #[test]

@@ -6,9 +6,10 @@ members = [
     "crates/qingyu-cli",
     "crates/qingyu-app",
 ]
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/cloveric/tarovoice"
@@ -49,3 +50,7 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# wgpu-hal 24.0.4 with a small addition: floating windows without a card behind them. See vendor/README.md.
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
