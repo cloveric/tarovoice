@@ -428,8 +428,8 @@ impl Inner {
             if opened.elapsed() >= Duration::from_secs(30) {
                 pause = self.pause;
             }
-            let _ = tokio::time::timeout(pause, self.began.notified()).await;
-            pause = (pause * 2).min(Duration::from_secs(60));
+            let began = tokio::time::timeout(pause, self.began.notified()).await.is_ok();
+            pause = if began { self.pause } else { (pause * 2).min(Duration::from_secs(60)) };
         }
     }
 

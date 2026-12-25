@@ -3,7 +3,7 @@
 
 use egui::{pos2, vec2, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, ViewportCommand, ViewportId};
 use qingyu_core::{
-    AppPalette, AppSettings, ASREngineMode, CredentialStorageMode, InterfaceLanguage, PunctuationStyle,
+    AppPalette, AppSettings, ASREngineMode, CredentialStorageMode, InterfaceLanguage, LexiconEntry, PunctuationStyle,
     RewriteIntensity, SceneMode, SecretSlot,
 };
 
@@ -974,4 +974,53 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
     assert!(!page.stored().learn_from_edits && page.stored().fix_sound_alikes);
     page.click_at(pos2(SCREEN.x - 24.0 - 1.0 - 16.0 - 20.0, half.center().y));
     assert!(!page.stored().fix_sound_alikes);
+}
+
+#[test]
+fn what_the_member_page_offers() {
+    let mut page = Page::open(AppTab::Member);
+    assert!(page.shows("词库和联想") && !page.shows("退出登录"));
+    page.state.member.pose(super::member::pose("member_signed_in"));
+    page.frame(Vec::new());
+    assert!(page.shows("退出登录") && page.shows("立即同步") && !page.shows("最近复制") && !page.shows("收到后可直接粘贴"));
+    page.flip("同步剪贴板");
+    assert!(page.stored().sync_clipboard && page.shows("收到后可直接粘贴"));
+    page.flip("收到后可直接粘贴");
+    page.flip("同步词库和联想");
+    assert!(!page.stored().take_remote_clipboard && !page.stored().sync_lexicon);
+
+    page.click("明天下午三点半开产品评审会。");
+    assert_eq!(page.state.status_banner.as_ref().unwrap().0, "已复制到剪贴板");
+
+    // One computer, one phone, one Mac: this computer cannot throw itself out.
+    assert_eq!(page.find("移除").len(), 2);
+    page.click("移除");
+    assert!(page.shows("移除「iPhone」？"));
+    page.click("取消");
+    assert!(!page.shows("移除「iPhone」？") && page.find("移除").len() == 2);
+    page.click("移除");
+    page.click("移除");
+    assert!(page.state.removing_device.is_none());
+}
+
+/// Going back to an older lexicon would delete on every device what has just arrived here.
+#[test]
+fn words_from_another_device_end_the_undo() {
+    let mut page = Page::open(AppTab::Lexicon);
+    page.state.save_entry(LexiconEntry::new("云栖木"));
+    assert!(page.state.latest_undo_label().is_some());
+    let arrives = |page: &Page, term: &str| {
+        let mut store = page.state.store.lock().unwrap();
+        store.entries.push(LexiconEntry::new(term));
+        store.synced_changes += 1;
+    };
+    arrives(&page, "TaroBird 手机版");
+    page.state.undo_lexicon_action();
+    page.state.tick(&page.ctx.clone());
+    let known = |page: &Page, term: &str| page.state.entries.iter().any(|e| e.term == term);
+    assert!(known(&page, "云栖木") && known(&page, "TaroBird 手机版"));
+    page.state.save_entry(LexiconEntry::new("另一个"));
+    arrives(&page, "又一个");
+    page.state.tick(&page.ctx.clone());
+    assert!(page.state.latest_undo_label().is_none() && known(&page, "又一个"));
 }
