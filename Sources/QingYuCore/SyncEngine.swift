@@ -94,7 +94,6 @@ public struct ClipShelf: Sendable {
     }
 
     public struct Outcome: Sendable {
-        public var changedLexicon = false
         /// Oldest first.
         public var clips: [SharedClip] = []
         public var removedClips: Set<String> = []
@@ -109,6 +108,8 @@ public struct ClipShelf: Sendable {
     private var sync: LexiconSync
     /// The owner said that the words may go everywhere.
     public var deletionsAreMeant = false
+    /// Words have just come in. What happens after that, for example while the own ones go out, does not matter to who shows them.
+    public var onLexiconChange: () -> Void = {}
 
     public init(_ session: CloudSession, accountID: String, store: LexiconStore) {
         (self.session, self.store) = (session, store)
@@ -160,7 +161,7 @@ public struct ClipShelf: Sendable {
             }
             deletionsAreMeant = false
             if conflicts.isEmpty { break }
-            try take(conflicts, &outcome)
+            try take(conflicts)
         }
         return outcome
     }
@@ -174,7 +175,7 @@ public struct ClipShelf: Sendable {
             let page = try await client.pull(since: since, full: full && since > 0, token: token)
             if page.reset { (seen, full) = ([], true) }
             seen?.formUnion(page.records.map(\.id))
-            if lexicon { try take(page.records, &outcome) }
+            if lexicon { try take(page.records) }
             for record in page.records where record.collection == SyncCollection.clipboard.rawValue {
                 if let clip = session.read(record) { outcome.clips.append(clip) } else { outcome.removedClips.insert(record.id) }
             }
@@ -188,18 +189,18 @@ public struct ClipShelf: Sendable {
             var (entries, rules) = (store.entries, store.associations)
             if sync.keepOnly(seen, &entries, &rules) {
                 guard store.takeSynced(entries: entries, associations: rules) else { throw Halt.notSaved }
-                outcome.changedLexicon = true
+                onLexiconChange()
             }
         }
         save()
     }
 
     /// The words first, then the note that they are here. The other way round one could get lost.
-    private func take(_ records: [RemoteRecord], _ outcome: inout Outcome) throws {
+    private func take(_ records: [RemoteRecord]) throws {
         var (entries, rules, next) = (store.entries, store.associations, sync)
         if next.take(records, &entries, &rules) {
             guard store.takeSynced(entries: entries, associations: rules) else { throw Halt.notSaved }
-            outcome.changedLexicon = true
+            onLexiconChange()
         }
         sync = next
     }

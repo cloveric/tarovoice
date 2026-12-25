@@ -216,7 +216,9 @@ struct KeychainMemberVault: MemberVault {
             return
         }
         let session = CloudSession(client: client, token: login.token, key: key, device: Self.device.name)
-        engine = SyncEngine(session, accountID: login.accountID, store: store)
+        let engine = SyncEngine(session, accountID: login.accountID, store: store)
+        engine.onLexiconChange = { [weak self] in self?.onLexiconChange() }
+        self.engine = engine
         keyStep = nil
     }
 
@@ -377,7 +379,6 @@ struct KeychainMemberVault: MemberVault {
             do {
                 let first = lastSync == nil
                 let outcome = try await engine.run(lexicon: settings.syncLexicon, sends: isActive)
-                if outcome.changedLexicon { onLexiconChange() }
                 guard self.engine === engine else { return }
                 if first, settings.syncClipboard { clips = try await engine.session.clips() }
                 else { take(outcome) }

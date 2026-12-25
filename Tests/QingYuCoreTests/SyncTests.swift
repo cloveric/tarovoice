@@ -135,6 +135,8 @@ import XCTest
         let store: LexiconStore, name: String, key: AccountKey
         private(set) var engine: SyncEngine
         var clips: [SharedClip] = []
+        /// How often the app was told of new words.
+        private(set) var news = 0
 
         init(_ name: String, _ key: AccountKey, folder: URL, seeds: Bool = false) {
             (self.name, self.key) = (name, key)
@@ -146,6 +148,7 @@ import XCTest
         }
         func restart() { engine = Self.engine(name, key, store) }
         @discardableResult func sync(lexicon: Bool = true, sends: Bool = true) async throws -> SyncEngine.Outcome {
+            engine.onLexiconChange = { [weak self] in self?.news += 1 }
             let outcome = try await engine.run(lexicon: lexicon, sends: sends)
             clips += outcome.clips
             return outcome
@@ -170,8 +173,8 @@ import XCTest
         mac.add("清语", ["轻语"])
         mac.store.replaceAssociations([AssociationRule(trigger: "收到", suggestion: "我马上看。", weight: 12, source: .custom)])
         try await mac.sync()
-        let first = try await phone.sync()
-        XCTAssertTrue(first.changedLexicon)
+        try await phone.sync()
+        XCTAssertEqual(phone.news, 1)
         XCTAssertEqual(phone["清语"]?.aliases, ["轻语"])
         XCTAssertEqual(phone.store.associations.map(\.suggestion), ["我马上看。"])
         XCTAssertEqual(phone.store.associations.first?.source, .custom)
@@ -183,8 +186,8 @@ import XCTest
         let known = FakeCloud.seq
         phone.store.recordUsage(in: "清语真好用")
         XCTAssertGreaterThan(phone["清语"]!.frequency, 1)
-        let again = try await phone.sync()
-        XCTAssertFalse(again.changedLexicon)
+        try await phone.sync()
+        XCTAssertEqual(phone.news, 1)
         XCTAssertEqual(FakeCloud.seq, known)
         let frequency = phone["清语"]!.frequency, id = phone["清语"]!.id
         mac.change("清语") { $0.pinned = true }
@@ -273,6 +276,18 @@ import XCTest
         mac.engine.deletionsAreMeant = true
         try await mac.sync(); try await phone.sync()
         XCTAssertEqual(phone.terms, [])
+    }
+
+    func testNewWordsAreShownEvenIfTheRestGoesWrong() async throws {
+        let mac = device("Mac"), phone = device("iPhone")
+        for i in 0..<30 { mac.add("词\(i)") }
+        try await mac.sync(); try await phone.sync()
+        phone.add("云栖木")
+        try await phone.sync()
+        mac.store.replaceEntries([])
+        do { try await mac.sync(); XCTFail("asks first") } catch { XCTAssertEqual(error as? SyncEngine.Halt, .manyDeleted(30)) }
+        XCTAssertEqual(mac.terms, ["云栖木"])
+        XCTAssertEqual(mac.news, 1)
     }
 
     func testAFileThatCannotBeReadChangesNothingElsewhere() async throws {
