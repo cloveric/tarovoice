@@ -24,6 +24,9 @@ impl Record {
     }
 }
 
+/// Answers instead of the server: status and body. Told the request and how often it came.
+pub type Answer = fn(&str, usize) -> Option<(u16, Value)>;
+
 pub struct State {
     pub records: BTreeMap<String, Record>,
     pub seq: i64,
@@ -32,8 +35,7 @@ pub struct State {
     pub readable: bool,
     pub page_size: usize,
     pub requests: Vec<String>,
-    /// Answers instead of the server: status and body.
-    pub answer: Option<fn(&str, usize) -> Option<(u16, Value)>>,
+    pub answer: Option<Answer>,
     /// The device waiting to be let in.
     pub pairing: Option<Value>,
     pub sealed: Option<String>,

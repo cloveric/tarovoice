@@ -97,7 +97,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                         ui.set_width(sidebar_w - 24.0);
                         ui.spacing_mut().item_spacing.y = 2.0;
                         // Lower rows in a small window, so that every page stays in view. The rest is gaps and the line.
-                        let row_h = ((nav_h - 29.0) / AppTab::ALL.len() as f32).clamp(32.0, 38.0);
+                        let row_h = ((nav_h - 29.0) / AppTab::ALL.len() as f32).clamp(30.0, 38.0);
                         for tab in AppTab::ALL {
                             if tab == AppTab::Engines {
                                 Frame::new().inner_margin(Margin::symmetric(10, 4)).show(ui, |ui| {
