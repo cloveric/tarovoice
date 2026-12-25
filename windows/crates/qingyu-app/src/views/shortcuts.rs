@@ -379,10 +379,23 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                         ui,
                         theme,
                         &mut state.settings.show_floating_hud,
-                        &ui_text("显示录音、识别和完成浮窗（需确认或处理错误时仍会显示）"),
+                        &ui_text("显示录音和识别浮窗（需确认或处理错误时仍会显示）"),
                         false,
                     )
                     .changed();
+                    let shows_hud = state.settings.show_floating_hud;
+                    changed |= ui
+                        .add_enabled_ui(shows_hud, |ui| {
+                            checkbox_row(
+                                ui,
+                                theme,
+                                &mut state.settings.show_paste_notice,
+                                &ui_text("上屏后显示「已请求粘贴」提示，可以在提示里撤销或复制"),
+                                false,
+                            )
+                            .changed()
+                        })
+                        .inner;
                     changed |= checkbox_row(
                         ui,
                         theme,

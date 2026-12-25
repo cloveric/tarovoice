@@ -258,14 +258,14 @@ struct ReadmePolishCard: View {
 }
 
 struct ReadmeThemeCard: View {
-    /// The same panel, captured once per palette.
+    /// The same panel, captured once per colour.
     let panels: [NSImage]
 
     var body: some View {
-        ReadmeCard(title: readmeText("四套配色，深浅都有", "Four palettes, light and dark", "4 つの配色、ライトもダークも"),
-                   note: readmeText("Mac 和 Windows 一样。\n觉得字小，可以换成大字。",
-                                    "The same on Mac and Windows.\nSwitch to large text whenever you need it.",
-                                    "Mac でも Windows でも同じ。\n文字を大きくすることもできます。"), shift: 0.1) {
+        ReadmeCard(title: readmeText("八种颜色的珠", "Eight colors, one pearl", "8 色から選べる珠"),
+                   note: readmeText("窗口的底色跟着变，深浅都有。\n说话时，它跟着声音发光。",
+                                    "The window takes on its color, light or dark.\nIt glows with your voice as you speak.",
+                                    "画面の色も変わり、ライトもダークも。\n話すと声に合わせて光ります。"), shift: 0.1) {
             ZStack(alignment: .topLeading) {
                 ForEach(panels.indices, id: \.self) { index in
                     let image = panels[index]

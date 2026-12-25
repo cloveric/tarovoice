@@ -7,10 +7,13 @@ use uuid::Uuid;
 
 use crate::icons::{draw_icon, icon_for_provider, paint_icon, Icon};
 use crate::state::{AppState, AppTab, LauncherState};
-use crate::theme::{lerp_color, with_alpha, Theme, TypeScale, RECORDING_BG};
+use crate::pearl::{ball, Ball};
+use crate::pearl_views::{live_ball, stage};
+use crate::porcelain::{capsule, porcelain};
+use crate::theme::{lerp_color, with_alpha, FloatingChrome, Theme, TypeScale, RECORDING_BG};
 use crate::widgets::{
     elided_galley, engine_location_badge, hairline_divider, icon_button, logo_mark, panel_switch, picker,
-    picker_width, reading_size_control, HintExt,
+    picker_width, HintExt,
 };
 
 #[derive(Clone, Debug)]
@@ -22,7 +25,6 @@ pub enum QuickPanelAction {
     SetAIPolish(bool),
     SetTranslation(Option<TranslationLanguage>),
     SetTone(RewriteToneStyle),
-    SetLargeText(bool),
     SelectEngine(ASREngineMode),
     OpenMain(Option<AppTab>),
     CopyHistory(Uuid, String),
@@ -36,6 +38,9 @@ pub fn render_floating_launcher(
     interactive: bool,
     mut drag_actions: Option<&mut Vec<crate::hud::HudAction>>,
 ) -> Vec<QuickPanelAction> {
+    if theme.is_pearl() {
+        return pearl_launcher(ui, theme, state, interactive, drag_actions);
+    }
     let mut actions = Vec::new();
     let recording = state.recorder.is_recording();
 
@@ -120,6 +125,57 @@ pub fn render_floating_launcher(
             });
         });
 
+    actions
+}
+
+/// The ball on the left, where it also is in the bar while somebody speaks. No logo next to it.
+fn pearl_launcher(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: &AppState,
+    interactive: bool,
+    drag_actions: Option<&mut Vec<crate::hud::HudAction>>,
+) -> Vec<QuickPanelAction> {
+    let mut actions = Vec::new();
+    let (mut ignored, held) = (Vec::new(), drag_actions.is_some() && interactive);
+    let drags = drag_actions.unwrap_or(&mut ignored);
+    let name = ui.painter().layout_no_wrap(ui_text("清语"), theme.font_bold(TypeScale::Section), theme.ink);
+    let painted = theme.floating_chrome == FloatingChrome::Painted;
+    let ground = ui.painter().add(egui::Shape::Noop);
+    let frame = if painted {
+        Frame::new()
+    } else {
+        Frame::new().fill(theme.hud_background).stroke(theme.floating_stroke(theme.floating_border())).corner_radius(theme.floating_radius(27))
+    };
+    let shown = frame.inner_margin(Margin::same(6)).show(ui, |ui| {
+        ui.allocate_ui_with_layout(vec2(52.0 + 14.0 + name.size().x + 20.0, 44.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let (at, resp) = ui.allocate_exact_size(vec2(52.0, 44.0), Sense::click_and_drag());
+            let tip = ui_text(if state.recorder.is_recording() { "结束听写" } else { "开始听写" });
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &tip));
+            let resp = resp.on_hover_cursor(CursorIcon::PointingHand).hint(format!("{tip} · {}", state.settings.hotkey_title()));
+            ball(ui, theme, "launcher", at.expand2(vec2(0.0, 6.0)), Ball { ripples: false, still: !interactive, ..live_ball(state, 17.0, 27.0) });
+            let dragged = held && crate::hud::attach_hud_drag_to_response(ui, &resp, Id::new("compact_launcher_ball_drag"), drags);
+            if resp.clicked() && interactive && !dragged {
+                actions.push(QuickPanelAction::ToggleRecording);
+            }
+
+            let (at, resp) = ui.allocate_exact_size(vec2(14.0 + name.size().x + 20.0, 44.0), Sense::click_and_drag());
+            let resp = resp.on_hover_cursor(CursorIcon::PointingHand).hint(ui_text("展开清语面板"));
+            let left = at.left() + 7.0;
+            let chevron = Rect::from_center_size(pos2(left + name.size().x + 7.0 + 6.5, at.center().y + 0.5), vec2(13.0, 13.0));
+            ui.painter().galley(pos2(left, at.center().y - name.size().y * 0.5), name, theme.ink);
+            paint_icon(ui.painter(), chevron, Icon::ChevronUp, if resp.hovered() { theme.ink } else { theme.ink_tertiary });
+            let dragged = held && crate::hud::attach_hud_drag_to_response(ui, &resp, Id::new("compact_launcher_drag"), drags);
+            if resp.clicked() && interactive && !dragged {
+                actions.push(QuickPanelAction::SetLauncher(LauncherState::Expanded));
+            }
+        });
+    });
+    if painted {
+        let rect = shown.response.rect;
+        ui.painter().set(ground, porcelain(ui.painter(), theme, rect, capsule(rect)));
+    }
     actions
 }
 
@@ -215,62 +271,70 @@ pub fn render_quick_panel(
             });
         });
 
-        // Big 56px primary action button
-        let btn_bg = if recording { RECORDING_BG } else { theme.accent_button_bg };
-        let btn_fg = if recording { Color32::WHITE } else { theme.accent_button_fg };
-        let (brect, bresp) = ui.allocate_exact_size(vec2(inner_w, 56.0), Sense::click());
-        let bresp = bresp.on_hover_cursor(CursorIcon::PointingHand);
-        if ui.is_rect_visible(brect) {
-            let p = ui.painter();
-            let fill = if bresp.hovered() {
-                lerp_color(btn_bg, if theme.dark { Color32::WHITE } else { Color32::BLACK }, 0.08)
-            } else {
-                btn_bg
-            };
-            p.rect_filled(brect, CornerRadius::same(14), fill);
-            let ic = if busy {
-                Icon::XCircle
-            } else if recording {
-                Icon::Stop
-            } else {
-                Icon::Mic
-            };
-            paint_icon(
-                p,
-                Rect::from_center_size(pos2(brect.left() + 26.0, brect.center().y), vec2(20.0, 20.0)),
-                ic,
-                btn_fg,
-            );
-            let label = ui_text(if polishing {
-                "取消润色"
-            } else if busy {
-                "取消识别"
-            } else if recording {
-                "结束听写"
-            } else {
-                "开始听写"
-            });
-            let galley = p.layout_no_wrap(label, theme.font_bold(TypeScale::Section), btn_fg);
-            p.galley(pos2(brect.left() + 44.0, brect.center().y - galley.size().y * 0.5), galley, btn_fg);
-
-            if !busy {
-                let key_text = state.settings.hotkey_title();
-                let kg = p.layout_no_wrap(key_text, theme.font(TypeScale::Note), btn_fg);
-                let chip_size = vec2(kg.size().x + 18.0, kg.size().y + 10.0);
-                let chip_rect = Rect::from_min_size(
-                    pos2(brect.right() - 14.0 - chip_size.x, brect.center().y - chip_size.y * 0.5),
-                    chip_size,
-                );
-                let chip_bg = lerp_color(fill, btn_fg, if theme.dark && !recording { 0.10 } else { 0.14 });
-                p.rect_filled(chip_rect, CornerRadius::same(7), chip_bg);
-                p.galley(chip_rect.center() - kg.size() * 0.5, kg, btn_fg);
+        if theme.is_pearl() {
+            // The panel's own margin belongs to the waves.
+            ui.add_space(-6.0);
+            if stage(ui, theme, state, true, 18.0).clicked() && interactive {
+                actions.push(if busy { QuickPanelAction::CancelTranscribing } else { QuickPanelAction::ToggleRecording });
             }
-        }
-        if bresp.clicked() && interactive {
-            if busy {
-                actions.push(QuickPanelAction::CancelTranscribing);
-            } else {
-                actions.push(QuickPanelAction::ToggleRecording);
+        } else {
+            // Big 56px primary action button
+            let btn_bg = if recording { RECORDING_BG } else { theme.accent_button_bg };
+            let btn_fg = if recording { Color32::WHITE } else { theme.accent_button_fg };
+            let (brect, bresp) = ui.allocate_exact_size(vec2(inner_w, 56.0), Sense::click());
+            let bresp = bresp.on_hover_cursor(CursorIcon::PointingHand);
+            if ui.is_rect_visible(brect) {
+                let p = ui.painter();
+                let fill = if bresp.hovered() {
+                    lerp_color(btn_bg, if theme.dark { Color32::WHITE } else { Color32::BLACK }, 0.08)
+                } else {
+                    btn_bg
+                };
+                p.rect_filled(brect, CornerRadius::same(14), fill);
+                let ic = if busy {
+                    Icon::XCircle
+                } else if recording {
+                    Icon::Stop
+                } else {
+                    Icon::Mic
+                };
+                paint_icon(
+                    p,
+                    Rect::from_center_size(pos2(brect.left() + 26.0, brect.center().y), vec2(20.0, 20.0)),
+                    ic,
+                    btn_fg,
+                );
+                let label = ui_text(if polishing {
+                    "取消润色"
+                } else if busy {
+                    "取消识别"
+                } else if recording {
+                    "结束听写"
+                } else {
+                    "开始听写"
+                });
+                let galley = p.layout_no_wrap(label, theme.font_bold(TypeScale::Section), btn_fg);
+                p.galley(pos2(brect.left() + 44.0, brect.center().y - galley.size().y * 0.5), galley, btn_fg);
+
+                if !busy {
+                    let key_text = state.settings.hotkey_title();
+                    let kg = p.layout_no_wrap(key_text, theme.font(TypeScale::Note), btn_fg);
+                    let chip_size = vec2(kg.size().x + 18.0, kg.size().y + 10.0);
+                    let chip_rect = Rect::from_min_size(
+                        pos2(brect.right() - 14.0 - chip_size.x, brect.center().y - chip_size.y * 0.5),
+                        chip_size,
+                    );
+                    let chip_bg = lerp_color(fill, btn_fg, if theme.dark && !recording { 0.10 } else { 0.14 });
+                    p.rect_filled(chip_rect, CornerRadius::same(7), chip_bg);
+                    p.galley(chip_rect.center() - kg.size() * 0.5, kg, btn_fg);
+                }
+            }
+            if bresp.clicked() && interactive {
+                if busy {
+                    actions.push(QuickPanelAction::CancelTranscribing);
+                } else {
+                    actions.push(QuickPanelAction::ToggleRecording);
+                }
             }
         }
 
@@ -366,13 +430,6 @@ pub fn render_quick_panel(
                 actions.push(QuickPanelAction::SetTone(next));
             }
         });
-
-        hairline_divider(ui, theme.border);
-
-        let mut large = state.settings.prefers_large_text;
-        if reading_size_control(ui, theme, &mut large) && interactive {
-            actions.push(QuickPanelAction::SetLargeText(large));
-        }
 
         hairline_divider(ui, theme.border);
 

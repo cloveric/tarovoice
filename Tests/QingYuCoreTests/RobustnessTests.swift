@@ -183,4 +183,26 @@ final class RobustnessTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
+
+    func testTheOldColoursBecomeThePearl() throws {
+        func read(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
+        XCTAssertEqual(AppSettings().palette, .pearl)
+        for (old, ball) in [("monoWarmGray", PearlColour.dawn), ("whiteOrange", .amber), ("whiteViolet", .violet), ("whiteBlue", .sea)] {
+            let settings = try read(#"{"palette":"\#(old)"}"#)
+            XCTAssertEqual(settings.palette, .pearl)
+            XCTAssertEqual(settings.pearl, ball, "closest to \(old)")
+        }
+        XCTAssertEqual(try read(#"{"palette":"whiteBlue","pearl":"jade"}"#).pearl, .jade, "a ball somebody chose stays")
+        let odd = try read(#"{"palette":"nacre","pearl":"crimson","recordingLook":7,"restoreClipboard":false}"#)
+        XCTAssertEqual(odd.palette, .pearl)
+        XCTAssertEqual(odd.pearl, .dawn)
+        XCTAssertEqual(odd.recordingLook, .ball)
+        XCTAssertFalse(odd.restoreClipboard)
+        for colour in PearlColour.allCases {
+            var settings = AppSettings()
+            settings.pearl = colour
+            settings.recordingLook = .bar
+            XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)), settings)
+        }
+    }
 }

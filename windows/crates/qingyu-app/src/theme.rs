@@ -1,5 +1,5 @@
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Visuals};
-use qingyu_core::AppPalette;
+use qingyu_core::{AppPalette, PearlColour, RecordingLook};
 
 pub const FONT_BOLD: &str = "qingyu_bold";
 
@@ -52,8 +52,81 @@ struct PaletteTokens {
     assoc_border: (u32, u32),
 }
 
-fn tokens_for(palette: AppPalette) -> PaletteTokens {
+/// The colours of a ball and what goes with them. Same as on the Mac (Pearl.swift) and the phone.
+pub struct PearlInk {
+    /// Of a lit key, from its upper left to its lower right corner.
+    pub glow: [u32; 4],
+    /// Small marks.
+    pub mark: u32,
+    /// Words on the light and on the dark ground.
+    pub words: (u32, u32),
+    /// What the ball lies on. Close to white by day: the colour is in the ball and its marks.
+    pub ground: (u32, u32),
+}
+
+const fn ink(glow: [u32; 4], mark: u32, words: (u32, u32), ground: (u32, u32)) -> PearlInk {
+    PearlInk { glow, mark, words, ground }
+}
+
+static PEARLS: [PearlInk; 8] = [
+    ink([0xFFF1DC, 0xFFDCE2, 0xE9DDFB, 0xD6ECF3], 0xE79A97, (0x7D4C93, 0xE3BDF2), (0xFDFBFC, 0x231A20)),
+    ink([0xDDF6F2, 0xC9EBF8, 0xBBDCFA, 0xB4CCF4], 0x1B7FDB, (0x1560AE, 0x8FC7FF), (0xFAFCFD, 0x131D27)),
+    ink([0xF6F3D2, 0xDCF0CF, 0xBFE8D2, 0xA9DCCB], 0x12936F, (0x0B6E52, 0x7EDDB8), (0xFAFCFB, 0x13201A)),
+    ink([0xFFF2E2, 0xFFE0D0, 0xFFCFC8, 0xFBC0C8], 0xF06F6B, (0xA8473F, 0xFFB0A6), (0xFDFBFA, 0x261A18)),
+    ink([0xFBE4F1, 0xEBD6FB, 0xD6C8F9, 0xC4BEF2], 0x7A4BE0, (0x6536C8, 0xCDB4FF), (0xFBFBFE, 0x1D192A)),
+    ink([0xFFF3D0, 0xFFE3A8, 0xFFD08C, 0xF9BC82], 0xE28416, (0x9A5200, 0xFFC774), (0xFDFCF9, 0x241D12)),
+    ink([0xFFFFFF, 0xF8F3F3, 0xECEEF6, 0xDFE6F2], 0x8FA3C4, (0x46597C, 0xC3D2EE), (0xFBFCFD, 0x1A1E26)),
+    ink([0x5A5D6B, 0x454856, 0x343743, 0x262833], 0x343743, (0x343743, 0xD5D7E2), (0xFAFBFB, 0x171719)),
+];
+
+pub fn pearl_ink(pearl: PearlColour) -> &'static PearlInk {
+    &PEARLS[pearl.index()]
+}
+
+/// A grey as it looks on the ground of the chosen pearl.
+fn on_ground(pearl: PearlColour, light: u32, dark: u32, share: f64) -> (u32, u32) {
+    let shift = |grey: u32, from: u32, to: u32| {
+        [16, 8, 0].into_iter().fold(0, |sum, bit| {
+            let part = |v: u32| f64::from((v >> bit) & 0xFF);
+            sum | (((part(grey) + (part(to) - part(from)) * share).clamp(0.0, 255.0).round() as u32) << bit)
+        })
+    };
+    let ground = pearl_ink(pearl).ground;
+    (shift(light, 0xFBFBFC, ground.0), shift(dark, 0x1B1B1F, ground.1))
+}
+
+/// Upper and lower end of a porcelain key.
+fn porcelain_ends(pearl: PearlColour, dark: bool) -> [u32; 2] {
+    let (top, low) = (on_ground(pearl, 0xFFFFFF, 0x2E2E34, 1.0), on_ground(pearl, 0xFEFEFE, 0x28282D, 0.7));
+    if dark { [top.1, low.1] } else { [0xFFFFFF, low.0] }
+}
+
+fn tokens_for(palette: AppPalette, pearl: PearlColour) -> PaletteTokens {
     match palette {
+        AppPalette::Pearl => {
+            let on = |light, dark, share| on_ground(pearl, light, dark, share);
+            let of = pearl_ink(pearl);
+            PaletteTokens {
+                canvas: of.ground,
+                sidebar: of.ground,
+                surface: (0xFFFFFF, on(0xFFFFFF, 0x28282E, 1.0).1),
+                surface_subtle: on(0xF8F8FA, 0x313138, 0.6),
+                hud_background: on(0xFEFEFF, 0x26262C, 0.8),
+                border: on(0xE0E0E8, 0x3A3A43, 1.0),
+                border_strong: on(0xC7C8D2, 0x5A5A66, 1.0),
+                ink: (0x34313E, 0xF2F1F8),
+                ink_secondary: (0x55525F, 0xCDCBD8),
+                ink_tertiary: (0x656271, 0xA5A3B2),
+                accent: of.words,
+                accent_soft: on(0xF6F6F9, 0x33333B, 0.8),
+                accent_border: on(0xD9D9E3, 0x4B4B56, 1.0),
+                accent_button_bg: of.words,
+                accent_button_fg: (0xFFFFFF, 0x1B1B1F),
+                assoc: (0x55525F, 0xCDCBD8),
+                assoc_soft: on(0xF6F6F9, 0x33333B, 0.8),
+                assoc_border: on(0xD9D9E3, 0x4B4B56, 1.0),
+            }
+        }
         AppPalette::MonoWarmGray => PaletteTokens {
             canvas: (0xF9F8F6, 0x151514),
             sidebar: (0xEFEDE9, 0x1D1C1B),
@@ -184,8 +257,10 @@ pub const RECORDING_BG: Color32 = Color32::from_rgb(181, 38, 36);
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub palette: AppPalette,
+    /// Which ball, where one is shown. The other palettes know it too, for the gallery.
+    pub pearl: PearlColour,
+    pub recording_look: RecordingLook,
     pub dark: bool,
-    pub large_text: bool,
     pub floating_chrome: FloatingChrome,
 
     pub canvas: Color32,
@@ -233,13 +308,14 @@ impl Theme {
     pub const PANEL_RADIUS: u8 = 14;
     pub const CHIP_RADIUS: u8 = 8;
 
-    pub fn new(palette: AppPalette, dark: bool, large_text: bool) -> Self {
-        let t = tokens_for(palette);
+    pub fn new(palette: AppPalette, pearl: PearlColour, dark: bool) -> Self {
+        let t = tokens_for(palette, pearl);
         let pick = |pair: (u32, u32)| hex(if dark { pair.1 } else { pair.0 });
         Self {
             palette,
+            pearl,
+            recording_look: RecordingLook::Bar,
             dark,
-            large_text,
             canvas: pick(t.canvas),
             sidebar: pick(t.sidebar),
             surface: pick(t.surface),
@@ -279,6 +355,37 @@ impl Theme {
         self
     }
 
+    pub fn is_pearl(&self) -> bool {
+        self.palette == AppPalette::Pearl
+    }
+
+    /// Words and marks on what `primary` fills. Dark on a lit pearl, light only on 墨晶.
+    pub fn primary_ink(&self) -> Color32 {
+        if !self.is_pearl() {
+            self.accent_button_fg
+        } else if self.pearl == PearlColour::Smoke {
+            Color32::WHITE
+        } else {
+            hex(0x34313E)
+        }
+    }
+
+    /// The dots that mark the chosen one, and a switch that is on.
+    pub fn mark(&self) -> Color32 {
+        // 墨晶 alone would vanish on its own dark ground.
+        if self.is_pearl() && !(self.dark && self.pearl == PearlColour::Smoke) { hex(pearl_ink(self.pearl).mark) } else { self.accent }
+    }
+
+    /// Four colours of a lit key, from the upper left to the lower right.
+    pub fn glow(&self) -> [Color32; 4] {
+        pearl_ink(self.pearl).glow.map(hex)
+    }
+
+    /// Upper and lower end of a porcelain key.
+    pub fn porcelain(&self) -> [Color32; 2] {
+        porcelain_ends(self.pearl, self.dark).map(hex)
+    }
+
     pub fn floating_radius(&self, r: u8) -> CornerRadius {
         CornerRadius::same(match self.floating_chrome {
             FloatingChrome::Painted => r,
@@ -310,29 +417,24 @@ impl Theme {
         }
     }
 
-    pub fn swatch_pair(palette: AppPalette) -> (Color32, Color32) {
-        let t = tokens_for(palette);
-        (hex(t.sidebar.0), hex(t.accent.0))
-    }
-
     pub fn sidebar_width(&self) -> f32 {
-        if self.large_text { 254.0 } else { 238.0 }
+        238.0
     }
 
     pub fn hud_width(&self) -> f32 {
-        if self.large_text { 580.0 } else { 522.0 }
+        522.0
     }
 
     pub fn quick_panel_width(&self) -> f32 {
-        if self.large_text { 414.0 } else { 374.0 }
+        374.0
     }
 
     pub fn control_height(&self) -> f32 {
-        if self.large_text { 38.0 } else { 34.0 }
+        34.0
     }
 
     pub fn size(&self, scale: TypeScale) -> f32 {
-        scale.base_size() + if self.large_text { 2.0 } else { 0.0 }
+        scale.base_size()
     }
 
     pub fn font(&self, scale: TypeScale) -> FontId {
@@ -345,10 +447,6 @@ impl Theme {
 
     pub fn font_mono(&self, scale: TypeScale) -> FontId {
         FontId::monospace(self.size(scale))
-    }
-
-    pub fn font_size_bold(&self, size: f32) -> FontId {
-        FontId::new(size, FontFamily::Name(FONT_BOLD.into()))
     }
 
     pub fn hud_shadow(&self) -> Shadow {
@@ -456,10 +554,57 @@ mod tests {
         [mix(src.r(), dst.r()), mix(src.g(), dst.g()), mix(src.b(), dst.b())]
     }
 
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let light = |c: Color32| {
+            let part = |v: u8| {
+                let x = f32::from(v) / 255.0;
+                if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
+        };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn words_can_be_read_on_every_pearl() {
+        let on = |c: Color32, ground: Color32| {
+            let [r, g, b] = over(c, ground);
+            Color32::from_rgb(r, g, b)
+        };
+        for pearl in PearlColour::ALL {
+            for dark in [false, true] {
+                let t = Theme::new(AppPalette::Pearl, pearl, dark);
+                let [upper, lower] = t.porcelain();
+                let grounds = [t.canvas, t.sidebar, t.surface, t.surface_subtle, t.hud_background, upper, lower];
+                for ground in grounds {
+                    let tray = on(with_alpha(t.ink, 0.055), ground);
+                    for (name, words) in [("ink", t.ink), ("secondary", t.ink_secondary), ("tertiary", t.ink_tertiary), ("accent", t.accent)] {
+                        let c = contrast(words, ground);
+                        assert!(c >= 4.5, "{pearl:?} dark={dark}: {name} on {ground:?} is {c:.2}");
+                    }
+                    assert!(contrast(t.ink_secondary, tray) >= 4.5, "{pearl:?} dark={dark}: a tab that is not chosen");
+                    for (name, words) in [("warning", t.warning), ("success", t.success), ("danger", t.danger)] {
+                        let c = contrast(words, ground);
+                        assert!(c >= 4.5, "{pearl:?} dark={dark}: {name} on {ground:?} is {c:.2}");
+                    }
+                }
+                for glow in t.glow() {
+                    let c = contrast(t.primary_ink(), glow);
+                    assert!(c >= 4.5, "{pearl:?} dark={dark}: words on a lit key, {c:.2}");
+                }
+                assert!(contrast(t.accent, t.accent_soft) >= 4.5, "{pearl:?} dark={dark}: a chosen filter");
+            }
+            // By day every window is close to white.
+            let day = Theme::new(AppPalette::Pearl, pearl, false);
+            assert!([day.canvas.r(), day.canvas.g(), day.canvas.b()].iter().all(|c| *c >= 248), "{pearl:?}");
+        }
+    }
+
     #[test]
     fn translucent_tint_lands_between_tint_and_background() {
         for palette in AppPalette::ALL {
-            let t = Theme::new(palette, false, false);
+            let t = Theme::new(palette, PearlColour::Dawn, false);
             let got = over(with_alpha(t.accent_soft, 0.7), Color32::WHITE);
             let want = lerp_color(Color32::WHITE, t.accent_soft, 0.7);
             for (g, w) in got.iter().zip([want.r(), want.g(), want.b()]) {
@@ -479,7 +624,7 @@ mod tests {
 
     #[test]
     fn dwm_chrome_leaves_outline_and_shadow_to_the_system() {
-        let t = Theme::new(AppPalette::MonoWarmGray, true, false);
+        let t = Theme::new(AppPalette::MonoWarmGray, PearlColour::Dawn, true);
         let dwm = t.with_floating_chrome(FloatingChrome::Dwm);
         assert_eq!(dwm.floating_stroke(t.border), Stroke::NONE);
         assert_eq!(dwm.floating_shadow(t.hud_shadow()), Shadow::NONE);

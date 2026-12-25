@@ -6,36 +6,36 @@ use egui::{
     Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2,
 };
 use qingyu_core::{
-    ui_text, ui_text_fmt, ChineseFormatter, ConflictSeverity, EditRisk, ImportRowStatus,
-    LexiconCategory, LexiconEntry,
+    ui_text, ui_text_fmt, AssociationRule, AssociationSource, ChineseFormatter, ConflictSeverity, EditRisk, ImportRowStatus,
+    LexiconCategory, LexiconConflict, LexiconEntry,
 };
 use uuid::Uuid;
 
-use crate::icons::{draw_icon, paint_icon, Icon};
-use crate::state::{undo_label_text, AppState, LexiconEditorModal, LexiconImportModal};
+use crate::icons::{draw_icon, icon_for_category, paint_icon, Icon};
+use crate::porcelain::porcelain_combo;
+use crate::state::{undo_label_text, AppState, LexiconEditorModal, LexiconFold, LexiconImportModal};
 use crate::theme::{with_alpha, Theme, TypeScale};
 use crate::widgets::{
-    checkbox_row, combo_chevron, elided_galley, icon_button, mini_switch, pill_size, hairline_divider, modal_card, page_subtitle, page_title_bar,
-    pill_tag, primary_button, primary_button_enabled, secondary_button, split_row, styled_button,
-    styled_multiline_edit, styled_text_edit, text_width, wrapped_height, ButtonStyle, MINI_SWITCH, PAGE_MARGIN,
+    centered_row, checkbox_row, combo_chevron, elided_galley, fold_row, ghost_button, icon_button, mini_switch, modal_card, page_title_bar,
+    pill_size, pill_tag, primary_button, primary_button_enabled, row_divider, secondary_button, section_card, split_row, stepper_button,
+    styled_button, styled_multiline_edit, styled_text_edit, suggestion_chip, text_width, wrapped_height, ButtonStyle, MINI_SWITCH,
+    PAGE_MARGIN, ROW_INSET,
 };
 
 pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    page_title_bar(ui, theme, &ui_text("词库管理"), |ui| {
+    page_title_bar(ui, theme, &ui_text("行为联想及词库"), |ui| {
         if primary_button(ui, theme, &ui_text("新建词条"), Some(Icon::Plus))
             .on_hover_text(ui_text("新建词条 (⌘N)"))
             .clicked()
         {
             state.lexicon_editor = Some(LexiconEditorModal::new_empty());
         }
-        if secondary_button(ui, theme, &ui_text("导出 JSON"), Some(Icon::Upload)).clicked() {
-            export_json(state);
-        }
-        if secondary_button(ui, theme, &ui_text("导入词库"), Some(Icon::Download))
-            .on_hover_text(ui_text("支持粘贴或读取 TXT、TSV、CSV 和清语 JSON，导入前先预览新增、合并与冲突"))
-            .clicked()
-        {
-            state.lexicon_import = Some(LexiconImportModal::default());
+        if let Some(import) = files_menu(ui, theme) {
+            if import {
+                state.lexicon_import = Some(LexiconImportModal::default());
+            } else {
+                export_json(state);
+            }
         }
         if let Some(undo_lbl) = state.latest_undo_label().map(undo_label_text) {
             let tip = ui_text_fmt("撤销：{0} (⌘Z)", &[&undo_lbl]);
@@ -46,6 +46,44 @@ pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     });
 }
 
+/// Returns whether to import (or else export), once one of the two has been chosen.
+fn files_menu(ui: &mut Ui, theme: &Theme) -> Option<bool> {
+    let mut chosen = None;
+    let label = ui_text("导入 / 导出");
+    let font = theme.font(TypeScale::Action);
+    let width = text_width(ui, &label, font.clone()) + 30.0;
+    porcelain_combo(ui, theme, |ui| {
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.spacing_mut().button_padding.x = 11.0;
+        egui::ComboBox::from_id_salt("lexicon_files")
+            .icon(combo_chevron)
+            .width(width)
+            .selected_text(RichText::new(&label).font(font.clone()).color(theme.ink))
+            .show_ui(ui, |ui| {
+                for (import, name) in [(true, "导入词库"), (false, "导出 JSON")] {
+                    if ui.selectable_label(false, ui_text(name)).clicked() {
+                        chosen = Some(import);
+                    }
+                }
+            })
+    })
+    .response
+    .on_hover_text(ui_text("支持粘贴或读取 TXT、TSV、CSV 和清语 JSON，导入前先预览新增、合并与冲突"));
+    chosen
+}
+
+/// The owner's own words first.
+const KINDS: [LexiconCategory; 6] = [
+    LexiconCategory::Custom,
+    LexiconCategory::General,
+    LexiconCategory::Tech,
+    LexiconCategory::Product,
+    LexiconCategory::PeopleBrand,
+    LexiconCategory::Phrase,
+];
+
+/// How it learns and predicts, all in the open, and under it the words: one folded line for each kind, with a few of its
+/// words to recognize it by. A search goes through all of them.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let search_id = Id::new("lexicon_search_input");
     let no_modal = state.lexicon_editor.is_none() && state.lexicon_import.is_none() && !state.show_onboarding;
@@ -70,7 +108,8 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         }
     }
 
-    let (all_conflicts, conflict_ids, filtered) = {
+    let query = state.lexicon_search.trim().to_lowercase();
+    let (conflicts, conflict_ids, found) = {
         let guard = state.store.lock().expect("store lock");
         let conflicts: Vec<_> = guard
             .all_conflicts()
@@ -79,16 +118,33 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             .collect();
         // The banner with the switch is gone by then, so the filter must not outlive the conflicts.
         state.lexicon_conflicts_only &= !conflicts.is_empty();
-        let cids: HashSet<Uuid> = guard.conflict_entry_ids();
-        let mut base = guard.search_entries(&state.lexicon_search, state.lexicon_category);
+        let ids: HashSet<Uuid> = guard.conflict_entry_ids();
+        let mut found = guard.search_entries(&state.lexicon_search, None);
         if state.lexicon_conflicts_only {
-            base.retain(|e| cids.contains(&e.id));
+            found.retain(|e| ids.contains(&e.id));
         }
-        (conflicts, cids, base)
+        (conflicts, ids, found)
+    };
+    let searching = state.lexicon_conflicts_only || !query.is_empty();
+    let mut rules: Vec<AssociationRule> = state.associations.clone();
+    rules.sort_by(|a, b| b.weight.cmp(&a.weight));
+    if searching {
+        let hits = |r: &AssociationRule| r.trigger.to_lowercase().contains(&query) || r.suggestion.to_lowercase().contains(&query);
+        rules.retain(|r| !state.lexicon_conflicts_only && hits(r));
+    }
+    // What the arrow keys walk through.
+    let shown: Vec<&LexiconEntry> = if searching {
+        found.iter().collect()
+    } else {
+        KINDS
+            .into_iter()
+            .filter(|kind| state.lexicon_open.contains(&LexiconFold::Words(*kind)))
+            .flat_map(|kind| found.iter().filter(move |e| e.category == kind))
+            .collect()
     };
 
     let mut scroll_to = None;
-    if no_modal && !search_focused && !filtered.is_empty() {
+    if no_modal && !search_focused && !shown.is_empty() {
         let (down, up, enter) = ui.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
@@ -96,323 +152,267 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 i.consume_key(egui::Modifiers::NONE, Key::Enter),
             )
         });
+        let now = state.selected_lexicon_id.and_then(|id| shown.iter().position(|e| e.id == id));
         if down || up {
-            let cur_idx = state
-                .selected_lexicon_id
-                .and_then(|id| filtered.iter().position(|e| e.id == id));
-            let next_idx = match cur_idx {
-                Some(idx) if down => (idx + 1).min(filtered.len() - 1),
-                Some(idx) => idx.saturating_sub(1),
+            let next = match now {
+                Some(i) if down => (i + 1).min(shown.len() - 1),
+                Some(i) => i.saturating_sub(1),
                 None => 0,
             };
-            state.selected_lexicon_id = Some(filtered[next_idx].id);
+            state.selected_lexicon_id = Some(shown[next].id);
             scroll_to = state.selected_lexicon_id;
-        } else if enter {
-            if let Some(id) = state.selected_lexicon_id {
-                if let Some(entry) = filtered.iter().find(|e| e.id == id) {
-                    state.lexicon_editor = Some(LexiconEditorModal::from_entry(entry));
-                }
-            }
+        } else if let Some(i) = now.filter(|_| enter) {
+            state.lexicon_editor = Some(LexiconEditorModal::from_entry(shown[i]));
         }
     }
 
-    let full_h = ui.available_height();
-    Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
-        let w = ui.available_width().max(640.0);
-        ui.set_width(w);
-        ui.set_min_height((full_h - PAGE_MARGIN.sum().y).max(400.0));
-        ui.spacing_mut().item_spacing.y = 14.0;
+    Frame::new().inner_margin(Margin { top: 6, bottom: 12, ..PAGE_MARGIN }).show(ui, |ui| search_field(ui, theme, state, search_id, search_focused));
+    let mut action = None;
+    ScrollArea::vertical().id_salt("lexicon_scroll").auto_shrink([false, false]).show(ui, |ui| {
+        Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
+            let w = ui.available_width().max(640.0);
+            ui.set_width(w);
+            ui.spacing_mut().item_spacing.y = 14.0;
 
-        page_subtitle(ui, theme, &ui_text("管理常用词和别名，高风险替换只作建议。"));
-        super::learning_card::render(ui, theme, state);
-
-        // 2. Conflict banner
-        if !all_conflicts.is_empty() {
-            Frame::new()
-                .fill(theme.warning_soft)
-                .stroke(Stroke::new(1.0_f32, theme.warning_border))
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin::symmetric(14, 10))
-                .show(ui, |ui| {
-                    ui.set_width(w - 30.0);
-                    const ICON_W: f32 = 16.0 + 8.0;
-                    let mut st = ButtonStyle::secondary(theme);
-                    st.radius = 255;
-                    st.fg = theme.warning;
-                    st.border = theme.warning_border;
-                    st.min_height = 28.0;
-                    let lbl = ui_text(if state.lexicon_conflicts_only { "显示全部词条" } else { "仅看冲突词条" });
-                    let button_w = text_width(ui, &lbl, theme.font(TypeScale::Action)) + 2.0 * st.pad_x;
-                    let title = ui_text_fmt("检测到 {0} 处词条重复或别名冲突", &[&all_conflicts.len().to_string()]);
-                    let title_font = theme.font_bold(TypeScale::Action);
-                    let messages: Vec<&str> = all_conflicts.iter().take(2).map(|c| c.message.as_str()).collect();
-                    let summary = messages.join(&ui_text("；"));
-                    let summary_font = theme.font(TypeScale::Note);
-                    split_row(
-                        ui,
-                        vec2(button_w, st.min_height),
-                        |ui, w| {
-                            wrapped_height(ui, &title, title_font.clone(), w - ICON_W)
-                                + 3.0
-                                + wrapped_height(ui, &summary, summary_font.clone(), w - ICON_W)
-                        },
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            draw_icon(ui, Icon::AlertTriangle, 16.0, theme.warning);
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 3.0;
-                                ui.label(RichText::new(&title).font(title_font.clone()).color(theme.ink));
-                                ui.label(RichText::new(&summary).font(summary_font.clone()).color(theme.ink_secondary));
-                            });
-                        },
-                        |ui| {
-                            if styled_button(ui, theme, &lbl, None, None, st, true).clicked() {
-                                state.lexicon_conflicts_only = !state.lexicon_conflicts_only;
-                            }
-                        },
-                    );
-                });
-        }
-
-        // 3. Search bar
-        Frame::new()
-            .fill(theme.surface)
-            .stroke(Stroke::new(1.0_f32, if search_focused { theme.accent } else { theme.border }))
-            .corner_radius(CornerRadius::same(9))
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.set_width(w - 26.0);
-                ui.horizontal(|ui| {
-                    draw_icon(ui, Icon::Search, 15.0, theme.ink_tertiary);
-                    let te = TextEdit::singleline(&mut state.lexicon_search)
-                        .id(search_id)
-                        .frame(false)
-                        .font(theme.font(TypeScale::Body))
-                        .text_color(theme.ink)
-                        .hint_text(
-                            RichText::new(ui_text("搜索词条、拼音、首字母或别名  ⌘F"))
-                                .font(theme.font(TypeScale::Body))
-                                .color(theme.ink_tertiary),
-                        )
-                        .desired_width((w - 84.0).max(160.0));
-                    let resp = ui.add(te);
-                    if state.lexicon_focus_search {
-                        state.lexicon_focus_search = false;
-                        resp.request_focus();
-                    }
-                    if !state.lexicon_search.is_empty() {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if draw_icon(ui, Icon::XCircle, 16.0, theme.ink_tertiary)
-                                .interact(Sense::click())
-                                .on_hover_cursor(CursorIcon::PointingHand)
-                                .clicked()
-                            {
-                                state.lexicon_search.clear();
-                            }
-                        });
-                    }
-                });
-            });
-
-        // 4. Category filter chips
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            let all = state.lexicon_category.is_none() && !state.lexicon_conflicts_only;
-            if category_chip(ui, theme, &ui_text("全部"), state.entries.len(), all) {
-                state.lexicon_category = None;
-                state.lexicon_conflicts_only = false;
-            }
-            for cat in LexiconCategory::ALL {
-                let cnt = state.entries.iter().filter(|e| e.category == cat).count();
-                let active = state.lexicon_category == Some(cat) && !state.lexicon_conflicts_only;
-                if category_chip(ui, theme, &cat.title(), cnt, active) {
-                    state.lexicon_category = Some(cat);
-                    state.lexicon_conflicts_only = false;
+            if searching {
+                if state.lexicon_conflicts_only {
+                    conflict_banner(ui, theme, state, &conflicts);
                 }
-            }
-        });
-
-        // 5. Table card
-        let table_h = (ui.available_height()).max(220.0);
-        let inner_w = w - 2.0 - 2.0 * ROW_PAD_X;
-        let cols = Columns {
-            term: (inner_w * 0.27).clamp(170.0, 240.0),
-            category: 84.0,
-            frequency: 44.0,
-            enabled: 44.0,
-            width: inner_w,
-        };
-
-        let mut action = None;
-
-        Frame::new()
-            .fill(theme.surface)
-            .stroke(Stroke::new(1.0_f32, theme.border))
-            .corner_radius(CornerRadius::same(Theme::CARD_RADIUS))
-            .inner_margin(Margin::ZERO)
-            .show(ui, |ui| {
-                let (w, table_h) = (w - 2.0, table_h - 2.0); // border
-                ui.set_min_size(vec2(w, table_h));
-                ui.set_max_size(vec2(w, table_h));
-                ui.spacing_mut().item_spacing.y = 0.0;
-
-                // Table header
-                let (rect, _) = ui.allocate_exact_size(vec2(w, HEADER_H), Sense::hover());
-                let font = theme.font(TypeScale::Caption);
-                let left = rect.left() + ROW_PAD_X;
-                let label = |text: &str, x: f32, width: f32, right: bool| {
-                    let galley = elided_galley(ui.painter(), text, font.clone(), theme.ink_tertiary, width);
-                    let x = if right { x + width - galley.size().x } else { x };
-                    ui.painter().galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, theme.ink_tertiary);
-                };
-                label(&ui_text("词条"), left, cols.term, false);
-                label(&ui_text("分类"), left + cols.category_x(), cols.category, false);
-                label(&ui_text("别名与备注"), left + cols.alias_x(), cols.alias(), false);
-                label(&ui_text("词频"), left + cols.frequency_x(), cols.frequency, true);
-                label(&ui_text("启用"), left + cols.enabled_x(), cols.enabled, true);
-                hairline_divider(ui, theme.border);
-
-                // Footer text, measured first: the hint takes two lines when one is too narrow
-                let font = theme.font(TypeScale::Caption);
-                let count = ui_text_fmt("共显示 {0} 条", &[&filtered.len().to_string()]);
-                let count = ui.painter().layout_no_wrap(count, font.clone(), theme.ink_tertiary);
-                let hint = ui_text("指向或选中一行，可置顶、编辑、删除 · ↑↓ 选择 · 回车编辑 · ⌘N 新建 · ⌘Z 撤销");
-                let hint_w = w - 2.0 * ROW_PAD_X - count.size().x - 16.0;
-                let hint = ui.painter().layout(hint, font, theme.ink_tertiary, hint_w);
-                let footer_h = (hint.size().y + 14.0).max(FOOTER_H);
-
-                // Scrollable rows
-                let body_h = (table_h - HEADER_H - footer_h - 2.0).max(120.0);
-                if filtered.is_empty() {
-                    ui.allocate_ui(vec2(w, body_h), |ui| {
-                        ui.set_min_height(body_h);
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(body_h * 0.34);
-                            ui.label(
-                                RichText::new(ui_text(if state.lexicon_conflicts_only {
-                                    "当前没有冲突词条"
-                                } else {
-                                    "没有匹配的词条"
-                                }))
-                                .font(theme.font_bold(TypeScale::Section))
-                                .color(theme.ink_secondary),
-                            );
-                            ui.add_space(6.0);
-                            ui.label(
-                                RichText::new(ui_text("可尝试按拼音首字母搜索，或点击右上角「新建词条」。"))
-                                    .font(theme.font(TypeScale::Action))
-                                    .color(theme.ink_tertiary),
-                            );
-                        });
-                    });
-                } else {
-                    ScrollArea::vertical()
-                        .id_salt("lexicon_rows_scroll")
-                        .max_height(body_h)
-                        .min_scrolled_height(body_h)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.set_width(w);
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            for entry in &filtered {
+                section_card(ui, theme, 0, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.add_space(6.0);
+                    if shown.is_empty() && rules.is_empty() {
+                        nothing_found(ui, theme, state.lexicon_conflicts_only);
+                    }
+                    for entry in &shown {
+                        let selected = state.selected_lexicon_id == Some(entry.id);
+                        let (resp, done) = lexicon_row(ui, theme, entry, selected, conflict_ids.contains(&entry.id), true);
+                        if scroll_to == Some(entry.id) {
+                            resp.scroll_to_me(None);
+                        }
+                        action = done.or(action.take());
+                    }
+                    if !shown.is_empty() && !rules.is_empty() {
+                        ui.add_space(4.0);
+                        row_divider(ui, theme);
+                        ui.add_space(4.0);
+                    }
+                    for rule in &rules {
+                        action = rule_row(ui, theme, rule).or(action.take());
+                    }
+                    ui.add_space(6.0);
+                });
+            } else {
+                part_name(ui, theme, &ui_text("行为联想"));
+                super::learning_card::render(ui, theme, state);
+                ui.add_space(6.0);
+                part_name(ui, theme, &ui_text("词库"));
+                conflict_banner(ui, theme, state, &conflicts);
+                section_card(ui, theme, 0, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for kind in KINDS {
+                        let entries: Vec<&LexiconEntry> = found.iter().filter(|e| e.category == kind).collect();
+                        if entries.is_empty() {
+                            continue;
+                        }
+                        let fold = LexiconFold::Words(kind);
+                        let open = state.lexicon_open.contains(&fold);
+                        let sample: Vec<&str> = entries.iter().take(8).map(|e| e.term.as_str()).collect();
+                        if fold_row(ui, theme, icon_for_category(kind), &kind.title(), entries.len(), &sample, open) {
+                            state.toggle_lexicon_fold(fold);
+                        }
+                        if open {
+                            for entry in entries {
                                 let selected = state.selected_lexicon_id == Some(entry.id);
-                                let conflict = conflict_ids.contains(&entry.id);
-                                let (resp, done) = lexicon_row(ui, theme, entry, selected, conflict, &cols);
+                                let (resp, done) = lexicon_row(ui, theme, entry, selected, conflict_ids.contains(&entry.id), false);
                                 if scroll_to == Some(entry.id) {
                                     resp.scroll_to_me(None);
                                 }
-                                if done.is_some() {
-                                    action = done;
-                                }
+                                action = done.or(action.take());
                             }
+                            ui.add_space(8.0);
+                        }
+                        row_divider(ui, theme);
+                    }
+                    let open = state.lexicon_open.contains(&LexiconFold::Rules);
+                    let mut sample: Vec<&str> = Vec::new();
+                    for rule in &rules {
+                        if sample.len() < 6 && !sample.contains(&rule.trigger.as_str()) {
+                            sample.push(&rule.trigger);
+                        }
+                    }
+                    if fold_row(ui, theme, Icon::Associations, &ui_text("联想与短语"), rules.len(), &sample, open) {
+                        state.toggle_lexicon_fold(LexiconFold::Rules);
+                    }
+                    if open {
+                        let margin = Margin { left: ROW_INSET as i8, right: ROW_PAD_X as i8, top: 0, bottom: 8 };
+                        Frame::new().inner_margin(margin).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 9.0;
+                            prediction_trial(ui, theme, state);
+                            rule_form(ui, theme, state);
                         });
-                }
-
-                // Footer: what the rows can do, and how many there are
-                hairline_divider(ui, theme.border);
-                let (rect, _) = ui.allocate_exact_size(vec2(w, footer_h), Sense::hover());
-                let count_x = rect.right() - ROW_PAD_X - count.size().x;
-                let hint_x = rect.left() + ROW_PAD_X;
-                let y = |h: f32| rect.center().y - h * 0.5;
-                ui.painter().galley(pos2(count_x, y(count.size().y)), count, theme.ink_tertiary);
-                ui.painter().galley(pos2(hint_x, y(hint.size().y)), hint, theme.ink_tertiary);
-            });
-
-        match action {
-            Some(RowAction::Select(id)) => state.selected_lexicon_id = Some(id),
-            Some(RowAction::Edit(id)) => {
-                state.lexicon_editor = filtered.iter().find(|e| e.id == id).map(LexiconEditorModal::from_entry);
+                        for rule in &rules {
+                            action = rule_row(ui, theme, rule).or(action.take());
+                        }
+                        ui.add_space(8.0);
+                    }
+                });
             }
-            Some(RowAction::TogglePin(id)) => state.toggle_entry_pinned(id),
-            Some(RowAction::ToggleEnabled(id)) => state.toggle_entry_enabled(id),
-            Some(RowAction::Delete(id)) => state.delete_entry(id),
-            None => {}
+            if !shown.is_empty() {
+                let hint = ui_text("指向或选中一行，可置顶、编辑、删除 · ↑↓ 选择 · 回车编辑 · ⌘N 新建 · ⌘Z 撤销");
+                ui.horizontal(|ui| {
+                    ui.add_space(ROW_PAD_X);
+                    ui.add(egui::Label::new(RichText::new(hint).font(theme.font(TypeScale::Caption)).color(theme.ink_tertiary)).wrap());
+                });
+            }
+        });
+    });
+
+    match action {
+        Some(RowAction::Select(id)) => state.selected_lexicon_id = Some(id),
+        Some(RowAction::Edit(id)) => {
+            state.lexicon_editor = found.iter().find(|e| e.id == id).map(LexiconEditorModal::from_entry);
         }
+        Some(RowAction::TogglePin(id)) => state.toggle_entry_pinned(id),
+        Some(RowAction::ToggleEnabled(id)) => state.toggle_entry_enabled(id),
+        Some(RowAction::Delete(id)) => state.delete_entry(id),
+        Some(RowAction::ToggleRule(id)) => state.toggle_association_enabled(id),
+        Some(RowAction::DeleteRule(id)) => state.delete_association(id),
+        Some(RowAction::EditRule(id)) => {
+            if let Some(rule) = rules.into_iter().find(|r| r.id == id) {
+                // The form stands above the list.
+                state.lexicon_search.clear();
+                state.lexicon_open.insert(LexiconFold::Rules);
+                state.assoc_adding = true;
+                state.assoc_editing_id = Some(rule.id);
+                state.assoc_new_category = group_label(&rule);
+                state.assoc_new_trigger = rule.trigger;
+                state.assoc_new_suggestion = rule.suggestion;
+                ui.data_mut(|d| d.insert_temp(Id::new(SCROLL_TO_FORM), true));
+            }
+        }
+        None => {}
+    }
+}
+
+fn part_name(ui: &mut Ui, theme: &Theme, name: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(2.0);
+        ui.label(RichText::new(name).font(theme.font_bold(TypeScale::Section)).color(theme.ink));
+    });
+    ui.add_space(-4.0);
+}
+
+fn search_field(ui: &mut Ui, theme: &Theme, state: &mut AppState, id: Id, focused: bool) {
+    let w = ui.available_width();
+    Frame::new()
+        .fill(theme.surface)
+        .stroke(Stroke::new(1.0_f32, if focused { theme.accent } else { theme.border }))
+        .corner_radius(CornerRadius::same(9))
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(w - 26.0);
+            ui.horizontal(|ui| {
+                draw_icon(ui, Icon::Search, 15.0, theme.ink_tertiary);
+                let te = TextEdit::singleline(&mut state.lexicon_search)
+                    .id(id)
+                    .frame(false)
+                    .font(theme.font(TypeScale::Body))
+                    .text_color(theme.ink)
+                    .hint_text(
+                        RichText::new(ui_text("搜索词条、拼音、首字母或别名  ⌘F"))
+                            .font(theme.font(TypeScale::Body))
+                            .color(theme.ink_tertiary),
+                    )
+                    .desired_width((w - 84.0).max(160.0));
+                let resp = ui.add(te);
+                if state.lexicon_focus_search {
+                    state.lexicon_focus_search = false;
+                    resp.request_focus();
+                }
+                if !state.lexicon_search.is_empty() {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if draw_icon(ui, Icon::XCircle, 16.0, theme.ink_tertiary)
+                            .interact(Sense::click())
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            state.lexicon_search.clear();
+                        }
+                    });
+                }
+            });
+        });
+}
+
+/// Shown while a term or an alias stands for more than one entry.
+fn conflict_banner(ui: &mut Ui, theme: &Theme, state: &mut AppState, conflicts: &[LexiconConflict]) {
+    if conflicts.is_empty() {
+        return;
+    }
+    let w = ui.available_width();
+    Frame::new()
+        .fill(theme.warning_soft)
+        .stroke(Stroke::new(1.0_f32, theme.warning_border))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.set_width(w - 30.0);
+            const ICON_W: f32 = 16.0 + 8.0;
+            let mut st = ButtonStyle::secondary(theme);
+            st.radius = 255;
+            st.fg = theme.warning;
+            st.border = theme.warning_border;
+            st.min_height = 28.0;
+            let lbl = ui_text(if state.lexicon_conflicts_only { "显示全部词条" } else { "仅看冲突词条" });
+            let button_w = text_width(ui, &lbl, theme.font(TypeScale::Action)) + 2.0 * st.pad_x;
+            let title = ui_text_fmt("检测到 {0} 处词条重复或别名冲突", &[&conflicts.len().to_string()]);
+            let title_font = theme.font_bold(TypeScale::Action);
+            let messages: Vec<&str> = conflicts.iter().take(2).map(|c| c.message.as_str()).collect();
+            let summary = messages.join(&ui_text("；"));
+            let summary_font = theme.font(TypeScale::Note);
+            split_row(
+                ui,
+                vec2(button_w, st.min_height),
+                |ui, w| {
+                    wrapped_height(ui, &title, title_font.clone(), w - ICON_W)
+                        + 3.0
+                        + wrapped_height(ui, &summary, summary_font.clone(), w - ICON_W)
+                },
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    draw_icon(ui, Icon::AlertTriangle, 16.0, theme.warning);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.label(RichText::new(&title).font(title_font.clone()).color(theme.ink));
+                        ui.label(RichText::new(&summary).font(summary_font.clone()).color(theme.ink_secondary));
+                    });
+                },
+                |ui| {
+                    if styled_button(ui, theme, &lbl, None, None, st, true).clicked() {
+                        state.lexicon_conflicts_only = !state.lexicon_conflicts_only;
+                    }
+                },
+            );
+        });
+}
+
+fn nothing_found(ui: &mut Ui, theme: &Theme, conflicts_only: bool) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(40.0);
+        let title = ui_text(if conflicts_only { "当前没有冲突词条" } else { "没有匹配的词条" });
+        ui.label(RichText::new(title).font(theme.font_bold(TypeScale::Section)).color(theme.ink_secondary));
+        ui.add_space(6.0);
+        let hint = ui_text("可尝试按拼音首字母搜索，或点击右上角「新建词条」。");
+        ui.label(RichText::new(hint).font(theme.font(TypeScale::Action)).color(theme.ink_tertiary));
+        ui.add_space(40.0);
     });
 }
 
-fn category_chip(ui: &mut Ui, theme: &Theme, title: &str, count: usize, active: bool) -> bool {
-    const PAD_X: f32 = 10.0;
-    const GAP: f32 = 5.0;
-    let (font, ink, count_ink) = if active {
-        (theme.font_bold(TypeScale::Action), theme.accent, theme.accent)
-    } else {
-        (theme.font(TypeScale::Action), theme.ink_secondary, theme.ink_tertiary)
-    };
-    let title = ui.painter().layout_no_wrap(title.to_string(), font, ink);
-    let count = ui.painter().layout_no_wrap(count.to_string(), theme.font(TypeScale::Caption), count_ink);
-    let size = vec2(title.size().x + GAP + count.size().x + 2.0 * PAD_X, title.size().y + 10.0);
-    let (rect, resp) = ui.allocate_exact_size(size.ceil(), Sense::click());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        if active || resp.hovered() {
-            let fill = if active { theme.accent_soft } else { theme.surface_subtle };
-            p.rect_filled(rect, CornerRadius::same((rect.height() * 0.5) as u8), fill);
-        }
-        let x = rect.left() + PAD_X;
-        let count_x = x + title.size().x + GAP;
-        p.galley(pos2(x, rect.center().y - title.size().y * 0.5), title, ink);
-        p.galley(pos2(count_x, rect.center().y - count.size().y * 0.5), count, count_ink);
-    }
-    resp.clicked()
-}
-
 const ROW_PAD_X: f32 = 16.0;
-const HEADER_H: f32 = 36.0;
-const FOOTER_H: f32 = 34.0;
-
-struct Columns {
-    term: f32,
-    category: f32,
-    frequency: f32,
-    enabled: f32,
-    width: f32,
-}
-
-impl Columns {
-    const GAP: f32 = 12.0;
-
-    fn category_x(&self) -> f32 {
-        self.term + Self::GAP
-    }
-
-    fn alias_x(&self) -> f32 {
-        self.category_x() + self.category + Self::GAP
-    }
-
-    fn enabled_x(&self) -> f32 {
-        self.width - self.enabled
-    }
-
-    fn frequency_x(&self) -> f32 {
-        self.enabled_x() - Self::GAP - self.frequency
-    }
-
-    fn alias(&self) -> f32 {
-        self.frequency_x() - Self::GAP - self.alias_x()
-    }
-}
+const COLUMN_GAP: f32 = 12.0;
+const ROW_H: f32 = 38.0;
 
 enum RowAction {
     Select(Uuid),
@@ -420,6 +420,9 @@ enum RowAction {
     TogglePin(Uuid),
     ToggleEnabled(Uuid),
     Delete(Uuid),
+    ToggleRule(Uuid),
+    EditRule(Uuid),
+    DeleteRule(Uuid),
 }
 
 /// For “API” the pinyin would only repeat the term.
@@ -436,19 +439,24 @@ fn lexicon_row(
     entry: &LexiconEntry,
     selected: bool,
     conflict: bool,
-    cols: &Columns,
+    names_kind: bool,
 ) -> (Response, Option<RowAction>) {
-    const PAD_Y: f32 = 8.0;
+    const PAD_Y: f32 = 5.0;
+    const TERM_W: f32 = 210.0;
     let fade = |color: Color32| if entry.enabled { color } else { with_alpha(color, 0.75) };
-    let chips = AliasChips::layout(ui, theme, entry, cols.alias());
-    let note = (!entry.note.is_empty()).then(|| {
-        elided_galley(ui.painter(), &entry.note, theme.font(TypeScale::Note), theme.ink_tertiary, cols.alias())
-    });
+    let kind = names_kind.then(|| ui.painter().layout_no_wrap(entry.category.title(), theme.font(TypeScale::Caption), theme.ink_tertiary));
+    let width = ui.available_width();
+    // From the left edge of the row.
+    let alias_x = ROW_INSET + TERM_W + COLUMN_GAP;
+    let kind_x = width - ROW_PAD_X - MINI_SWITCH.x - COLUMN_GAP - kind.as_ref().map_or(0.0, |g| g.size().x);
+    let alias_w = kind_x - if names_kind { COLUMN_GAP } else { 0.0 } - alias_x;
+    let chips = AliasChips::layout(ui, theme, entry, alias_w);
+    let note = (!entry.note.is_empty())
+        .then(|| elided_galley(ui.painter(), &entry.note, theme.font(TypeScale::Note), theme.ink_tertiary, alias_w));
     let note_h = note.as_ref().map_or(0.0, |g| g.size().y + if chips.height > 0.0 { 4.0 } else { 0.0 });
     let detail_h = chips.height + note_h;
 
-    let size = vec2(cols.width + 2.0 * ROW_PAD_X, (detail_h + 2.0 * PAD_Y).max(44.0).round() + 1.0);
-    let (_, rect) = ui.allocate_space(size);
+    let (_, rect) = ui.allocate_space(vec2(width, (detail_h + 2.0 * PAD_Y).max(ROW_H).round()));
     let resp = ui.interact(rect, Id::new(("lex_row", entry.id)), Sense::click());
     let mut action = None;
     if resp.double_clicked() {
@@ -461,20 +469,15 @@ fn lexicon_row(
     }
 
     let hovered = ui.rect_contains_pointer(rect);
-    let left = rect.left() + ROW_PAD_X;
+    let left = rect.left() + ROW_INSET;
     let mid = rect.center().y;
     let p = ui.painter().clone();
-    if selected {
-        p.rect_filled(rect, CornerRadius::ZERO, with_alpha(theme.accent_soft, 0.6));
-    } else if hovered {
-        p.rect_filled(rect, CornerRadius::ZERO, theme.surface_subtle);
-    }
-    p.hline(left..=rect.right() - ROW_PAD_X, rect.bottom() - 0.5, Stroke::new(1.0_f32, with_alpha(theme.border, 0.5)));
+    row_ground(&p, theme, rect, selected, hovered);
 
     // Term, with the pin, a conflict and the pinyin behind it
     let tag = conflict.then(|| pill_size(ui, theme, &ui_text("冲突"), true));
     let reserved = if entry.pinned { 17.0 } else { 0.0 } + tag.map_or(0.0, |s| s.x + 6.0);
-    let term = elided_galley(&p, &entry.term, theme.font_bold(TypeScale::Body), theme.ink, cols.term - reserved);
+    let term = elided_galley(&p, &entry.term, theme.font_bold(TypeScale::Body), theme.ink, TERM_W - reserved);
     let mut x = left + term.size().x;
     p.galley_with_override_text_color(pos2(left, mid - term.size().y * 0.5), term, fade(theme.ink));
     if entry.pinned {
@@ -488,36 +491,30 @@ fn lexicon_row(
         pill_tag(&mut child, theme, &ui_text("冲突"), theme.warning, theme.warning_soft, Color32::TRANSPARENT, icon);
         x += 6.0 + size.x;
     }
-    let pinyin_w = left + cols.term - x - 7.0;
+    let pinyin_w = left + TERM_W - x - 7.0;
     if shows_pinyin(entry) && pinyin_w > 24.0 {
         let pinyin = elided_galley(&p, &entry.pinyin, theme.font(TypeScale::Caption), theme.ink_tertiary, pinyin_w);
         p.galley_with_override_text_color(pos2(x + 7.0, mid - pinyin.size().y * 0.5 + 1.0), pinyin, fade(theme.ink_tertiary));
     }
-    let term_rect = Rect::from_min_max(rect.min, pos2(left + cols.term, rect.bottom()));
+    let term_rect = Rect::from_min_max(rect.min, pos2(left + TERM_W, rect.bottom()));
     if ui.rect_contains_pointer(term_rect) {
         let spelling = ui_text_fmt("{0} · 首字母 {1}", &[&entry.pinyin, &entry.initials]);
         resp.clone().on_hover_text(format!("{}\n{spelling}", entry.term));
     }
 
-    let category = entry.category.title();
-    let category = elided_galley(&p, &category, theme.font(TypeScale::Note), theme.ink_tertiary, cols.category);
-    let pos = pos2(left + cols.category_x(), mid - category.size().y * 0.5);
-    p.galley_with_override_text_color(pos, category, fade(theme.ink_tertiary));
+    if let Some(kind) = kind {
+        let pos = pos2(rect.left() + kind_x, mid - kind.size().y * 0.5);
+        p.galley_with_override_text_color(pos, kind, fade(theme.ink_tertiary));
+    }
 
     // Aliases, and the note below them
-    let alias_x = left + cols.alias_x();
+    let alias_x = rect.left() + alias_x;
     let top = mid - detail_h * 0.5;
     chips.paint(ui, theme, pos2(alias_x, top), &resp, &fade);
     if let Some(note) = note {
         let pos = pos2(alias_x, top + detail_h - note.size().y);
         p.galley_with_override_text_color(pos, note, fade(theme.ink_tertiary));
     }
-
-    let font = theme.font(TypeScale::Note);
-    let frequency = p.layout_no_wrap(entry.frequency.to_string(), font, theme.ink_tertiary);
-    let frequency_x = left + cols.frequency_x();
-    let pos = pos2(frequency_x + cols.frequency - frequency.size().x, mid - frequency.size().y * 0.5);
-    p.galley(pos, frequency, theme.ink_tertiary);
 
     let mut enabled = entry.enabled;
     let switch = Rect::from_center_size(pos2(rect.right() - ROW_PAD_X - MINI_SWITCH.x * 0.5, mid), MINI_SWITCH);
@@ -527,32 +524,206 @@ fn lexicon_row(
     }
 
     if selected || hovered {
-        const BUTTON: f32 = 30.0;
-        let bar = vec2(3.0 * BUTTON + 4.0, BUTTON);
-        let bar = Rect::from_min_size(pos2(frequency_x - Columns::GAP - bar.x, mid - BUTTON * 0.5), bar);
-        p.rect_filled(bar, CornerRadius::same(8), theme.surface);
-        p.rect_stroke(bar, CornerRadius::same(8), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt(("lex_actions", entry.id))
-                .max_rect(bar.shrink2(vec2(2.0, 1.0)))
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        child.spacing_mut().item_spacing.x = 2.0;
         let pin = if entry.pinned { (Icon::PinFilled, "取消置顶", theme.accent) } else { (Icon::Pin, "置顶", theme.ink_secondary) };
-        for (button, (icon, tip, ink)) in
-            [pin, (Icon::Edit, "编辑", theme.ink_secondary), (Icon::Trash, "删除", theme.danger)].into_iter().enumerate()
-        {
-            if icon_button(&mut child, theme, icon, 28.0, 14.5, ink, Color32::TRANSPARENT, false, &ui_text(tip)).clicked() {
-                action = Some(match button {
-                    0 => RowAction::TogglePin(entry.id),
-                    1 => RowAction::Edit(entry.id),
-                    _ => RowAction::Delete(entry.id),
-                });
-            }
+        let buttons = [pin, (Icon::Edit, "编辑", theme.ink_secondary), (Icon::Trash, "删除", theme.danger)];
+        if let Some(button) = row_buttons(ui, theme, rect, entry.id, &buttons) {
+            action = Some(match button {
+                0 => RowAction::TogglePin(entry.id),
+                1 => RowAction::Edit(entry.id),
+                _ => RowAction::Delete(entry.id),
+            });
         }
     }
     (resp, action)
+}
+
+fn row_ground(p: &egui::Painter, theme: &Theme, rect: Rect, selected: bool, hovered: bool) {
+    if selected || hovered {
+        let fill = if selected { with_alpha(theme.accent_soft, 0.6) } else { theme.surface_subtle };
+        p.rect_filled(rect.shrink2(vec2(6.0, 0.0)), CornerRadius::same(8), fill);
+    }
+}
+
+/// Left of the switch, over whatever is there. Returns which one was clicked.
+fn row_buttons(ui: &mut Ui, theme: &Theme, row: Rect, id: Uuid, buttons: &[(Icon, &str, Color32)]) -> Option<usize> {
+    const BUTTON: f32 = 30.0;
+    let size = vec2(buttons.len() as f32 * BUTTON + 4.0, BUTTON);
+    let right = row.right() - ROW_PAD_X - MINI_SWITCH.x - 8.0;
+    let bar = Rect::from_min_size(pos2(right - size.x, row.center().y - BUTTON * 0.5), size);
+    let p = ui.painter();
+    p.rect_filled(bar, CornerRadius::same(8), theme.surface);
+    p.rect_stroke(bar, CornerRadius::same(8), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("lex_actions", id))
+            .max_rect(bar.shrink2(vec2(2.0, 1.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.spacing_mut().item_spacing.x = 2.0;
+    let mut clicked = None;
+    for (i, (icon, tip, ink)) in buttons.iter().enumerate() {
+        if icon_button(&mut child, theme, *icon, 28.0, 14.5, *ink, Color32::TRANSPARENT, false, &ui_text(tip)).clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
+}
+
+// MARK: - Predictions
+
+const SCROLL_TO_FORM: &str = "assoc_scroll_to_form";
+
+/// Built-in groups are stored in Chinese and shown in the interface language.
+fn group_label(rule: &AssociationRule) -> String {
+    if rule.source == AssociationSource::Builtin { ui_text(&rule.category) } else { rule.category.clone() }
+}
+
+fn rule_row(ui: &mut Ui, theme: &Theme, rule: &AssociationRule) -> Option<RowAction> {
+    const TRIGGER_W: f32 = 118.0;
+    const ARROW: f32 = 12.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return None;
+    }
+    let fade = |color: Color32| if rule.enabled { color } else { with_alpha(color, 0.75) };
+    let hovered = ui.rect_contains_pointer(rect);
+    let mid = rect.center().y;
+    let p = ui.painter().clone();
+    row_ground(&p, theme, rect, false, hovered);
+    let put = |x: f32, text: Arc<Galley>, ink: Color32| {
+        p.galley_with_override_text_color(pos2(x, mid - text.size().y * 0.5), text, fade(ink));
+    };
+    let mut x = rect.left() + ROW_INSET;
+    put(x, elided_galley(&p, &rule.trigger, theme.font_bold(TypeScale::Body), theme.ink, TRIGGER_W), theme.ink);
+    x += TRIGGER_W + COLUMN_GAP;
+    paint_icon(&p, Rect::from_center_size(pos2(x + ARROW * 0.5, mid), vec2(ARROW, ARROW)), Icon::ArrowRight, fade(theme.ink_tertiary));
+    x += ARROW + COLUMN_GAP;
+    let switch = Rect::from_center_size(pos2(rect.right() - ROW_PAD_X - MINI_SWITCH.x * 0.5, mid), MINI_SWITCH);
+    let group = elided_galley(&p, &group_label(rule), theme.font(TypeScale::Caption), theme.ink_tertiary, 120.0);
+    let group_x = switch.left() - COLUMN_GAP - group.size().x;
+    put(x, elided_galley(&p, &rule.suggestion, theme.font(TypeScale::Body), theme.ink_secondary, group_x - COLUMN_GAP - x), theme.ink_secondary);
+    put(group_x, group, theme.ink_tertiary);
+    resp.on_hover_text(format!("{} → {}\n{} · {} {}", rule.trigger, rule.suggestion, rule.source.label(), ui_text("权重"), rule.weight));
+
+    let mut action = None;
+    let mut enabled = rule.enabled;
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("rule_switch", rule.id)).max_rect(switch));
+    if mini_switch(&mut child, theme, ("rule_enabled", rule.id), &mut enabled).changed() {
+        action = Some(RowAction::ToggleRule(rule.id));
+    }
+    if hovered {
+        let buttons = [(Icon::Edit, "编辑", theme.ink_secondary), (Icon::Trash, "删除", theme.danger)];
+        if let Some(button) = row_buttons(ui, theme, rect, rule.id, &buttons) {
+            action = Some(if button == 0 { RowAction::EditRule(rule.id) } else { RowAction::DeleteRule(rule.id) });
+        }
+    }
+    action
+}
+
+/// A line to try the predictions on, and how many of them it offers.
+fn prediction_trial(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    let font = theme.font(TypeScale::Action);
+    let count = ui_text_fmt("{0} 条", &[&state.settings.max_associations.to_string()]);
+    let (name, most) = (ui_text("实时联想预览"), ui_text("单次最多显示联想条数"));
+    let width = ui.available_width();
+    centered_row(ui, width, 32.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.label(RichText::new(&name).font(theme.font_bold(TypeScale::Action)).color(theme.ink));
+        let count_w = text_width(ui, &most, font.clone()) + text_width(ui, &count, font.clone()) + 2.0 * 26.0 + 5.0 * 8.0;
+        let hint = ui_text("输入任意中文或拼音前缀（如 收到 / 需求文 / qwe）…");
+        let edit_w = (ui.available_width() - count_w).max(120.0);
+        styled_text_edit(ui, theme, &mut state.assoc_preview_input, &hint, false, edit_w, None);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let before = state.settings.max_associations;
+            if stepper_button(ui, theme, true, before < 8).clicked() {
+                state.settings.max_associations = (before + 1).min(8);
+            }
+            ui.label(RichText::new(&count).font(font.clone()).color(theme.ink));
+            if stepper_button(ui, theme, false, before > 2).clicked() {
+                state.settings.max_associations = before.saturating_sub(1).max(2);
+            }
+            ui.label(RichText::new(&most).font(font.clone()).color(theme.ink_secondary));
+            if state.settings.max_associations != before {
+                state.persist_settings();
+            }
+        });
+    });
+    let results = ChineseFormatter::predict_associations(
+        &state.assoc_preview_input,
+        &state.associations,
+        &state.entries,
+        &state.history,
+        state.settings.max_associations,
+    );
+    if results.is_empty() {
+        let none = ui_text("暂无命中联想，可以试试输入「收到」「原型」「已更新」或「产品评」。");
+        ui.add(egui::Label::new(RichText::new(none).font(theme.font(TypeScale::Note)).color(theme.ink_tertiary)).wrap());
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for item in &results {
+                suggestion_chip(ui, theme, &item.display_text, &item.source.label(), false);
+            }
+        });
+    }
+}
+
+/// A button that turns into the fields for a rule, new or old.
+fn rule_form(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    if !state.assoc_adding {
+        if ghost_button(ui, theme, &ui_text("添加联想规则"), Some(Icon::Plus)).clicked() {
+            state.assoc_adding = true;
+        }
+        return;
+    }
+    let editing = state.assoc_editing_id.and_then(|id| state.associations.iter().find(|r| r.id == id).cloned());
+    let save = ui_text(if editing.is_some() { "保存" } else { "添加" });
+    let cancel = ui_text("取消");
+    let mut close = false;
+    let form = ui.horizontal(|ui| {
+        const GAP: f32 = 8.0;
+        const TRIGGER_W: f32 = 150.0;
+        const GROUP_W: f32 = 96.0;
+        ui.spacing_mut().item_spacing.x = GAP;
+        let buttons_w = text_width(ui, &save, theme.font_bold(TypeScale::Action)) + 2.0 * ButtonStyle::primary(theme).pad_x
+            + text_width(ui, &cancel, theme.font(TypeScale::Action)) + 2.0 * ButtonStyle::secondary(theme).pad_x;
+        let suggestion_w = (ui.available_width() - TRIGGER_W - GROUP_W - buttons_w - 4.0 * GAP).max(160.0);
+        styled_text_edit(ui, theme, &mut state.assoc_new_trigger, &ui_text("触发词（如：周报）"), false, TRIGGER_W, None);
+        styled_text_edit(ui, theme, &mut state.assoc_new_suggestion, &ui_text("续写建议（如：我周五下班前同步。）"), false, suggestion_w, None);
+        styled_text_edit(ui, theme, &mut state.assoc_new_category, &ui_text("常用续写"), false, GROUP_W, None);
+        let complete = !state.assoc_new_trigger.trim().is_empty() && !state.assoc_new_suggestion.trim().is_empty();
+        if primary_button_enabled(ui, theme, &save, None, complete).clicked() {
+            let typed = state.assoc_new_category.trim();
+            let group = match &editing {
+                // Shown translated, kept as stored unless it was really changed.
+                Some(rule) if typed == group_label(rule) => rule.category.clone(),
+                _ if typed.is_empty() => ui_text("常用续写"),
+                _ => typed.to_string(),
+            };
+            let (weight, enabled, source) = editing.as_ref().map_or((18, true, AssociationSource::Custom), |r| (r.weight, r.enabled, r.source));
+            state.save_association(AssociationRule::with_options(
+                state.assoc_editing_id.unwrap_or_else(Uuid::new_v4),
+                state.assoc_new_trigger.clone(),
+                state.assoc_new_suggestion.clone(),
+                group,
+                weight,
+                enabled,
+                source,
+            ));
+            close = true;
+        }
+        close |= secondary_button(ui, theme, &cancel, None).clicked();
+    });
+    if ui.data_mut(|d| d.remove_temp::<bool>(Id::new(SCROLL_TO_FORM))).is_some() {
+        form.response.scroll_to_me(Some(Align::Center));
+    }
+    if close {
+        state.assoc_new_trigger.clear();
+        state.assoc_new_suggestion.clear();
+        state.assoc_new_category.clear();
+        state.assoc_editing_id = None;
+        state.assoc_adding = false;
+    }
 }
 
 fn export_json(state: &mut AppState) {
@@ -641,14 +812,16 @@ pub fn render_editor_modal(ctx: &egui::Context, theme: &Theme, state: &mut AppSt
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(ui_text("分类")).font(theme.font(TypeScale::Action)).color(theme.ink_secondary));
-                        egui::ComboBox::from_id_salt("lex_edit_cat").icon(combo_chevron)
-                            .width(150.0)
-                            .selected_text(RichText::new(modal.category.title()).font(theme.font(TypeScale::Action)))
-                            .show_ui(ui, |ui| {
-                                for cat in LexiconCategory::ALL {
-                                    ui.selectable_value(&mut modal.category, cat, cat.title());
-                                }
-                            });
+                        porcelain_combo(ui, theme, |ui| {
+                            egui::ComboBox::from_id_salt("lex_edit_cat").icon(combo_chevron)
+                                .width(150.0)
+                                .selected_text(RichText::new(modal.category.title()).font(theme.font(TypeScale::Action)))
+                                .show_ui(ui, |ui| {
+                                    for cat in LexiconCategory::ALL {
+                                        ui.selectable_value(&mut modal.category, cat, cat.title());
+                                    }
+                                })
+                        });
                     });
                     ui.add_space(20.0);
                     ui.vertical(|ui| {
@@ -840,14 +1013,16 @@ pub fn render_import_modal(ctx: &egui::Context, theme: &Theme, state: &mut AppSt
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 14.0;
                 ui.label(RichText::new(ui_text("默认分类：")).font(theme.font(TypeScale::Action)).color(theme.ink));
-                egui::ComboBox::from_id_salt("lex_import_cat").icon(combo_chevron)
-                    .width(120.0)
-                    .selected_text(RichText::new(modal.category.title()).font(theme.font(TypeScale::Action)))
-                    .show_ui(ui, |ui| {
-                        for cat in LexiconCategory::ALL {
-                            ui.selectable_value(&mut modal.category, cat, cat.title());
-                        }
-                    });
+                porcelain_combo(ui, theme, |ui| {
+                    egui::ComboBox::from_id_salt("lex_import_cat").icon(combo_chevron)
+                        .width(120.0)
+                        .selected_text(RichText::new(modal.category.title()).font(theme.font(TypeScale::Action)))
+                        .show_ui(ui, |ui| {
+                            for cat in LexiconCategory::ALL {
+                                ui.selectable_value(&mut modal.category, cat, cat.title());
+                            }
+                        })
+                });
                 checkbox_row(ui, theme, &mut modal.skip_conflicts, &ui_text("跳过冲突行"), false);
                 checkbox_row(ui, theme, &mut modal.merge_existing, &ui_text("已有词条合并新增别名"), false);
             });

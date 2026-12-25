@@ -97,10 +97,10 @@ struct OnboardingView: View {
                         Image(systemName: "arrow.right")
                     }
                     .font(.qingYu(.body, weight: .semibold))
-                    .foregroundStyle(QingYuTheme.accentButtonFg)
+                    .foregroundStyle(QingYuTheme.primaryInk)
                     .padding(.horizontal, 20)
                     .frame(height: 42)
-                    .background(QingYuTheme.accentButtonBg, in: RoundedRectangle(cornerRadius: 12))
+                    .background(QingYuTheme.primaryFill, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
             }
@@ -143,13 +143,13 @@ struct OnboardingView: View {
         return Button { step = index } label: {
             HStack(spacing: 7) {
                 ZStack {
-                    Circle().fill(current ? QingYuTheme.accentButtonBg : QingYuTheme.surfaceSubtle)
+                    Circle().fill(QingYuTheme.primary(current, else: QingYuTheme.surfaceSubtle))
                     // Passing the first step does not set up an engine.
                     if step > index, index > 0 || viewModel.isProviderQuickReady(activeMode) {
                         Image(systemName: "checkmark").foregroundStyle(QingYuTheme.success)
                     } else {
                         Text(String(index + 1))
-                            .foregroundStyle(current ? QingYuTheme.accentButtonFg : QingYuTheme.inkSecondary)
+                            .foregroundStyle(current ? QingYuTheme.primaryInk : QingYuTheme.inkSecondary)
                     }
                 }
                 .frame(width: 26, height: 26)
@@ -229,8 +229,8 @@ struct OnboardingView: View {
                 Image(systemName: mode.symbolName)
                     .font(.qingYu(.editor, weight: .medium))
                     .frame(width: 38, height: 38)
-                    .foregroundStyle(active ? QingYuTheme.accentButtonFg : QingYuTheme.inkSecondary)
-                    .background(active ? QingYuTheme.accentButtonBg : QingYuTheme.surfaceSubtle,
+                    .foregroundStyle(active ? QingYuTheme.primaryInk : QingYuTheme.inkSecondary)
+                    .background(QingYuTheme.primary(active, else: QingYuTheme.surfaceSubtle),
                                 in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(mode == .localQwenHTTP ? uiText("本机识别") : mode.shortTitle).font(.qingYu(.body, weight: .semibold))
@@ -294,10 +294,10 @@ struct OnboardingView: View {
                         .textFieldStyle(.roundedBorder)
                     Button(uiText("保存")) { _ = saveKeyDrafts() }
                     .font(.qingYu(.action, weight: .semibold))
-                    .foregroundStyle(QingYuTheme.accentButtonFg)
+                    .foregroundStyle(QingYuTheme.primaryInk)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5.5)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QingYuTheme.accentButtonBg))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QingYuTheme.primaryFill))
                     .buttonStyle(.plain)
                     .disabled(!hasKeyDrafts)
                     .opacity(hasKeyDrafts ? 1 : 0.55)

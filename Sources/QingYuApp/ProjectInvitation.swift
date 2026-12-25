@@ -70,9 +70,9 @@ struct ProjectInvitationBanner: View {
             Button(action: open) {
                 Text(uiText("在 GitHub 加星"))
                     .font(.qingYu(.action, weight: .semibold))
-                    .foregroundStyle(QingYuTheme.accentButtonFg)
+                    .foregroundStyle(QingYuTheme.primaryInk)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.accentButtonBg))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.primaryFill))
             }
             .buttonStyle(.plain)
             .fixedSize()

@@ -41,7 +41,7 @@ struct QingYuAppMain: App {
             }
             Foundation.exit(ok ? 0 : 1)
         }
-        if let idx = args.firstIndex(where: { $0 == "--render-previews" || $0 == "--render-homepage" }), idx + 1 < args.count {
+        if let idx = args.firstIndex(where: { ["--render-previews", "--render-homepage"].contains($0) }), idx + 1 < args.count {
             let previewLanguage = args.firstIndex(of: "--language").flatMap { index in
                 args.indices.contains(index + 1) ? InterfaceLanguage(rawValue: args[index + 1]) : nil
             }
@@ -50,6 +50,7 @@ struct QingYuAppMain: App {
             let ok = MainActor.assumeIsolated { () -> Bool in
                 let app = NSApplication.shared
                 app.setActivationPolicy(.prohibited)
+                PearlPose.still = true
                 return args[idx] == "--render-homepage" ? PreviewSnapshotRenderer.renderHomepage(to: outDir)
                     : PreviewSnapshotRenderer.render(to: outDir)
             }
@@ -107,6 +108,64 @@ private final class PreviewWindow: NSWindow {
 
 @MainActor
 private enum PreviewSnapshotRenderer {
+    /// Every colour by day and at night: the first page, the panel, the theme page and what is on the desktop.
+    private static func renderLooks(to dir: URL, data: URL) -> Bool {
+        let raw = uiText("嗯，产品评审会定在明天上午。不对，是明天下午三点半。我会提前把 A P I 文档发到群里。")
+        func model(_ palette: AppPalette, _ colour: PearlColour, _ setup: (AppViewModel) -> Void = { _ in }) -> AppViewModel {
+            let vm = AppViewModel(dataDirectory: data.appendingPathComponent(UUID().uuidString), enableSystemHooks: false, secretStore: InMemorySecretStore())
+            vm.engineHealth = EngineHealth(isHealthy: true, location: .local, title: uiText("本机已就绪"), detail: "Qwen3-ASR-0.6B · 127.0.0.1:8412", latencyMs: 2)
+            vm.micPermission = .authorized
+            vm.accessibilityTrusted = true
+            vm.sandboxRawInput = raw
+            vm.sandboxText = ChineseFormatter.format(rawText: raw, scene: .general, settings: vm.settings, entries: vm.entries).primaryText
+            vm.updateSandboxLiveAssociations()
+            setup(vm)
+            vm.settings.palette = palette
+            vm.settings.pearl = colour
+            vm.persistSettings()
+            return vm
+        }
+        func window(_ name: String, _ vm: AppViewModel, _ size: NSSize = NSSize(width: 1180, height: 800), dark: Bool = false) -> Bool {
+            saveMainWindow(vm, width: size.width, height: size.height, dark: dark, to: dir.appendingPathComponent("look-\(name).png"))
+        }
+        func desktop(_ name: String, _ size: NSSize, dark: Bool, @ViewBuilder _ content: () -> some View) -> Bool {
+            let sky = dark ? [Color(red: 0.10, green: 0.12, blue: 0.22), Color(red: 0.12, green: 0.20, blue: 0.28)] : [Color(red: 0.70, green: 0.80, blue: 0.90), Color(red: 0.92, green: 0.86, blue: 0.84)]
+            let view = content().frame(width: size.width, height: size.height).background(LinearGradient(colors: sky, startPoint: .topLeading, endPoint: .bottomTrailing))
+            return saveOffscreenWindow(view, size: size, dark: dark, to: dir.appendingPathComponent("look-\(name).png"))
+        }
+        for colour in PearlColour.allCases {
+            for dark in [false, true] {
+                let tail = colour.rawValue + (dark ? "-dark" : "")
+                guard window("home-\(tail)", model(.pearl, colour), dark: dark) else { return false }
+                let vm = model(.pearl, colour) { $0.settings.dictationTranslation = .english; $0.settings.aiPolishEnabled = true; $0.settings.rewriteToneStyle = .warm }
+                guard desktop("desktop-\(tail)", NSSize(width: 860, height: 640), dark: dark, {
+                    HStack(spacing: 30) {
+                        QuickPanel(viewModel: vm, floating: true)
+                        VStack(spacing: 14) {
+                            ForEach(RecordingLook.allCases) { look in
+                                PearlRecording(look: look, voice: .listening, title: uiText("正在听"), elapsed: 3.4, action: look == .bar ? .translateInStyle(.english, .warm) : nil, location: .local, done: {}, cancel: {})
+                                PearlRecording(look: look, voice: .working, title: uiText("识别中…"), location: .cloud, cancel: {})
+                            }
+                            FloatingLauncher(viewModel: vm)
+                        }
+                    }
+                }) else { return false }
+            }
+        }
+        for dark in [false, true] {
+            let tail = dark ? "-dark" : ""
+            for section in [NavSection.theme, .shortcuts, .engines, .modes, .permissions, .history] {
+                guard window("page-\(section.rawValue)\(tail)", model(.pearl, dark ? .sea : .dawn) { $0.selectedSection = section }, NSSize(width: 1180, height: section == .theme ? 1180 : 800), dark: dark) else { return false }
+            }
+        }
+        guard window("smallest", model(.pearl, .jade), NSSize(width: 1040, height: 640)),
+              window("smallest-theme", model(.pearl, .violet) { $0.selectedSection = .theme }, NSSize(width: 1040, height: 1180)) else { return false }
+        for palette in AppPalette.allCases where palette != .pearl {
+            guard window("home-\(palette.rawValue)", model(palette, .dawn)) else { return false }
+        }
+        return window("theme-monoWarmGray", model(.monoWarmGray, .dawn) { $0.selectedSection = .theme })
+    }
+
     static func render(to directory: String) -> Bool {
         let dirURL = URL(fileURLWithPath: directory, isDirectory: true)
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
@@ -115,7 +174,10 @@ private enum PreviewSnapshotRenderer {
             .appendingPathComponent("qingyu-preview-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempData) }
 
-        QingYuTheme.currentPalette = .monoWarmGray
+        QingYuTheme.currentPalette = .pearl
+        guard renderLooks(to: dirURL, data: tempData.appendingPathComponent("looks", isDirectory: true)) else { return false }
+        QingYuTheme.currentPalette = .pearl
+        QingYuTheme.pearl = .dawn
         let store = LexiconStore(dataDirectory: tempData)
 
         // Synthetic text for the screenshots only. Always show the real formatter's output.
@@ -322,7 +384,7 @@ private enum PreviewSnapshotRenderer {
                   $0.enginesUI.moreOpen = true
               }),
               settingsShot("modes", section: .modes),
-              settingsShot("associations", section: .associations),
+              settingsShot("lexicon", section: .lexicon),
               settingsShot("modes-dark", section: .modes, dark: true),
               settingsShot("modes-chat", section: .modes, height: 880, {
                   $0.settings.defaultScene = .chat
@@ -390,9 +452,7 @@ private enum PreviewSnapshotRenderer {
                                        to: dirURL.appendingPathComponent(name + ".png"))
         }
         guard localWelcome("welcome-local") else { return false }
-        QingYuTheme.largeText = true
-        guard localWelcome("welcome-large", dark: true) else { return false }
-        QingYuTheme.largeText = false
+        guard localWelcome("welcome-dark", dark: true) else { return false }
         vmOnboard.installation = LocalASRInstallation(python: tempData, model: tempData)
         guard localWelcome("welcome-installed") else { return false }
         vmOnboard.engineHealth = EngineHealth(isHealthy: false, title: uiText("端口冲突"),
@@ -452,10 +512,8 @@ private enum PreviewSnapshotRenderer {
         guard saveMainWindow(vmOnboard, width: 1220, height: 808,
                              to: dirURL.appendingPathComponent("engines-local-ready.png")) else { return false }
         vmOnboard.enginesUI.localServiceOpen = true
-        QingYuTheme.largeText = true
         guard saveMainWindow(vmOnboard, width: 1040, height: 808, dark: true,
                              to: dirURL.appendingPathComponent("engines-local-service.png")) else { return false }
-        QingYuTheme.largeText = false
         vmOnboard.enginesUI.localServiceOpen = false
         vmOnboard.settings.aiPolishEnabled = false
 
@@ -536,7 +594,7 @@ private enum PreviewSnapshotRenderer {
             return saveOffscreenWindow(panelView, size: NSSize(width: 960, height: 760), dark: dark,
                 to: dirURL.appendingPathComponent("panels-\(name ?? (dark ? "dark" : "light")).png"))
         }
-        guard panels(false) else { return false }
+        guard panels(false), panels(true) else { return false }
         let everyday = vmPanel.settings
         vmPanel.settings.dictationTranslation = .english
         vmPanel.settings.aiPolishEnabled = true
@@ -547,17 +605,11 @@ private enum PreviewSnapshotRenderer {
             guard saveMainWindow(vm, width: 1280, height: 800,
                   to: dirURL.appendingPathComponent("store-draft-\(vm.selectedSection.rawValue).png")) else { return false }
         }
-        QingYuTheme.largeText = true
-        defer { QingYuTheme.largeText = false }
-        guard settingsShot("engines-counseling-large-dark", section: .engines, dark: true, height: 860, {
+        guard settingsShot("engines-counseling-dark", section: .engines, dark: true, height: 860, {
             showPolish($0)
-            $0.settings.prefersLargeText = true
-            QingYuTheme.largeText = true
             $0.settings.rewriteToneStyle = .counseling
             $0.enginesUI.modelPickerOpen = false
         }) else { return false }
-        for vm in [vmSandbox, vmLex, vmEngines, vmPanel] { vm.settings.prefersLargeText = true }
-        guard panels(true) else { return false }
         vmPanel.selectedSection = .history
         let sample: (raw: String, sent: String, revised: String)
         switch InterfaceLanguage.active.resolved() {
@@ -576,23 +628,18 @@ private enum PreviewSnapshotRenderer {
         }
         for vm in [vmSandbox, vmLex, vmEngines, vmPanel] {
             guard saveMainWindow(vm, width: 1040, height: 650, dark: vm === vmSandbox,
-                  to: dirURL.appendingPathComponent("large-\(vm.selectedSection.rawValue).png")) else { return false }
+                  to: dirURL.appendingPathComponent("small-\(vm.selectedSection.rawValue).png")) else { return false }
         }
-        for section in [NavSection.shortcuts, .associations, .modes, .theme, .permissions] {
+        for section in [NavSection.shortcuts, .modes, .theme, .permissions] {
             vmPanel.selectedSection = section
             guard saveMainWindow(vmPanel, width: 1040, height: 640,
-                  to: dirURL.appendingPathComponent("large-\(section.rawValue).png")) else { return false }
+                  to: dirURL.appendingPathComponent("small-\(section.rawValue).png")) else { return false }
         }
-        let largeHUD = FloatingHUDView(viewModel: vmSandbox)
-            .frame(width: 690, height: 422).background(QingYuTheme.sidebar)
-        guard saveOffscreenWindow(largeHUD, size: NSSize(width: 690, height: 422), dark: false,
-              to: dirURL.appendingPathComponent("large-hud.png")) else { return false }
-
         vmSandbox.activeDrawer = .changes
         let drawer = FloatingHUDView(viewModel: vmSandbox)
             .frame(width: 690, height: 550).background(QingYuTheme.sidebar)
         guard saveOffscreenWindow(drawer, size: NSSize(width: 690, height: 550), dark: true,
-              to: dirURL.appendingPathComponent("large-drawer.png")) else { return false }
+              to: dirURL.appendingPathComponent("drawer-dark.png")) else { return false }
         return r1 && r2 && r3 && r4 && r5 && r6 && step2OK && r7 && r8 && r9
     }
 
@@ -645,10 +692,10 @@ private enum PreviewSnapshotRenderer {
             HistoryRecord(activeAppName: uiText("备忘录"), scene: .notes, rawText: $0, finalText: $0,
                           selectedStyle: .polished, asrEngineLabel: uiText("本机千问"), asrLatencyMs: 637)
         }
-        defer { QingYuTheme.currentPalette = .monoWarmGray }
+        defer { QingYuTheme.pearl = .dawn }
         var panels: [NSImage] = []
-        for (palette, dark) in [(AppPalette.whiteBlue, false), (.whiteViolet, false), (.whiteOrange, false), (.monoWarmGray, true)] {
-            QingYuTheme.currentPalette = palette
+        for (pearl, dark) in [(PearlColour.sea, false), (.jade, false), (.dawn, false), (.violet, true)] {
+            QingYuTheme.pearl = pearl
             let view = QuickPanel(viewModel: panel)
                 .background(RoundedRectangle(cornerRadius: 20).fill(QingYuTheme.hudBackground))
                 .fixedSize()
@@ -656,7 +703,7 @@ private enum PreviewSnapshotRenderer {
             guard let image = capture(view, size: size, dark: dark, transparent: true)?.image(size) else { return false }
             panels.append(image)
         }
-        QingYuTheme.currentPalette = .monoWarmGray
+        QingYuTheme.pearl = .dawn
 
         let lexicon = model("lexicon")
         if InterfaceLanguage.active.resolved() != .chinese {
@@ -946,7 +993,8 @@ private enum PreviewSnapshotRenderer {
             win.alphaValue = 0
             win.orderFrontRegardless()
         }
-        defer { win.orderOut(nil) }
+        // A window that stays alive is laid out again with every change of the theme.
+        defer { win.orderOut(nil); win.contentView = nil }
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.08))
         hosting.layoutSubtreeIfNeeded()

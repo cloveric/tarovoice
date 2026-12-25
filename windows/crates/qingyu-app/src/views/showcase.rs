@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use egui::{vec2, Align, Color32, Frame, Layout, Margin, RichText, ScrollArea};
 use qingyu_core::{
-    ui_text, CandidateSession, ChineseFormatter, DictationAction, EngineLocation, FocusTarget, RewriteToneStyle, SceneMode,
+    ui_text, CandidateSession, ChineseFormatter, DictationAction, EngineLocation, FocusTarget, RecordingLook, RewriteToneStyle, SceneMode,
 };
 use qingyu_platform::FocusSnapshot;
 
@@ -15,7 +15,7 @@ use crate::quick_panel::{render_floating_launcher, render_quick_panel};
 use crate::state::{
     AppState, CommittedToast, FocusMismatchPrompt, HUDDrawer, HUDErrorInfo, HUDErrorKind,
 };
-use crate::theme::{Theme, TypeScale};
+use crate::theme::{FloatingChrome, Theme, TypeScale};
 
 const SAMPLE_LEVELS: [f32; 24] = [
     0.16, 0.28, 0.48, 0.72, 0.56, 0.88, 0.94, 0.64, 0.38, 0.74, 0.86, 0.52,
@@ -185,6 +185,29 @@ pub fn render_hud_showcase(ctx: &egui::Context, theme: &Theme, state: &AppState)
                 });
             });
         });
+}
+
+/// What stands on the desktop while somebody speaks, in both looks: where windows can be see-through, and on Windows.
+pub fn render_recording_showcase(ctx: &egui::Context, theme: &Theme, state: &AppState) {
+    let bg = if theme.dark { Color32::from_rgb(28, 32, 44) } else { Color32::from_rgb(196, 206, 220) };
+    let action = DictationAction::TranslateInStyle(qingyu_core::TranslationLanguage::English, RewriteToneStyle::Warm);
+    egui::CentralPanel::default().frame(Frame::new().fill(bg).inner_margin(Margin::same(26))).show(ctx, |ui| {
+        ui.columns(2, |uis| for (i, chrome) in [FloatingChrome::Painted, FloatingChrome::Dwm].into_iter().enumerate() {
+            let (ui, logo, mut dummy) = (&mut uis[i], state.logo_texture.as_ref(), Vec::new());
+            ui.spacing_mut().item_spacing.y = 14.0;
+            for look in RecordingLook::ALL {
+                let theme = Theme { recording_look: look, ..theme.with_floating_chrome(chrome) };
+                let action = (look == RecordingLook::Bar).then_some(action);
+                ui.push_id((look.title(), i), |ui| {
+                    render_recording_capsule(ui, &theme, logo, &ui_text("微信"), SceneMode::Chat, EngineLocation::Local, action,
+                                             3.4, &SAMPLE_LEVELS, false, false, &mut dummy);
+                    ui.push_id("working", |ui| render_transcribing_capsule(ui, &theme, logo, "DeepSeek", EngineLocation::Cloud, false, None,
+                                                false, false, &mut dummy));
+                });
+            }
+            let _ = render_floating_launcher(ui, &theme.with_floating_chrome(chrome), state, false, None);
+        });
+    });
 }
 
 pub fn render_shortcuts_showcase(ctx: &egui::Context, theme: &Theme, state: &AppState) {

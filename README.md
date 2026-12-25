@@ -8,19 +8,19 @@
 
 Speak a reply, a note or a line of code. **QingYu** types it at your cursor, remembers the names you teach it and can run entirely on your computer.
 
-**New in v0.9.5** · [Translate and set the tone with one key](#whats-new), or choose both in the quick panel.
+**New in v0.10.0** · [A glass pearl that glows with your voice](#whats-new), in eight colors, just like the phone app.
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
 
-[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-CLI-v0.9.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.9.5)
+[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-CLI-v0.10.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.10.0)
 
 Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.9.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.9.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.9.5"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.0"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,19 +30,23 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 ## What’s new
 
+**A pearl that glows with your voice.** Click the glass pearl on the first page and talk. While you speak, a large one floats on the desktop and moves with what it hears. Click it to finish, or drag it out of the way. Pick one of eight colors under **Theme**, and the window takes on that color. For something slimmer, choose **A bar with the pearl**.
+
+<p align="center"><a href="docs/assets/theme-en.png"><img src="docs/assets/theme-en.png" width="736" alt="Theme page with the pearl in eight colors, and the large pearl and slim bar shown while you speak"></a></p>
+
 **Translate and set the tone together.** Hold one key, speak Chinese, and warm English appears at your cursor. Translation, tone, or both can each have a key of their own under **Keys & Translation**. You can also pick a language and a tone in the quick panel, which opens from the widget, the Mac menu bar or the Windows tray. Your usual dictation key then follows them until you turn them off.
 
 <p align="center"><a href="docs/assets/shortcuts-en.png"><img src="docs/assets/shortcuts-en.png" width="736" alt="Keys &amp; Translation page with a key for translation, one for tone, one for both, and three more added below"></a></p>
 
-**Fix it once, right where you type.** Correct a misheard word in the text field, then send it or start your next sentence. QingYu remembers the word and shows **Remembered**, with **Undo** if you change your mind. Words that sound like one in your dictionary, such as “gutuup” for GitHub, are corrected before they are inserted. Both switches are at the top of **Dictionary**, on Mac and Windows.
+**Fix it once, right where you type.** Correct a misheard word in the text field, then send it or start your next sentence. QingYu remembers the word and shows **Remembered**, with **Undo** if you change your mind. Words that sound like one in your dictionary, such as “gutuup” for GitHub, are corrected before they are inserted. The switches are at the top of **Learning & Words**, above the words, which are folded by category. It works on Mac and Windows.
 
-<p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Two switches for automatic learning at the top of the dictionary, with recently remembered words and corrections to confirm"></a></p>
+<p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Learning &amp; Words page with corrections to confirm, the learning switches, and words folded by category"></a></p>
 
 **Paraformer, a small local model for Chinese.** It is fast, needs less than half the memory of SenseVoice and runs well on older computers. It adds no punctuation, so turn on AI polish as well. [Set up Paraformer](docs/LOCAL_ASR.md#paraformer)
 
 **Nothing gets lost.** Start the next dictation while the last one is processing. After a disconnected microphone, sleep or a crash, retry the recording for up to 7 days. Recordings from private apps are not kept.
 
-**Pick a local model.** In **Speech & Style → Local ASR**, compare Paraformer, SenseVoice, X-ASR and Qwen3-ASR side by side. Setup help appears if the service is unavailable. When connected, expand **Service & setup** to check the address or copy setup instructions.
+**Pick a local model.** In **Speech & Style → Local ASR**, compare SenseVoice, Paraformer, X-ASR and Qwen3-ASR side by side. Setup help appears if the service is unavailable. When connected, expand **Service & setup** to check the address or copy setup instructions.
 
 **Read along as you speak.** Choose **X-ASR** and enable **Live preview in the text field**. Mac shows a floating draft near the cursor or in the recording bar. Windows can update supported fields directly. Press <kbd>Esc</kbd> during recording to cancel.
 
@@ -54,7 +58,7 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 ## Get started
 
-1. **Choose your speech engine.** If TaroBird already runs a compatible service, click **Check again**. Otherwise, pick **Paraformer**, **SenseVoice**, **X-ASR** or **Qwen3-ASR** in setup. **Copy AI prompt** gives your local assistant instructions for installing and testing it. Models and runtimes are separate downloads. [Manual setup](docs/LOCAL_ASR.md)
+1. **Choose your speech engine.** If TaroBird already runs a compatible service, click **Check again**. Otherwise, pick **SenseVoice**, **Paraformer**, **X-ASR** or **Qwen3-ASR** in setup. **Copy AI prompt** gives your local assistant instructions for installing and testing it. Models and runtimes are separate downloads. [Manual setup](docs/LOCAL_ASR.md)
 2. **Allow the microphone.** On Mac, enable Accessibility to paste into other apps. Put the cursor in a text field. Press <kbd>Option</kbd> + <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> + <kbd>Space</kbd> on Windows. Speak, then press the same shortcut to finish.
 3. **Keep typing.** Auto-insert is on for new installs. For a final look before pasting, turn it off in the floating panel. Drag the panel away from the text and it will stay there for this session.
 
@@ -70,12 +74,12 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
   <a href="#ai-polish"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-polish-dark-en.webp"><img src="docs/assets/home/card-polish-en.webp" width="49%" alt="From spoken to ready to send. Three levels, seven tones and your own instructions, with a local model or your own API key."></picture></a>
   <a href="#pick-an-engine"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-local-dark-en.webp"><img src="docs/assets/home/card-local-en.webp" width="49%" alt="Transcribe on your own computer. SenseVoice runs on a CPU, Qwen3-ASR is one click away, and there are eight API options."></picture></a>
   <a href="#shortcuts-and-insertion"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-shortcut-dark-en.webp"><img src="docs/assets/home/card-shortcut-en.webp" width="49%" alt="Record your own shortcut. Hold to talk, or press to start and press to stop. Press Esc to cancel."></picture></a>
-  <a href="#everyday-extras"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-theme-dark-en.webp"><img src="docs/assets/home/card-theme-en.webp" width="49%" alt="Four palettes, light and dark, with a larger text size, on Mac and Windows."></picture></a>
+  <a href="#everyday-extras"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-theme-dark-en.webp"><img src="docs/assets/home/card-theme-en.webp" width="49%" alt="Eight colors, one pearl. The window takes on its color, light or dark, and it glows with your voice as you speak."></picture></a>
 </p>
 
 ## Pick an engine
 
-For Japanese, choose SenseVoice or Qwen3-ASR. For a bilingual chat in Chinese and English, X-ASR can show a live draft. For Chinese or an older computer, try Paraformer. Paraformer, SenseVoice and X-ASR all work best with AI polish. Each local engine needs a separate model and service.
+For Japanese, choose SenseVoice or Qwen3-ASR. For a bilingual chat in Chinese and English, X-ASR can show a live draft. For Chinese or an older computer, try Paraformer. SenseVoice, Paraformer and X-ASR all work best with AI polish. Each local engine needs a separate model and service.
 
 | What you want | What to choose | How to connect |
 | --- | --- | --- |
@@ -113,13 +117,13 @@ Prefer a preset? Hold **right Option** on Mac or **right Alt** on Windows. On ke
 
 **Speak one language, insert another.** Under **Keys & Translation**, record a key for **Translate** and pick English, Chinese, Japanese or Korean. Text dictated with that key arrives translated. Record another for **Tone** to have your words rewritten in a warm, formal or other voice. **Translate + tone** does both with one key. Add more under **More shortcuts**. Your usual key still inserts what you said. These keys use the service you set up for AI polish, even if polish itself is off. If it fails, the floating bar shows the original text for you to retry or copy, and nothing is typed. They are unavailable in private apps.
 
-**Paste requested** means the app sent the shortcut. If a terminal didn’t receive the text, use the copy icon on the floating bar and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
+QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on the **Paste requested** notice under **Keys & Translation → Inserting & canceling**. If a terminal didn’t receive the text, use the copy icon on that notice, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
 
 [Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Practice area](docs/assets/sandbox-light-en.png)
 
 ## Everyday extras
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark-en.webp"><img src="docs/assets/home/platforms-en.webp" width="100%" alt="The dictionary on a Mac next to AI polish settings on Windows"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark-en.webp"><img src="docs/assets/home/platforms-en.webp" width="100%" alt="Learning &amp; Words on a Mac next to AI polish settings on Windows"></picture>
 
 - **Dictionary** · Add names and project terms, search by spelling or pinyin, and import or export the list as JSON.
 - **Scenes** · Chat, code, email and notes each get their own formatting. QingYu can pick one from the app you are using.
@@ -132,7 +136,7 @@ Prefer a preset? Hold **right Option** on Mac or **right Alt** on Windows. On ke
 
 - **Audio** stays on your device with a local engine. Cloud transcription needs consent for each provider. Recognition requests omit your personal dictionary.
 - **Text** can go to a separate service when you enable online AI polish. Spelling hints repeat at most ten matching terms already in the corrected transcript. Choose a local model for offline polish.
-- **Your corrections.** To see which word you replaced, QingYu reads the text field for about a minute after inserting text, up to three while you keep editing. The comparison stays in memory on your computer. Only the misheard word and its correction are saved. Password fields and private apps are never read. Turn it off in **Dictionary**.
+- **Your corrections.** To see which word you replaced, QingYu reads the text field for about a minute after inserting text, up to three while you keep editing. The comparison stays in memory on your computer. Only the misheard word and its correction are saved. Password fields and private apps are never read. Turn it off in **Learning & Words**.
 - **Private apps** use local recognition and formatting, skip history and ask before insertion. Keys can live in the system credential store, the current session or environment variables. [Data handling](SECURITY.md)
 
 ## Build

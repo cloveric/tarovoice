@@ -3,13 +3,13 @@ import AppKit
 import QingYuCore
 
 /// TaroBird-aligned design tokens extracted directly from TaroBird's desktop palette system.
-/// Defaults to `monoWarmGray` (黑白 · 浅暖灰), matching TaroBird's default restrained look,
-/// while supporting `whiteOrange`, `whiteViolet`, and `whiteBlue` with WCAG-conscious contrast.
+/// The pearl is the only look to choose; its eight colours tint the ground of every window.
+/// The four older palettes are no longer offered.
 @MainActor
 enum QingYuTheme {
     @Observable @MainActor final class ThemeState {
-        var palette: AppPalette = .monoWarmGray
-        var largeText = false
+        var palette: AppPalette = .pearl
+        var pearl = PearlColour.dawn
     }
     private static let state = ThemeState()
     static var currentPalette: AppPalette {
@@ -17,12 +17,30 @@ enum QingYuTheme {
         set { if state.palette != newValue { state.palette = newValue } }
     }
 
-    static var largeText: Bool {
-        get { state.largeText }
-        set { if state.largeText != newValue { state.largeText = newValue } }
+    static var pearl: PearlColour {
+        get { state.pearl }
+        set { if state.pearl != newValue { state.pearl = newValue } }
     }
-    static var hudWidth: CGFloat { largeText ? 580 : 522 }
-    static var controlHeight: CGFloat { largeText ? 38 : 34 }
+    static var isPearl: Bool { currentPalette == .pearl }
+
+    /// Of the button that matters most: a lit porcelain key under the pearl, a plain colour otherwise.
+    static var primaryFill: AnyShapeStyle {
+        guard isPearl else { return AnyShapeStyle(accentButtonBg) }
+        return AnyShapeStyle(LinearGradient(colors: pearl.glow.map { Color(nsColor: nsColor(hex: $0)) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+    static var primaryInk: Color {
+        guard isPearl else { return accentButtonFg }
+        return pearl.onGlowIsLight ? .white : Color(nsColor: nsColor(hex: 0x34313E))
+    }
+    static func primary(_ on: Bool, else other: Color) -> AnyShapeStyle { on ? primaryFill : AnyShapeStyle(other) }
+    /// Small marks: dots, meters.
+    static var mark: Color {
+        // The dark mark of 墨晶 would vanish on its dark ground.
+        isPearl ? dynamic((pearl.mark, pearl == .smoke ? pearl.wordsDark : pearl.mark)) : accent
+    }
+
+    static var hudWidth: CGFloat { 522 }
+    static var controlHeight: CGFloat { 34 }
 
     struct PaletteTokens {
         let canvas: (UInt32, UInt32)
@@ -45,8 +63,47 @@ enum QingYuTheme {
         let assocBorder: (UInt32, UInt32)
     }
 
+    /// A grey as it looks on the ground of the chosen pearl.
+    private static func onGround(_ light: UInt32 = 0xFFFFFF, _ dark: UInt32, _ share: Double = 1) -> (UInt32, UInt32) {
+        func shift(_ grey: UInt32, _ from: UInt32, _ to: UInt32) -> UInt32 {
+            [16, 8, 0].reduce(UInt32(0)) { sum, bit in
+                let part = { (value: UInt32) in Double((value >> UInt32(bit)) & 0xFF) }
+                return sum | UInt32(min(255, max(0, part(grey) + (part(to) - part(from)) * share)).rounded()) << UInt32(bit)
+            }
+        }
+        return (shift(light, 0xFBFBFC, pearl.ground.0), shift(dark, 0x1B1B1F, pearl.ground.1))
+    }
+    private static func onGround(_ dark: UInt32) -> (UInt32, UInt32) { onGround(0xFFFFFF, dark, 1) }
+    /// Upper and lower end of a porcelain key.
+    static func porcelain(dark: Bool) -> [Color] {
+        let (top, low) = (onGround(0xFFFFFF, 0x2E2E34), onGround(0xFEFEFE, 0x28282D, 0.7))
+        return dark ? [top.1, low.1].map { Color(nsColor: nsColor(hex: $0)) } : [.white, Color(nsColor: nsColor(hex: low.0))]
+    }
+
     private static func tokens(for palette: AppPalette) -> PaletteTokens {
         switch palette {
+        case .pearl:
+            // The grounds and the ink of the phone keyboard.
+            return PaletteTokens(
+                canvas: pearl.ground,
+                sidebar: pearl.ground,
+                surface: (0xFFFFFF, onGround(0x28282E).1),
+                surfaceSubtle: onGround(0xF8F8FA, 0x313138, 0.6),
+                hudBackground: onGround(0xFEFEFF, 0x26262C, 0.8),
+                border: onGround(0xE0E0E8, 0x3A3A43),
+                borderStrong: onGround(0xC7C8D2, 0x5A5A66),
+                ink: (0x34313E, 0xF2F1F8),
+                inkSecondary: (0x55525F, 0xCDCBD8),
+                inkTertiary: (0x656271, 0xA5A3B2),
+                accent: (pearl.words, pearl.wordsDark),
+                accentSoft: onGround(0xF6F6F9, 0x33333B, 0.8),
+                accentBorder: onGround(0xD9D9E3, 0x4B4B56),
+                accentButtonBg: (pearl.words, pearl.wordsDark),
+                accentButtonFg: (0xFFFFFF, 0x1B1B1F),
+                assoc: (0x55525F, 0xCDCBD8),
+                assocSoft: onGround(0xF6F6F9, 0x33333B, 0.8),
+                assocBorder: onGround(0xD9D9E3, 0x4B4B56)
+            )
         case .monoWarmGray:
             // TaroBird `mono` + `warm-gray` (--data-soft-light: #f0ede9, --data-accent-light: #554c42)
             return PaletteTokens(
@@ -225,7 +282,7 @@ extension Font {
 
     @MainActor static func qingYu(_ style: QingYuStyle, weight: Weight = .regular,
                                   design: Design = .default) -> Font {
-        .system(size: style.rawValue + (QingYuTheme.largeText ? 2 : 0), weight: weight, design: design)
+        .system(size: style.rawValue, weight: weight, design: design)
     }
 }
 
@@ -263,14 +320,34 @@ struct SectionCard<Content: View>: View {
     var body: some View {
         content()
             .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: QingYuTheme.cardRadius, style: .continuous)
-                    .fill(QingYuTheme.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: QingYuTheme.cardRadius, style: .continuous)
-                    .strokeBorder(QingYuTheme.border, lineWidth: 1)
-            )
+            .porcelain(QingYuTheme.cardRadius)
+    }
+}
+
+extension View {
+    /// A card. Under the pearl it is a porcelain key: no line around it, a light upper edge and a soft shadow.
+    @ViewBuilder func porcelain(_ radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if QingYuTheme.isPearl {
+            background(PorcelainGround(shape: shape))
+        } else {
+            background(shape.fill(QingYuTheme.surface)).overlay(shape.strokeBorder(QingYuTheme.border, lineWidth: 1))
+        }
+    }
+}
+
+struct PorcelainGround<S: InsettableShape>: View {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        shape
+            .fill(LinearGradient(colors: QingYuTheme.porcelain(dark: dark),
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.10 : 1), .white.opacity(dark ? 0.02 : 0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: dark ? .black.opacity(0.45) : Color(red: 0.20, green: 0.17, blue: 0.32).opacity(0.13), radius: 0.8, y: 0.8)
+            .shadow(color: dark ? .black.opacity(0.30) : Color(red: 0.20, green: 0.17, blue: 0.32).opacity(0.075), radius: 11, y: 5)
     }
 }
 

@@ -18,117 +18,27 @@ struct ThemeView: View {
             PageTitleBar(uiText("主题"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageSubtitle(uiText("统一调整字号、配色与深浅外观，并在下方实时预览浮窗样式。"))
+                    PageSubtitle(uiText("选颜色和深浅。下面能看到浮窗的样子。"))
 
-                    // Palette selector
+                    PearlGallery(viewModel: viewModel)
                     SectionCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(uiText("外观配色（TaroBird 系列）"))
-                                    .font(.qingYu(.section, weight: .semibold))
-                                Spacer()
-                                Text(uiText("默认跟随 TaroBird 黑白 · 浅暖灰"))
-                                    .font(.qingYu(.note))
-                                    .foregroundStyle(QingYuTheme.inkTertiary)
-                            }
-                            LazyVGrid(
-                                columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                               count: QingYuTheme.largeText ? 2 : 4),
-                                spacing: 10
-                            ) {
-                                ForEach(AppPalette.allCases) { p in
-                                    let sw = QingYuTheme.swatchPair(for: p)
-                                    let active = viewModel.settings.palette == p
-                                    Button {
-                                        viewModel.settings.palette = p
-                                        viewModel.persistSettings()
-                                    } label: {
-                                        HStack(spacing: 10) {
-                                            ZStack {
-                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                    .fill(sw.rail)
-                                                    .frame(width: 30, height: 26)
-                                                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(QingYuTheme.border, lineWidth: 0.8))
-                                                Circle()
-                                                    .fill(sw.accent)
-                                                    .frame(width: 12, height: 12)
-                                            }
-                                            VStack(alignment: .leading, spacing: 1) {
-                                                Text(p == .monoWarmGray ? uiText("浅暖灰") : p.title)
-                                                    .font(.qingYu(.action, weight: .semibold))
-                                                    .foregroundStyle(QingYuTheme.ink)
-                                                Text(p == .monoWarmGray ? uiText("默认") : p.subtitle)
-                                                    .font(.qingYu(.caption))
-                                                    .foregroundStyle(QingYuTheme.inkTertiary)
-                                            }
-                                            Spacer(minLength: 0)
-                                            if active {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .font(.qingYu(.body))
-                                                    .foregroundStyle(QingYuTheme.accent)
-                                            }
-                                        }
-                                        .padding(10)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(RoundedRectangle(cornerRadius: 10).fill(active ? QingYuTheme.accentSoft : QingYuTheme.surfaceSubtle.opacity(0.6)))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? QingYuTheme.accentBorder : QingYuTheme.border, lineWidth: 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityAddTraits(active ? .isSelected : [])
-                                }
-                            }
-                        }
-                    }
-
-                    // Reading size + Appearance mode
-                    HStack(alignment: .top, spacing: 14) {
-                        SectionCard {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(uiText("界面字号"))
-                                    .font(.qingYu(.section, weight: .semibold))
-                                    .foregroundStyle(QingYuTheme.ink)
-                                HStack(spacing: 10) {
-                                    sizeCard(title: uiText("标准"), subtitle: uiText("默认紧凑排版"), isLarge: false)
-                                    sizeCard(title: uiText("大字"), subtitle: uiText("整体放大 2 pt，更易阅读"), isLarge: true)
-                                }
-                                .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        SectionCard {
-                            VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 20) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(uiText("深浅外观"))
                                     .font(.qingYu(.section, weight: .semibold))
                                     .foregroundStyle(QingYuTheme.ink)
-                                Picker(uiText("深浅外观"), selection: Binding(
-                                    get: { viewModel.settings.appearanceMode },
-                                    set: {
-                                        viewModel.settings.appearanceMode = $0
-                                        viewModel.persistSettings()
-                                    }
-                                )) {
-                                    ForEach(AppearanceMode.allCases) { mode in
-                                        Text(mode.title).tag(mode)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.segmented)
-                                .controlSize(.large)
-                                .frame(maxWidth: .infinity)
                                 Text(uiText("选择「跟随系统」时会随系统浅深色自动切换"))
                                     .font(.qingYu(.note))
                                     .foregroundStyle(QingYuTheme.inkTertiary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
                             }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            Spacer(minLength: 0)
+                            PearlTabs(items: AppearanceMode.allCases, selection: viewModel.settings.appearanceMode, title: { $0.title }) {
+                                viewModel.settings.appearanceMode = $0; viewModel.persistSettings()
+                            }
+                            .fixedSize()
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
 
                     // Static floating HUD style preview
                     SectionCard {
@@ -166,6 +76,8 @@ struct ThemeView: View {
                                     .frame(width: QingYuTheme.hudWidth)
                                 }
 
+                                // Under the pearl it is shown above, where it is chosen.
+                                if !QingYuTheme.isPearl {
                                 VStack(spacing: 8) {
                                     Text(uiText("录音胶囊"))
                                         .font(.qingYu(.caption, weight: .medium))
@@ -179,6 +91,7 @@ struct ThemeView: View {
                                         onStop: {},
                                         onCancel: {}
                                     )
+                                }
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -204,38 +117,6 @@ struct ThemeView: View {
         }
         .onAppear { refreshPreviewCache() }
         .onChange(of: viewModel.interfaceLanguage) { _, _ in refreshPreviewCache() }
-    }
-
-    private func sizeCard(title: String, subtitle: String, isLarge: Bool) -> some View {
-        let active = viewModel.settings.prefersLargeText == isLarge
-        return Button {
-            guard viewModel.settings.prefersLargeText != isLarge else { return }
-            viewModel.settings.prefersLargeText = isLarge
-            viewModel.persistSettings()
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(title)
-                        .font(.qingYu(.body, weight: .semibold))
-                        .foregroundStyle(QingYuTheme.ink)
-                    Spacer()
-                    Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(active ? QingYuTheme.accent : QingYuTheme.inkTertiary)
-                }
-                Text(subtitle)
-                    .font(.qingYu(.note))
-                    .foregroundStyle(QingYuTheme.inkSecondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(active ? QingYuTheme.accentSoft : QingYuTheme.surfaceSubtle.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? QingYuTheme.accentBorder : QingYuTheme.border, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func refreshPreviewCache() {

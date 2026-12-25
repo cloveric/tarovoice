@@ -6,9 +6,10 @@ use qingyu_core::{format_byte_size, ui_text, ui_text_fmt};
 
 use crate::icons::{draw_icon, paint_icon, Icon};
 use crate::onboarding::render_onboarding_modal;
+use crate::porcelain::porcelain;
 use crate::state::{AppState, AppTab, LauncherState, UpdateDownloadState, APP_VERSION};
 use crate::theme::{with_alpha, Theme, TypeScale};
-use crate::views::{associations, engines, history, lexicon, member, modes, permissions, sandbox, shortcuts, theme as theme_view};
+use crate::views::{engines, history, lexicon, member, modes, permissions, sandbox, shortcuts, theme as theme_view};
 use crate::widgets::{
     compact_switch, elided_galley, hairline_divider, icon_button, keyboard_focus_ring, language_menu_ui, logo_mark,
     modal_backdrop, primary_button, secondary_button, styled_button, text_width, window_buttons, window_drag_area,
@@ -23,14 +24,17 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
     egui::SidePanel::left("qingyu_sidebar")
         .exact_width(sidebar_w)
         .resizable(false)
+        .show_separator_line(!theme.is_pearl())
         .frame(Frame::new().fill(theme.sidebar).inner_margin(Margin::ZERO))
         .show(ctx, |ui| {
             // Paint crisp 1px right border hairline
             let full_rect = ui.max_rect();
-            ui.painter().line_segment(
-                [pos2(full_rect.right() - 0.5, full_rect.top()), pos2(full_rect.right() - 0.5, full_rect.bottom())],
-                Stroke::new(1.0_f32, theme.border),
-            );
+            if !theme.is_pearl() {
+                ui.painter().line_segment(
+                    [pos2(full_rect.right() - 0.5, full_rect.top()), pos2(full_rect.right() - 0.5, full_rect.bottom())],
+                    Stroke::new(1.0_f32, theme.border),
+                );
+            }
 
             // Header, which also moves the window
             window_drag_area(ui, Rect::from_min_size(full_rect.min, vec2(sidebar_w, 72.0)), "sidebar_header");
@@ -105,8 +109,6 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                                 });
                             }
                             let count = match tab {
-                                AppTab::Lexicon => Some(state.entries.len()),
-                                AppTab::Associations => Some(state.associations.len()),
                                 AppTab::History => {
                                     if state.history.is_empty() {
                                         None
@@ -132,7 +134,6 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                 AppTab::Sandbox => sandbox::title_bar(ui, theme, state),
                 AppTab::Shortcuts => shortcuts::title_bar(ui, theme, state),
                 AppTab::Lexicon => lexicon::title_bar(ui, theme, state),
-                AppTab::Associations => associations::title_bar(ui, theme, state),
                 AppTab::Modes => modes::title_bar(ui, theme, state),
                 AppTab::Engines => engines::title_bar(ui, theme, state),
                 AppTab::Theme => theme_view::title_bar(ui, theme, state),
@@ -145,7 +146,6 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                 AppTab::Sandbox => sandbox::render(ui, theme, state),
                 AppTab::Shortcuts => shortcuts::render(ui, theme, state),
                 AppTab::Lexicon => lexicon::render(ui, theme, state),
-                AppTab::Associations => associations::render(ui, theme, state),
                 AppTab::Modes => modes::render(ui, theme, state),
                 AppTab::Engines => engines::render(ui, theme, state),
                 AppTab::Theme => theme_view::render(ui, theme, state),
@@ -160,7 +160,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
     // Bottom floating status banner
     if let Some((msg, can_undo, _)) = state.status_banner.clone() {
         let show_undo = can_undo
-            && matches!(state.selected_tab, AppTab::Lexicon | AppTab::Associations)
+            && state.selected_tab == AppTab::Lexicon
             && state.latest_undo_label().is_some();
         let undo = ui_text("撤销");
         let mut clicked_undo = false;
@@ -346,13 +346,16 @@ fn nav_row(
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
-        if selected {
+        if selected && theme.is_pearl() {
+            p.add(porcelain(p, theme, rect, CornerRadius::same(11)));
+        } else if selected {
             p.rect_filled(rect, CornerRadius::same(11), theme.surface);
             // Accent bar on the inner left edge of the pill, as on macOS.
             let bar = Rect::from_min_size(pos2(rect.left(), rect.center().y - 9.5), vec2(3.0, 19.0));
             p.rect_filled(bar, CornerRadius::same(2), theme.accent);
         } else if resp.hovered() {
-            p.rect_filled(rect, CornerRadius::same(11), with_alpha(theme.surface, 0.55));
+            let shade = if theme.is_pearl() { with_alpha(theme.ink, 0.04) } else { with_alpha(theme.surface, 0.55) };
+            p.rect_filled(rect, CornerRadius::same(11), shade);
         }
 
         let fg = if selected { theme.accent } else { theme.ink_secondary };
@@ -360,7 +363,7 @@ fn nav_row(
         paint_icon(p, ic_rect, tab.icon(), fg);
 
         let font = if selected { theme.font_bold(TypeScale::Body) } else { theme.font(TypeScale::Body) };
-        p.text(pos2(rect.left() + 44.0, rect.center().y), Align2::LEFT_CENTER, tab.title(), font, fg);
+        p.text(pos2(rect.left() + 44.0, rect.center().y), Align2::LEFT_CENTER, tab.title(), font, if selected && theme.is_pearl() { theme.ink } else { fg });
 
         if let Some(n) = count {
             let txt = n.to_string();
@@ -650,7 +653,7 @@ fn render_update_dialog(ctx: &egui::Context, theme: &Theme, state: &mut AppState
     let screen = ctx.screen_rect();
     let backdrop = modal_backdrop(ctx, theme, "update_dialog");
 
-    let preferred_w: f32 = if theme.large_text { 620.0 } else { 560.0 };
+    let preferred_w: f32 = 560.0;
     let card_w = preferred_w.min((screen.width() - 48.0).max(360.0));
     let max_h = (screen.height() - 48.0).max(300.0);
     let inner_w = (card_w - 44.0).max(280.0);
@@ -962,9 +965,9 @@ mod tests {
 
     #[test]
     fn notice_strip_stays_compact_inside_central_panel() {
-        for &(w, large) in &[(1200.0_f32, false), (1200.0, true), (640.0, true)] {
+        for w in [1200.0_f32, 640.0] {
             let ctx = test_ctx();
-            let theme = Theme::new(AppPalette::MonoWarmGray, false, large);
+            let theme = Theme::new(AppPalette::MonoWarmGray, qingyu_core::PearlColour::Dawn, false);
             let mut strip_h = 0.0_f32;
             let mut below_top = 0.0_f32;
             let raw = egui::RawInput {
@@ -985,11 +988,11 @@ mod tests {
             });
             assert!(
                 strip_h > 24.0 && strip_h < 120.0,
-                "w={w} large={large}: strip height {strip_h} must stay compact, not fill panel"
+                "w={w}: strip height {strip_h} must stay compact, not fill panel"
             );
             assert!(
                 below_top < 140.0,
-                "w={w} large={large}: main content starts too low at {below_top}"
+                "w={w}: main content starts too low at {below_top}"
             );
         }
     }

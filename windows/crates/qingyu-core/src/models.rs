@@ -1742,6 +1742,7 @@ impl AppearanceMode {
 #[serde(rename_all = "camelCase")]
 pub enum AppPalette {
     #[default]
+    Pearl,
     MonoWarmGray,
     WhiteOrange,
     WhiteViolet,
@@ -1749,7 +1750,8 @@ pub enum AppPalette {
 }
 
 impl AppPalette {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
+        Self::Pearl,
         Self::MonoWarmGray,
         Self::WhiteOrange,
         Self::WhiteViolet,
@@ -1758,6 +1760,7 @@ impl AppPalette {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Pearl => "pearl",
             Self::MonoWarmGray => "monoWarmGray",
             Self::WhiteOrange => "whiteOrange",
             Self::WhiteViolet => "whiteViolet",
@@ -1767,6 +1770,7 @@ impl AppPalette {
 
     pub fn title(self) -> String {
         match self {
+            Self::Pearl => ui_text("珠"),
             Self::MonoWarmGray => ui_text("黑白 · 浅暖灰"),
             Self::WhiteOrange => ui_text("白瓷橙"),
             Self::WhiteViolet => ui_text("白瓷紫"),
@@ -1776,11 +1780,68 @@ impl AppPalette {
 
     pub fn subtitle(self) -> String {
         match self {
+            Self::Pearl => ui_text("八种颜色"),
             Self::MonoWarmGray => ui_text("TaroBird 默认"),
             Self::WhiteOrange => ui_text("小鸟羽色"),
             Self::WhiteViolet => ui_text("芋泥尾羽"),
             Self::WhiteBlue => ui_text("清爽纯白"),
         }
+    }
+}
+
+/// The eight colours of the pearl, in the order of the shader and of the phone keyboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PearlColour {
+    #[default]
+    Dawn,
+    Sea,
+    Jade,
+    Peach,
+    Violet,
+    Amber,
+    Moon,
+    Smoke,
+}
+
+impl PearlColour {
+    pub const ALL: [Self; 8] = [Self::Dawn, Self::Sea, Self::Jade, Self::Peach, Self::Violet, Self::Amber, Self::Moon, Self::Smoke];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn title(self) -> String {
+        ui_text(match self {
+            Self::Dawn => "霞",
+            Self::Sea => "海",
+            Self::Jade => "玉",
+            Self::Peach => "桃",
+            Self::Violet => "紫",
+            Self::Amber => "琥珀",
+            Self::Moon => "月白",
+            Self::Smoke => "墨晶",
+        })
+    }
+}
+
+/// What is on the desktop under the pearl while somebody speaks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecordingLook {
+    #[default]
+    Ball,
+    Bar,
+}
+
+impl RecordingLook {
+    pub const ALL: [Self; 2] = [Self::Ball, Self::Bar];
+
+    pub fn title(self) -> String {
+        ui_text(match self {
+            Self::Bar => "一条里有颗珠",
+            Self::Ball => "只有一颗珠",
+        })
     }
 }
 
@@ -1890,8 +1951,9 @@ pub fn default_private_apps() -> Vec<String> {
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub palette: AppPalette,
+    pub pearl: PearlColour,
+    pub recording_look: RecordingLook,
     pub appearance_mode: AppearanceMode,
-    pub prefers_large_text: bool,
     pub asr_mode: ASREngineMode,
     #[serde(default)]
     pub xasr_inline_preview: bool,
@@ -1968,6 +2030,9 @@ pub struct AppSettings {
     /// Text copied on another device is ready to paste here.
     pub take_remote_clipboard: bool,
     pub restore_clipboard: bool,
+    /// A line on the desktop after every insertion. The text itself is there to see, so it is off.
+    #[serde(default)]
+    pub show_paste_notice: bool,
     pub terminal_paste: TerminalPaste,
     pub guard_focus_change: bool,
 
@@ -1989,9 +2054,10 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            palette: AppPalette::MonoWarmGray,
+            palette: AppPalette::Pearl,
+            pearl: PearlColour::Dawn,
+            recording_look: RecordingLook::Ball,
             appearance_mode: AppearanceMode::System,
-            prefers_large_text: false,
             asr_mode: ASREngineMode::LocalQwenHTTP,
             xasr_inline_preview: false,
             local_qwen_url: "http://127.0.0.1:8412".to_string(),
@@ -2051,6 +2117,7 @@ impl Default for AppSettings {
             sync_clipboard: false,
             take_remote_clipboard: true,
             restore_clipboard: true,
+            show_paste_notice: false,
             terminal_paste: TerminalPaste::default(),
             guard_focus_change: true,
 
@@ -2415,11 +2482,20 @@ impl<'de> Deserialize<'de> for AppSettings {
         if let Some(x) = decode_field(obj, "palette") {
             s.palette = x;
         }
+        // There is only the pearl now. Who had chosen one of the older colours gets the ball closest to it.
+        let closest = match s.palette {
+            AppPalette::WhiteOrange => PearlColour::Amber,
+            AppPalette::WhiteViolet => PearlColour::Violet,
+            AppPalette::WhiteBlue => PearlColour::Sea,
+            AppPalette::Pearl | AppPalette::MonoWarmGray => s.pearl,
+        };
+        s.pearl = decode_field(obj, "pearl").unwrap_or(closest);
+        s.palette = AppPalette::Pearl;
+        if let Some(x) = decode_field(obj, "recordingLook") {
+            s.recording_look = x;
+        }
         if let Some(x) = decode_field(obj, "appearanceMode") {
             s.appearance_mode = x;
-        }
-        if let Some(x) = decode_field(obj, "prefersLargeText") {
-            s.prefers_large_text = x;
         }
         if let Some(x) = decode_field(obj, "asrMode") {
             s.asr_mode = x;
@@ -2647,6 +2723,9 @@ impl<'de> Deserialize<'de> for AppSettings {
         }
         if let Some(x) = decode_field(obj, "restoreClipboard") {
             s.restore_clipboard = x;
+        }
+        if let Some(x) = decode_field(obj, "showPasteNotice") {
+            s.show_paste_notice = x;
         }
         if let Some(x) = decode_field(obj, "terminalPaste") {
             s.terminal_paste = x;

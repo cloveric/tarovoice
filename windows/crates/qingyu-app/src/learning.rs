@@ -275,7 +275,7 @@ mod tests {
             dark: false,
             language: InterfaceLanguage::ZhHans,
             palette: AppPalette::MonoWarmGray,
-            large_text: false,
+            pearl: qingyu_core::PearlColour::Dawn,
             page_height: None,
         }), false);
         CommonWords::install(COMMON_WORDS);

@@ -11,6 +11,7 @@ use qingyu_platform::open_url;
 
 use crate::icons::{draw_icon, icon_for_location, icon_for_provider, paint_icon, Icon};
 use crate::local_setup::render_local_setup;
+use crate::porcelain::primary;
 use crate::state::{AppState, EnginesPage};
 use crate::theme::{with_alpha, Theme, TypeScale};
 use crate::widgets::{
@@ -18,7 +19,7 @@ use crate::widgets::{
     is_loopback_host, page_title_bar, picker, picker_width, pill_tag, primary_button_enabled,
     sample_box, secondary_button, section_card, segmented_control, segmented_width, setting_row,
     setting_segments, setting_switch, split_row, status_label, status_label_width, styled_button,
-    styled_text_edit, text_width, wrapped_height, ButtonStyle, PAGE_MARGIN,
+    styled_text_edit, text_width, wrapped_height, ButtonLook, ButtonStyle, PAGE_MARGIN,
 };
 
 /// Where the names in the list start, past the icon of the group title.
@@ -79,12 +80,12 @@ fn render_speech_page(ui: &mut Ui, theme: &Theme, state: &mut AppState, w: f32) 
                 ui.spacing_mut().item_spacing.x = 14.0;
                 let (tile, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
                 let p = ui.painter();
-                p.rect_filled(tile, CornerRadius::same(10), theme.accent_button_bg);
+                p.add(primary(p, theme, tile, CornerRadius::same(10)));
                 paint_icon(
                     p,
                     Rect::from_center_size(tile.center(), vec2(19.0, 19.0)),
                     icon_for_provider(active),
-                    theme.accent_button_fg,
+                    theme.primary_ink(),
                 );
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
@@ -157,7 +158,7 @@ fn split_pane(
     rail: impl FnOnce(&mut Ui, &Theme, &mut AppState, f32),
     detail: impl FnOnce(&mut Ui, &mut AppState, f32),
 ) {
-    let rail_w = if theme.large_text { 238.0 } else { 216.0 };
+    let rail_w = 216.0;
     Frame::new()
         .fill(theme.surface)
         .stroke(Stroke::new(1.0_f32, theme.border))
@@ -271,7 +272,7 @@ fn rail_row(
     ready: bool,
     width: f32,
 ) -> bool {
-    let height = if theme.large_text { 36.0 } else { 32.0 };
+    let height = 32.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
@@ -364,6 +365,7 @@ fn switch_button(ui: &mut Ui, theme: &Theme, name: &str, enabled: bool, blocked_
             return;
         }
         let mut style = ButtonStyle::primary(theme);
+        style.look = ButtonLook::Plain;
         style.bg = theme.accent_soft;
         style.fg = theme.ink_secondary;
         styled_button(ui, theme, &label, None, None, style, false);

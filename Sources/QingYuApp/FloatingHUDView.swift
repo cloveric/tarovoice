@@ -24,29 +24,63 @@ struct FloatingHUDView: View {
     }
 
     @ViewBuilder private var liveContent: some View {
+        // One view for both, so the ball goes on moving when the words are being recognized.
+        if QingYuTheme.isPearl, viewModel.hudMode.isRecording || viewModel.hudMode.isTranscribing {
+            VStack(spacing: 6) {
+                if viewModel.hudMode.isRecording { fallbackText }
+                pearlRecording
+            }
+        } else {
+            classicContent
+        }
+    }
+
+    private var pearlRecording: some View {
+        var title = uiText("正在听"), hint = "", location = EngineLocation.local, recording = false
+        switch viewModel.hudMode {
+        case .recording(let appName, let scene, let place):
+            (recording, location, hint) = (true, place, uiText("目标：\(appName)（\(scene.title)）· \(place.detailLabel)"))
+        case .transcribing(let engine, let place, let polishing):
+            (location, hint) = (place, engine)
+            title = polishing ? viewModel.recordingAction?.progress ?? uiText("AI 润色中…") : uiText("识别中…")
+        default: break
+        }
+        return PearlRecording(look: viewModel.settings.recordingLook, voice: recording ? .listening : .working, title: title,
+                              recorder: recording ? viewModel.recorder : nil, action: viewModel.recordingAction, location: location, hint: hint,
+                              loudness: viewModel.pearlLoudness, done: recording ? { viewModel.stopRecordingAndTranscribe() } : nil,
+                              cancel: { if recording { viewModel.dismissHUD() } else { viewModel.cancelTranscription() } })
+    }
+
+    @ViewBuilder private var fallbackText: some View {
+        if isDesktop && !viewModel.previewFallback.isEmpty {
+            Text(verbatim: viewModel.previewFallback)
+                .font(.qingYu(.editor))
+                .lineLimit(1).truncationMode(.head)
+                .frame(width: 284)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(QingYuTheme.hudBackground))
+        }
+    }
+
+    @ViewBuilder private var classicContent: some View {
         switch viewModel.hudMode {
         case .hidden:
             EmptyView()
         case .recording(let appName, let scene, let location):
             VStack(spacing: 6) {
-                if isDesktop && !viewModel.previewFallback.isEmpty {
-                    Text(verbatim: viewModel.previewFallback)
-                        .font(.qingYu(.editor))
-                        .lineLimit(1).truncationMode(.head)
-                        .frame(width: QingYuTheme.largeText ? 314 : 284)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(QingYuTheme.hudBackground))
+                fallbackText
+                Metered(recorder: viewModel.recorder) { recorder in
+                    RecordingCapsuleView(
+                        appName: appName,
+                        scene: scene,
+                        location: location,
+                        elapsed: recorder.elapsedSeconds,
+                        levels: recorder.levels,
+                        action: viewModel.recordingAction,
+                        onStop: { viewModel.stopRecordingAndTranscribe() },
+                        onCancel: { viewModel.dismissHUD() }
+                    )
                 }
-                RecordingCapsuleView(
-                    appName: appName,
-                    scene: scene,
-                    location: location,
-                    elapsed: viewModel.recorder.elapsedSeconds,
-                    levels: viewModel.recorder.levels,
-                    action: viewModel.recordingAction,
-                    onStop: { viewModel.stopRecordingAndTranscribe() },
-                    onCancel: { viewModel.dismissHUD() }
-                )
             }
         case .transcribing(let engineLabel, let location, let isPolishing):
             TranscribingCapsuleView(
@@ -136,7 +170,7 @@ struct FloatingHUDView: View {
 
 /// Keep the entire visible control inside the button's hit target.
 private struct HUDTextStyle: ButtonStyle {
-    var fill: Color = .clear
+    var fill = AnyShapeStyle(Color.clear)
     var border: Color = .clear
     var compact = false
 
@@ -180,6 +214,14 @@ struct RecordingCapsuleView: View {
     }
 
     var body: some View {
+        if QingYuTheme.isPearl {
+            PearlRecording(voice: .listening, title: uiText("正在听"), elapsed: elapsed, action: action, location: location, done: onStop, cancel: onCancel)
+        } else {
+            capsule
+        }
+    }
+
+    private var capsule: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
                 QingYuLogoMark(size: 22, isRecording: true)
@@ -227,10 +269,10 @@ struct RecordingCapsuleView: View {
             Button(action: onStop) {
                 Text(uiText("完成"))
                     .font(.qingYu(.note, weight: .semibold))
-                    .foregroundStyle(QingYuTheme.accentButtonFg)
+                    .foregroundStyle(QingYuTheme.primaryInk)
                     .padding(.horizontal, 11)
                     .frame(minHeight: QingYuTheme.controlHeight - 4)
-                    .background(Capsule().fill(QingYuTheme.accentButtonBg))
+                    .background(Capsule().fill(QingYuTheme.primaryFill))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -268,7 +310,7 @@ private struct CapsuleCloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: QingYuTheme.largeText ? 13 : 11, weight: .medium))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(QingYuTheme.inkTertiary)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
@@ -281,8 +323,8 @@ private struct CapsuleCloseButton: View {
 
 private extension View {
     func compactCapsule(border: Color? = nil) -> some View {
-        background(Capsule().fill(QingYuTheme.hudBackground))
-            .overlay(Capsule().strokeBorder(border ?? QingYuTheme.border, lineWidth: 0.8))
+        background { if QingYuTheme.isPearl { PorcelainGround(shape: Capsule()) } else { Capsule().fill(QingYuTheme.hudBackground) } }
+            .overlay(Capsule().strokeBorder(border ?? (QingYuTheme.isPearl ? .clear : QingYuTheme.border), lineWidth: 0.8))
             .shadow(color: .black.opacity(0.115), radius: 9, y: 4)
             .shadow(color: .black.opacity(0.045), radius: 1.5, y: 1)
     }
@@ -306,6 +348,14 @@ struct TranscribingCapsuleView: View {
     }
 
     var body: some View {
+        if QingYuTheme.isPearl {
+            PearlRecording(voice: .working, title: isPolishing ? action?.progress ?? uiText("AI 润色中…") : uiText("识别中…"), action: action, location: location, cancel: onCancel)
+        } else {
+            capsule
+        }
+    }
+
+    private var capsule: some View {
         HStack(spacing: 9) {
             HStack(spacing: 9) {
                 QingYuLogoMark(size: 24)
@@ -449,7 +499,7 @@ struct CompactCandidateHUD: View {
 
     private var candidateHeader: some View {
         HStack(spacing: 6) {
-            QingYuLogoMark(size: 22)
+            Group { if QingYuTheme.isPearl { PearlView(radius: 10, y: 14, ripples: false).frame(width: 30, height: 30) } else { QingYuLogoMark(size: 22) } }
                 .overlay { HUDDragArea() }
 
             Menu {
@@ -712,10 +762,10 @@ struct CompactCandidateHUD: View {
                         .font(.qingYu(.caption, weight: .medium, design: .rounded))
                         .opacity(0.76)
                 }
-                .foregroundStyle(QingYuTheme.accentButtonFg)
+                .foregroundStyle(QingYuTheme.primaryInk)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.accentButtonBg))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
             }
             .buttonStyle(.plain)
             .help(uiText("上屏到「\(session.activeAppName)」（⌘↵）"))
@@ -822,7 +872,7 @@ struct CompactCandidateHUD: View {
                                 Button(uiText("撤销")) { onToggleEdit(edit.id) }
                                     .font(.qingYu(.caption, weight: .medium))
                                     .foregroundStyle(QingYuTheme.ink)
-                                    .buttonStyle(HUDTextStyle(fill: QingYuTheme.surface, border: QingYuTheme.border, compact: true))
+                                    .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.surface), border: QingYuTheme.border, compact: true))
                             }
                         }
                     }
@@ -865,12 +915,12 @@ struct CompactCandidateHUD: View {
                                     }
                                     .font(.qingYu(.caption, weight: .medium))
                                     .foregroundStyle(QingYuTheme.inkSecondary)
-                                    .buttonStyle(HUDTextStyle(fill: QingYuTheme.surface, border: QingYuTheme.border, compact: true))
+                                    .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.surface), border: QingYuTheme.border, compact: true))
                                 }
                                 Button(uiText("应用")) { onToggleEdit(edit.id) }
                                     .font(.qingYu(.caption, weight: .semibold))
                                     .foregroundStyle(QingYuTheme.warning)
-                                    .buttonStyle(HUDTextStyle(fill: QingYuTheme.warningSoft, border: QingYuTheme.warningBorder, compact: true))
+                                    .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.warningSoft), border: QingYuTheme.warningBorder, compact: true))
                             }
                         }
                     }
@@ -905,7 +955,7 @@ struct CompactCandidateHUD: View {
                         Button(uiText("采用")) { onUseAlternative(item) }
                             .font(.qingYu(.caption, weight: .semibold))
                             .foregroundStyle(QingYuTheme.accent)
-                            .buttonStyle(HUDTextStyle(fill: QingYuTheme.accentSoft, compact: true))
+                            .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.accentSoft), compact: true))
                     }
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.surface))
@@ -1010,17 +1060,17 @@ struct FocusMismatchCard: View {
         Button(uiText("仅复制到剪贴板"), action: onCopyOnly)
             .font(.qingYu(.action, weight: .medium))
             .foregroundStyle(QingYuTheme.inkSecondary)
-            .buttonStyle(HUDTextStyle(fill: QingYuTheme.surfaceSubtle))
+            .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.surfaceSubtle)))
 
         Button(uiText("插入「\(prompt.actual.appName)」"), action: onInsertIntoActual)
             .font(.qingYu(.action, weight: .medium))
             .foregroundStyle(QingYuTheme.ink)
-            .buttonStyle(HUDTextStyle(fill: QingYuTheme.surface, border: QingYuTheme.borderStrong))
+            .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.surface), border: QingYuTheme.borderStrong))
 
         Button(uiText("切回「\(prompt.expected.appName)」上屏"), action: onReturnToExpected)
             .font(.qingYu(.action, weight: .semibold))
-            .foregroundStyle(QingYuTheme.accentButtonFg)
-            .buttonStyle(HUDTextStyle(fill: QingYuTheme.accentButtonBg))
+            .foregroundStyle(QingYuTheme.primaryInk)
+            .buttonStyle(HUDTextStyle(fill: QingYuTheme.primaryFill))
     }
 }
 
@@ -1141,8 +1191,8 @@ struct CommittedToastCapsule: View {
             } else if toast.latePolishedText != nil, let onApplyLatePolish {
                 Button(uiText("换成润色版"), action: onApplyLatePolish)
                     .font(.qingYu(.note, weight: .semibold))
-                    .foregroundStyle(QingYuTheme.accentButtonFg)
-                    .buttonStyle(HUDTextStyle(fill: QingYuTheme.accentButtonBg, compact: true))
+                    .foregroundStyle(QingYuTheme.primaryInk)
+                    .buttonStyle(HUDTextStyle(fill: QingYuTheme.primaryFill, compact: true))
             }
             if !toast.isClipboardFallback {
                 Button(action: onUndo) {
@@ -1160,7 +1210,7 @@ struct CommittedToastCapsule: View {
                     Button(uiText("复制原文"), action: onRevertRaw)
                         .font(.qingYu(.note, weight: .semibold))
                         .foregroundStyle(QingYuTheme.accent)
-                        .buttonStyle(HUDTextStyle(fill: QingYuTheme.accentSoft, compact: true))
+                        .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.accentSoft), compact: true))
                 } else {
                     Menu {
                         Button(action: onRevertRaw) {
@@ -1260,14 +1310,14 @@ struct ErrorRecoveryCard: View {
     private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.qingYu(.action, weight: .semibold))
-            .foregroundStyle(QingYuTheme.accentButtonFg)
-            .buttonStyle(HUDTextStyle(fill: QingYuTheme.accentButtonBg))
+            .foregroundStyle(QingYuTheme.primaryInk)
+            .buttonStyle(HUDTextStyle(fill: QingYuTheme.primaryFill))
     }
 
     private func secondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.qingYu(.action, weight: .medium))
             .foregroundStyle(QingYuTheme.ink)
-            .buttonStyle(HUDTextStyle(fill: QingYuTheme.surfaceSubtle, border: QingYuTheme.border))
+            .buttonStyle(HUDTextStyle(fill: AnyShapeStyle(QingYuTheme.surfaceSubtle), border: QingYuTheme.border))
     }
 }

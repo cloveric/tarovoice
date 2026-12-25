@@ -1,11 +1,14 @@
 use egui::{
-    vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, RichText,
+    vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
 use qingyu_core::{ui_text, CommitStyle, EngineLocation, HotkeyPreset, SceneMode};
 
 use crate::hud::{clamp_physical_rect, render_hud_mode, HudAction};
 use crate::icons::{draw_icon, icon_for_location, Icon};
+use crate::pearl::Voice;
+use crate::pearl_views::{stage, voice_of};
+use crate::porcelain::{porcelain_combo, porcelain_frame};
 use crate::state::{AppState, HUDMode};
 use crate::theme::{with_alpha, Theme, TypeScale, RECORDING_BG};
 use crate::widgets::{
@@ -39,10 +42,21 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 ui.set_width(content_w);
                 ui.spacing_mut().item_spacing.y = 16.0;
 
-                page_subtitle(ui, theme, &ui_text("在这里练习听写和整理文字，不会写入其他应用。"));
+                if theme.is_pearl() {
+                    if stage(ui, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("在试写区录音，使用当前选择的识别引擎")).clicked() {
+                        state.toggle_recording(true);
+                    }
+                    porcelain_frame(ui, theme, 16, Margin::symmetric(18, 10), |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 5.0;
+                        super::shortcuts::home_translation_row(ui, theme, state);
+                    });
+                } else {
+                    page_subtitle(ui, theme, &ui_text("在这里练习听写和整理文字，不会写入其他应用。"));
 
-                // 2. Full-width voice strip with horizontal gradient
-                render_voice_strip(ui, theme, state, content_w);
+                    // 2. Full-width voice strip with horizontal gradient
+                    render_voice_strip(ui, theme, state, content_w);
+                }
 
                 // 3. Two-column input & result
                 let gap = 16.0;
@@ -62,7 +76,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 });
 
                 // 4. Active candidate / dictation bar (hidden when idle)
-                if !state.hud_mode.is_hidden() {
+                if !state.hud_mode.is_hidden() && !state.is_quietly_done() {
                     render_candidate_stage(ui, theme, state, content_w);
                 }
             });
@@ -210,8 +224,15 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
     }
 }
 
+/// The pearl takes more room than the strip did. While words wait below to be confirmed, the editors make way,
+/// so that the button for it is in sight.
+fn editor_height(theme: &Theme, state: &AppState) -> f32 {
+    let waiting = theme.is_pearl() && !state.hud_mode.is_hidden() && !state.is_quietly_done() && voice_of(state) == Voice::Quiet;
+    if waiting { 76.0 } else { 126.0 }
+}
+
 fn render_left_input(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let editor_h = if theme.large_text { 156.0 } else { 126.0 };
+    let editor_h = editor_height(theme, state);
     matched_card(ui, theme, 16, ("sandbox_io", 0), true, |ui, missing| {
         let editor_h = editor_h + missing;
         ui.spacing_mut().item_spacing.y = 12.0;
@@ -224,19 +245,21 @@ fn render_left_input(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                     .color(theme.ink),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("sandbox_scene_combo")
-                    .width(120.0)
-                    .icon(combo_chevron)
-                    .selected_text(RichText::new(state.sandbox_scene.title()).font(theme.font(TypeScale::Action)))
-                    .show_ui(ui, |ui| {
-                        for mode in SceneMode::CONCRETE {
-                            ui.selectable_value(
-                                &mut state.sandbox_scene,
-                                mode,
-                                RichText::new(mode.title()).font(theme.font(TypeScale::Action)),
-                            );
-                        }
-                    });
+                porcelain_combo(ui, theme, |ui| {
+                    egui::ComboBox::from_id_salt("sandbox_scene_combo")
+                        .width(120.0)
+                        .icon(combo_chevron)
+                        .selected_text(RichText::new(state.sandbox_scene.title()).font(theme.font(TypeScale::Action)))
+                        .show_ui(ui, |ui| {
+                            for mode in SceneMode::CONCRETE {
+                                ui.selectable_value(
+                                    &mut state.sandbox_scene,
+                                    mode,
+                                    RichText::new(mode.title()).font(theme.font(TypeScale::Action)),
+                                );
+                            }
+                        })
+                });
             });
         });
 
@@ -322,7 +345,7 @@ fn render_left_input(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
 }
 
 fn render_right_result(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let editor_h = if theme.large_text { 156.0 } else { 126.0 };
+    let editor_h = editor_height(theme, state);
     matched_card(ui, theme, 16, ("sandbox_io", 1), true, |ui, missing| {
         let editor_h = editor_h + missing;
         ui.spacing_mut().item_spacing.y = 12.0;
@@ -428,28 +451,32 @@ fn render_right_result(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
 fn render_candidate_stage(ui: &mut Ui, theme: &Theme, state: &mut AppState, _width: f32) {
     let mut actions = Vec::new();
     let hud_w = theme.hud_width();
+    // While somebody speaks, the ball above says all there is to say.
+    let quiet = !theme.is_pearl() || voice_of(state) == Voice::Quiet;
     let avail = ui.available_width();
     let pad_left = ((avail - hud_w) * 0.5).max(0.0);
-    ui.horizontal(|ui| {
-        if pad_left > 0.0 {
-            ui.add_space(pad_left);
-        }
-        let bars = state.recorder.meter_bars();
-        let elapsed = state.recorder.elapsed_secs();
-        let warning = state.candidate_warning.as_ref().map(|(s, _)| s.as_str());
-        actions = render_hud_mode(
-            ui,
-            theme,
-            state.logo_texture.as_ref(),
-            &state.hud_mode,
-            state.recording_action,
-            &bars,
-            elapsed,
-            warning,
-            false,
-            true,
-        );
-    });
+    if quiet {
+        ui.horizontal(|ui| {
+            if pad_left > 0.0 {
+                ui.add_space(pad_left);
+            }
+            let bars = state.recorder.meter_bars();
+            let elapsed = state.recorder.elapsed_secs();
+            let warning = state.candidate_warning.as_ref().map(|(s, _)| s.as_str());
+            actions = render_hud_mode(
+                ui,
+                theme,
+                state.logo_texture.as_ref(),
+                &state.hud_mode,
+                state.recording_action,
+                &bars,
+                elapsed,
+                warning,
+                false,
+                true,
+            );
+        });
+    }
 
     if state.can_cancel_dictation()
         && state.settings.active_cancel_hotkey() == qingyu_core::CustomHotkey::ESCAPE

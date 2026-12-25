@@ -12,6 +12,8 @@ use qingyu_core::{
 };
 
 use crate::icons::{draw_icon, icon_for_location, paint_icon, Icon};
+use crate::pearl::{ball, Ball};
+use crate::porcelain::{capsule, glow, mark_dot, porcelain, porcelain_combo, porcelain_frame, sheen, tray};
 use crate::theme::{lerp_color, with_alpha, Theme, TypeScale};
 
 pub fn card_frame(theme: &Theme, padding: i8) -> Frame {
@@ -28,7 +30,7 @@ pub fn section_card<R>(
     padding: i8,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    card_frame(theme, padding).show(ui, |ui| {
+    let contents = |ui: &mut Ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             let w = ui.available_width();
@@ -37,7 +39,13 @@ pub fn section_card<R>(
             add_contents(ui)
         })
         .inner
-    })
+    };
+    if theme.is_pearl() {
+        // As large as with the border of the other palettes.
+        porcelain_frame(ui, theme, Theme::CARD_RADIUS, Margin::same(padding + 1), contents)
+    } else {
+        card_frame(theme, padding).show(ui, contents)
+    }
 }
 
 /// Height of the window buttons at the top right.
@@ -70,7 +78,7 @@ pub fn page_title_bar(ui: &mut Ui, theme: &Theme, title: &str, actions: impl FnO
     actions(&mut side);
     let used = side.min_rect().width();
     let title_w = (inner.width() - if used > 0.0 { used + 16.0 } else { 0.0 }).max(60.0);
-    let galley = elided_galley(ui.painter(), title, theme.font_bold(TypeScale::Title), theme.ink, title_w);
+    let galley = elided_galley(ui.painter(), title, if theme.is_pearl() { theme.font(TypeScale::Title) } else { theme.font_bold(TypeScale::Title) }, theme.ink, title_w);
     let pos = pos2(inner.left(), inner.center().y - galley.size().y * 0.5);
     ui.painter().galley(pos, galley, theme.ink);
 
@@ -300,8 +308,12 @@ pub fn keycap_badge(ui: &mut Ui, theme: &Theme, text: &str, highlighted: bool) -
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
-        p.rect_filled(rect, CornerRadius::same(6), bg);
-        p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), StrokeKind::Inside);
+        if theme.is_pearl() && !highlighted {
+            p.add(porcelain(p, theme, rect, CornerRadius::same(6)));
+        } else {
+            p.rect_filled(rect, CornerRadius::same(6), bg);
+            p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), StrokeKind::Inside);
+        }
         p.galley(rect.center() - galley.size() * 0.5, galley, fg);
     }
     resp
@@ -569,9 +581,13 @@ pub fn stepper_button(ui: &mut Ui, theme: &Theme, plus: bool, enabled: bool) -> 
     let resp = if enabled { resp.on_hover_cursor(CursorIcon::PointingHand) } else { resp };
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
-        let fill = if enabled && resp.hovered() { theme.surface_subtle } else { theme.surface };
-        p.rect_filled(rect, CornerRadius::same(7), fill);
-        p.rect_stroke(rect, CornerRadius::same(7), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+        if theme.is_pearl() {
+            p.add(porcelain(p, theme, rect, CornerRadius::same(7)));
+        } else {
+            let fill = if enabled && resp.hovered() { theme.surface_subtle } else { theme.surface };
+            p.rect_filled(rect, CornerRadius::same(7), fill);
+            p.rect_stroke(rect, CornerRadius::same(7), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+        }
         let ink = if enabled { theme.ink_secondary } else { with_alpha(theme.ink_tertiary, 0.45) };
         let stroke = Stroke::new(1.4_f32, ink);
         let c = rect.center();
@@ -592,8 +608,18 @@ pub fn wrapped_height(ui: &Ui, text: &str, font: egui::FontId, width: f32) -> f3
     ui.painter().layout(text.to_string(), font, Color32::WHITE, width).size().y
 }
 
+/// What a button is made of. `Plain` is its own colours; the others only exist under the pearl.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonLook {
+    Plain,
+    /// Lit in the colours of the pearl.
+    Lit,
+    Porcelain,
+}
+
 #[derive(Clone, Copy)]
 pub struct ButtonStyle {
+    pub look: ButtonLook,
     pub bg: Color32,
     pub bg_hover: Color32,
     pub bg_active: Color32,
@@ -615,10 +641,11 @@ impl ButtonStyle {
             lerp_color(theme.accent_button_bg, Color32::BLACK, 0.12)
         };
         Self {
+            look: if theme.is_pearl() { ButtonLook::Lit } else { ButtonLook::Plain },
             bg: theme.accent_button_bg,
             bg_hover: hover,
             bg_active: lerp_color(theme.accent_button_bg, Color32::BLACK, 0.2),
-            fg: theme.accent_button_fg,
+            fg: theme.primary_ink(),
             border: Color32::TRANSPARENT,
             radius: 8,
             pad_x: 13.0,
@@ -629,8 +656,13 @@ impl ButtonStyle {
         }
     }
 
+    fn key(theme: &Theme) -> ButtonLook {
+        if theme.is_pearl() { ButtonLook::Porcelain } else { ButtonLook::Plain }
+    }
+
     pub fn secondary(theme: &Theme) -> Self {
         Self {
+            look: Self::key(theme),
             bg: theme.surface,
             bg_hover: theme.surface_subtle,
             bg_active: theme.accent_soft,
@@ -647,6 +679,7 @@ impl ButtonStyle {
 
     pub fn subtle(theme: &Theme) -> Self {
         Self {
+            look: Self::key(theme),
             bg: theme.surface_subtle,
             bg_hover: theme.accent_soft,
             bg_active: theme.accent_border,
@@ -663,6 +696,7 @@ impl ButtonStyle {
 
     pub fn accent_soft(theme: &Theme) -> Self {
         Self {
+            look: ButtonLook::Plain,
             bg: theme.accent_soft,
             bg_hover: lerp_color(theme.accent_soft, theme.accent, 0.10),
             bg_active: lerp_color(theme.accent_soft, theme.accent, 0.18),
@@ -679,6 +713,7 @@ impl ButtonStyle {
 
     pub fn ghost(theme: &Theme) -> Self {
         Self {
+            look: ButtonLook::Plain,
             bg: Color32::TRANSPARENT,
             bg_hover: with_alpha(theme.accent_soft, 0.8),
             bg_active: theme.accent_soft,
@@ -695,6 +730,7 @@ impl ButtonStyle {
 
     pub fn danger_soft(theme: &Theme) -> Self {
         Self {
+            look: ButtonLook::Plain,
             bg: theme.danger_soft,
             bg_hover: lerp_color(theme.danger_soft, theme.danger, 0.12),
             bg_active: lerp_color(theme.danger_soft, theme.danger, 0.20),
@@ -751,11 +787,19 @@ pub fn styled_button(
         } else {
             CornerRadius::same(style.radius)
         };
-        if raw_bg != Color32::TRANSPARENT {
-            p.rect_filled(rect, rad, raw_bg);
-        }
-        if style.border != Color32::TRANSPARENT {
-            p.rect_stroke(rect, rad, Stroke::new(1.0_f32, style.border), StrokeKind::Inside);
+        if style.look == ButtonLook::Plain {
+            if raw_bg != Color32::TRANSPARENT {
+                p.rect_filled(rect, rad, raw_bg);
+            }
+            if style.border != Color32::TRANSPARENT {
+                p.rect_stroke(rect, rad, Stroke::new(1.0_f32, style.border), StrokeKind::Inside);
+            }
+        } else {
+            let lit = style.look == ButtonLook::Lit;
+            p.add(if lit { glow(p, theme, rect, rad, if enabled { 1.0 } else { 0.55 }) } else { porcelain(p, theme, rect, rad) });
+            if enabled && resp.hovered() {
+                p.rect_filled(rect, rad, with_alpha(theme.ink, if resp.is_pointer_button_down_on() { 0.09 } else { 0.04 }));
+            }
         }
         let mut x = rect.center().x - content_w * 0.5;
         let cy = rect.center().y;
@@ -860,22 +904,36 @@ pub fn panel_switch(ui: &mut Ui, theme: &Theme, id_salt: impl std::hash::Hash, o
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         let radius = CornerRadius::same(14);
-        let track_bg = lerp_color(theme.surface_subtle, theme.accent_button_bg, t);
-        p.rect_filled(rect, radius, track_bg);
-        p.rect_stroke(rect, radius, Stroke::new(1.0_f32, with_alpha(theme.border_strong, 0.7)), StrokeKind::Inside);
-
         let knob_r = 10.5;
         let knob_x = egui::lerp((rect.left() + 3.5 + knob_r)..=(rect.right() - 3.5 - knob_r), t);
-        let knob_color = lerp_color(theme.ink_secondary, theme.accent_button_fg, t);
-        p.circle_filled(pos2(knob_x, rect.center().y), knob_r, knob_color);
+        if theme.is_pearl() {
+            p.rect_filled(rect, radius, with_alpha(theme.ink, 0.13));
+            p.add(glow(p, theme, rect, radius, t));
+            p.rect_stroke(rect, radius, Stroke::new(1.0_f32, with_alpha(theme.ink, 0.08)), StrokeKind::Inside);
+            white_knob(p, pos2(knob_x, rect.center().y), knob_r);
+        } else {
+            let track_bg = lerp_color(theme.surface_subtle, theme.accent_button_bg, t);
+            p.rect_filled(rect, radius, track_bg);
+            p.rect_stroke(rect, radius, Stroke::new(1.0_f32, with_alpha(theme.border_strong, 0.7)), StrokeKind::Inside);
+            let knob_color = lerp_color(theme.ink_secondary, theme.accent_button_fg, t);
+            p.circle_filled(pos2(knob_x, rect.center().y), knob_r, knob_color);
+        }
 
         if t > 0.35 {
             let alpha = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
             let ck_rect = Rect::from_center_size(pos2(rect.left() + 13.5, rect.center().y), vec2(12.0, 12.0));
-            paint_icon(p, ck_rect, Icon::Check, with_alpha(theme.accent_button_fg, alpha));
+            paint_icon(p, ck_rect, Icon::Check, with_alpha(theme.primary_ink(), alpha));
         }
     }
     resp
+}
+
+/// The white knob of a switch under the pearl, a little above its track.
+fn white_knob(p: &Painter, center: Pos2, radius: f32) {
+    let shade = Shadow { offset: [0, 1], blur: 3, spread: 0, color: Color32::from_black_alpha(60) };
+    let at = Rect::from_center_size(center, vec2(2.0 * radius, 2.0 * radius));
+    p.add(shade.as_shape(at, capsule(at)));
+    p.circle_filled(center, radius, Color32::WHITE);
 }
 
 pub fn compact_switch(ui: &mut Ui, theme: &Theme, id_salt: impl std::hash::Hash, on: &mut bool) -> Response {
@@ -901,13 +959,22 @@ fn switch_sized(ui: &mut Ui, theme: &Theme, id_salt: impl std::hash::Hash, on: &
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         let radius = CornerRadius::same((size.y * 0.5) as u8);
-        let track_bg = lerp_color(theme.surface_subtle, theme.accent_button_bg, t);
-        p.rect_filled(rect, radius, track_bg);
-        p.rect_stroke(rect, radius, Stroke::new(1.0_f32, theme.border_strong), StrokeKind::Inside);
-        let knob_r = size.y * 0.5 - 3.0;
-        let knob_x = egui::lerp((rect.left() + 3.0 + knob_r)..=(rect.right() - 3.0 - knob_r), t);
-        let knob_color = lerp_color(theme.ink_secondary, theme.accent_button_fg, t);
-        p.circle_filled(pos2(knob_x, rect.center().y), knob_r, knob_color);
+        if theme.is_pearl() {
+            p.rect_filled(rect, radius, with_alpha(theme.ink, 0.14 * (1.0 - t)));
+            p.rect_filled(rect, radius, with_alpha(theme.mark(), t));
+            p.add(sheen(p, theme, rect, t));
+            let knob_r = size.y * 0.5 - 2.0;
+            let knob_x = egui::lerp((rect.left() + 2.0 + knob_r)..=(rect.right() - 2.0 - knob_r), t);
+            white_knob(p, pos2(knob_x, rect.center().y), knob_r);
+        } else {
+            let track_bg = lerp_color(theme.surface_subtle, theme.accent_button_bg, t);
+            p.rect_filled(rect, radius, track_bg);
+            p.rect_stroke(rect, radius, Stroke::new(1.0_f32, theme.border_strong), StrokeKind::Inside);
+            let knob_r = size.y * 0.5 - 3.0;
+            let knob_x = egui::lerp((rect.left() + 3.0 + knob_r)..=(rect.right() - 3.0 - knob_r), t);
+            let knob_color = lerp_color(theme.ink_secondary, theme.accent_button_fg, t);
+            p.circle_filled(pos2(knob_x, rect.center().y), knob_r, knob_color);
+        }
     }
     resp
 }
@@ -940,10 +1007,14 @@ pub fn checkbox_row(
                 let p = ui.painter();
                 let bg = if *checked { theme.accent_button_bg } else { theme.surface };
                 let border = if *checked { theme.accent_button_bg } else { theme.border_strong };
-                p.rect_filled(box_rect, CornerRadius::same(4), bg);
-                p.rect_stroke(box_rect, CornerRadius::same(4), Stroke::new(1.2_f32, border), StrokeKind::Inside);
+                if theme.is_pearl() && *checked {
+                    p.add(glow(p, theme, box_rect, CornerRadius::same(4), 1.0));
+                } else {
+                    p.rect_filled(box_rect, CornerRadius::same(4), bg);
+                    p.rect_stroke(box_rect, CornerRadius::same(4), Stroke::new(1.2_f32, border), StrokeKind::Inside);
+                }
                 if *checked {
-                    paint_icon(p, box_rect.shrink(3.0), Icon::Check, theme.accent_button_fg);
+                    paint_icon(p, box_rect.shrink(3.0), Icon::Check, theme.primary_ink());
                 }
             }
             let lbl_resp = ui
@@ -993,8 +1064,12 @@ pub fn segmented_control<T: Copy + PartialEq>(
     let raised = if theme.dark { lerp_color(theme.surface_subtle, Color32::WHITE, 0.11) } else { theme.surface };
     if ui.is_rect_visible(outer) {
         let p = ui.painter();
-        p.rect_filled(outer, CornerRadius::same(10), theme.surface_subtle);
-        p.rect_stroke(outer, CornerRadius::same(10), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+        if theme.is_pearl() {
+            tray(p, theme, outer, 11);
+        } else {
+            p.rect_filled(outer, CornerRadius::same(10), theme.surface_subtle);
+            p.rect_stroke(outer, CornerRadius::same(10), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+        }
     }
 
     let mut x = outer.left() + pad;
@@ -1012,7 +1087,9 @@ pub fn segmented_control<T: Copy + PartialEq>(
         }
         if ui.is_rect_visible(seg_rect) {
             let p = ui.painter();
-            if selected {
+            if selected && theme.is_pearl() {
+                p.add(porcelain(p, theme, seg_rect, CornerRadius::same(8)));
+            } else if selected {
                 p.rect_filled(seg_rect, CornerRadius::same(7), raised);
                 p.rect_stroke(seg_rect, CornerRadius::same(7), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
             } else if resp.hovered() {
@@ -1021,70 +1098,15 @@ pub fn segmented_control<T: Copy + PartialEq>(
             let fg = if selected { theme.ink } else { theme.ink_secondary };
             let font = if selected { theme.font_bold(TypeScale::Action) } else { theme.font(TypeScale::Action) };
             let galley = elided_galley(p, label, font, fg, seg_rect.width() - 4.0);
-            p.galley(seg_rect.center() - galley.size() * 0.5, galley, fg);
+            // The dot of the chosen one, where there is room for it.
+            let dot = if selected && theme.is_pearl() && galley.size().x + 26.0 <= seg_rect.width() { 11.0 } else { 0.0 };
+            let left = seg_rect.center() - vec2(galley.size().x + dot, galley.size().y) * 0.5;
+            if dot > 0.0 {
+                mark_dot(p, theme, pos2(left.x, seg_rect.center().y));
+            }
+            p.galley(left + vec2(dot, 0.0), galley, fg);
         }
     }
-    changed
-}
-
-/// Shared `字号` `标准` / `大字` control matching `QuickPanel.swift`.
-pub fn reading_size_control(ui: &mut Ui, theme: &Theme, large_text: &mut bool) -> bool {
-    let mut changed = false;
-    let total_w = ui.available_width();
-    ui.allocate_ui_with_layout(vec2(total_w, 37.0), Layout::left_to_right(Align::Center), |ui| {
-        ui.label(
-            RichText::new(ui_text("字号"))
-                .font(theme.font(TypeScale::Action))
-                .color(theme.ink_secondary),
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let pill_w = 138.0_f32.min((total_w - 48.0).max(108.0));
-            let pill_h = 37.0;
-            let (outer, _) = ui.allocate_exact_size(vec2(pill_w, pill_h), Sense::hover());
-            if ui.is_rect_visible(outer) {
-                let p = ui.painter();
-                p.rect_filled(outer, CornerRadius::same(10), theme.surface_subtle);
-                p.rect_stroke(outer, CornerRadius::same(10), Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
-            }
-            let pad = 3.0;
-            let gap = 2.0;
-            let seg_w = (pill_w - pad * 2.0 - gap) * 0.5;
-            let seg_h = pill_h - pad * 2.0;
-            for (idx, (is_large, label_key, sz)) in [
-                (false, "标准", 14.0_f32),
-                (true, "大字", 16.0_f32),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let x = outer.left() + pad + idx as f32 * (seg_w + gap);
-                let rect = Rect::from_min_size(pos2(x, outer.top() + pad), vec2(seg_w, seg_h));
-                let resp = ui
-                    .allocate_rect(rect, Sense::click())
-                    .on_hover_cursor(CursorIcon::PointingHand);
-                let selected = *large_text == is_large;
-                if resp.clicked() && !selected {
-                    *large_text = is_large;
-                    changed = true;
-                }
-                if ui.is_rect_visible(rect) {
-                    let p = ui.painter();
-                    if selected {
-                        p.rect_filled(rect, CornerRadius::same(8), theme.accent_button_bg);
-                    } else if resp.hovered() {
-                        p.rect_filled(rect, CornerRadius::same(8), with_alpha(theme.surface, 0.7));
-                    }
-                    let fg = if selected { theme.accent_button_fg } else { theme.ink_secondary };
-                    let font = if selected {
-                        theme.font_size_bold(sz)
-                    } else {
-                        egui::FontId::proportional(sz)
-                    };
-                    p.text(rect.center(), Align2::CENTER_CENTER, ui_text(label_key), font, fg);
-                }
-            }
-        });
-    });
     changed
 }
 
@@ -1171,6 +1193,10 @@ pub fn voice_illustration(ui: &mut Ui, theme: &Theme, icon: Icon, width: f32) {
     let height = 118.0;
     let (rect, _) = ui.allocate_exact_size(vec2(width.max(220.0), height), Sense::hover());
     if !ui.is_rect_visible(rect) {
+        return;
+    }
+    if theme.is_pearl() {
+        ball(ui, theme, "voice_illustration", rect, Ball { reach: 1.2, still: true, ..Ball::new(40.0, 50.0) });
         return;
     }
     let p = ui.painter();
@@ -1674,17 +1700,19 @@ pub fn picker<T: Copy>(
     items: &[(T, String, bool)],
 ) -> Option<T> {
     let mut picked = None;
-    egui::ComboBox::from_id_salt(id)
-        .icon(combo_chevron)
-        .width(width)
-        .selected_text(RichText::new(selected_text).font(theme.font(TypeScale::Caption)).color(theme.ink))
-        .show_ui(ui, |ui| {
-            for (value, label, selected) in items {
-                if ui.selectable_label(*selected, label).clicked() {
-                    picked = Some(*value);
+    porcelain_combo(ui, theme, |ui| {
+        egui::ComboBox::from_id_salt(id)
+            .icon(combo_chevron)
+            .width(width)
+            .selected_text(RichText::new(selected_text).font(theme.font(TypeScale::Caption)).color(theme.ink))
+            .show_ui(ui, |ui| {
+                for (value, label, selected) in items {
+                    if ui.selectable_label(*selected, label).clicked() {
+                        picked = Some(*value);
+                    }
                 }
-            }
-        });
+            })
+    });
     picked
 }
 
@@ -1777,6 +1805,68 @@ pub fn disclosure_header(ui: &mut Ui, theme: &Theme, open: &mut bool, label: &st
         );
     }
     resp
+}
+
+/// Where the names begin in the rows below, and whatever is under them.
+pub const ROW_INSET: f32 = 47.0;
+const LIST_ROW_H: f32 = 48.0;
+
+fn row_name(ui: &Ui, theme: &Theme, rect: Rect, icon: Icon, name: &str) -> f32 {
+    let p = ui.painter();
+    let y = rect.center().y;
+    paint_icon(p, Rect::from_center_size(pos2(rect.left() + 26.0, y), vec2(16.0, 16.0)), icon, theme.ink_tertiary);
+    let name = p.layout_no_wrap(name.to_string(), theme.font_bold(TypeScale::Body), theme.ink);
+    let left = rect.left() + ROW_INSET;
+    let right = left + name.size().x;
+    p.galley(pos2(left, y - name.size().y * 0.5), name, theme.ink);
+    right
+}
+
+/// One line for what is folded away under it: its name, how much there is, and a few things from it.
+pub fn fold_row(ui: &mut Ui, theme: &Theme, icon: Icon, name: &str, count: usize, sample: &[&str], open: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, name));
+    if ui.is_rect_visible(rect) {
+        let y = rect.center().y;
+        let mut x = row_name(ui, theme, rect, icon, name) + 9.0;
+        let p = ui.painter();
+        let count = p.layout_no_wrap(count.to_string(), theme.font(TypeScale::Caption), theme.ink_tertiary);
+        let count_w = count.size().x;
+        p.galley(pos2(x, y - count.size().y * 0.5 + 1.0), count, theme.ink_tertiary);
+        x += count_w + 15.0;
+        let chevron = Rect::from_center_size(pos2(rect.right() - 22.0, y), vec2(12.0, 12.0));
+        if !open {
+            let words = elided_galley(p, &sample.join("  ·  "), theme.font(TypeScale::Note), theme.ink_tertiary, chevron.left() - 12.0 - x);
+            p.galley(pos2(x, y - words.size().y * 0.5), words, theme.ink_tertiary);
+        }
+        paint_icon(p, chevron, if open { Icon::ChevronDown } else { Icon::ChevronRight }, theme.ink_tertiary);
+    }
+    resp.clicked()
+}
+
+/// A switch laid out like a `fold_row`, so that both make one list.
+pub fn switch_row(ui: &mut Ui, theme: &Theme, id: &str, icon: Icon, name: &str, note: &str, on: &mut bool) -> bool {
+    const SWITCH: Vec2 = vec2(40.0, 22.0);
+    let width = ui.available_width();
+    let note_x = ROW_INSET + text_width(ui, name, theme.font_bold(TypeScale::Body)) + 15.0;
+    let note_w = (width - 16.0 - SWITCH.x - 12.0 - note_x).max(80.0);
+    let note = ui.painter().layout(note.to_string(), theme.font(TypeScale::Note), theme.ink_tertiary, note_w);
+    let height = (note.size().y + 14.0).max(LIST_ROW_H).ceil();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        row_name(ui, theme, rect, icon, name);
+        ui.painter().galley(pos2(rect.left() + note_x, rect.center().y - note.size().y * 0.5), note, theme.ink_tertiary);
+    }
+    let place = Rect::from_center_size(pos2(rect.right() - 16.0 - SWITCH.x * 0.5, rect.center().y), SWITCH);
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("switch_row", id)).max_rect(place));
+    compact_switch(&mut child, theme, id, on).changed()
+}
+
+/// Between two of these rows.
+pub fn row_divider(ui: &mut Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().hline(rect.left() + 16.0..=rect.right() - 16.0, rect.center().y.round(), Stroke::new(1.0_f32, theme.border));
 }
 
 /// Dims the window behind a dialog. Returns whether it was clicked. The top row still moves the

@@ -1,109 +1,94 @@
-use egui::{pos2, vec2, Align, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, Rect, RichText, Sense, Stroke, Ui};
+use egui::{pos2, vec2, Align, CornerRadius, CursorIcon, Id, Layout, Rect, Sense, Ui};
 use qingyu_core::{ui_text, ui_text_fmt, LearnedCorrection, LearnedState, LexiconDoubt};
 
 use crate::icons::{draw_icon, paint_icon, Icon};
 use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
-    compact_switch, elided_galley, elided_line, hairline_divider, section_card, set_button_row_height, styled_button, ButtonStyle,
+    centered_row, elided_galley, elided_line, row_divider, section_card, set_button_row_height, styled_button, switch_row, text_width,
+    ButtonStyle, ROW_INSET,
 };
 
 const PAD_X: f32 = 16.0;
 const WORD_W: f32 = 150.0;
 
-/// Automatic learning on the lexicon page: two switches, what was learned lately, and what only the owner can decide.
+/// How it learns and predicts, one line for each thing. What only the owner can decide comes first.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let recent: Vec<_> =
         state.learned.iter().filter(|i| i.state == LearnedState::Learned).take(6).cloned().collect();
     let doubts: Vec<_> = state.doubts.iter().take(3).cloned().collect();
     section_card(ui, theme, 0, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-        switches(ui, theme, state);
-        if !recent.is_empty() {
-            hairline_divider(ui, theme.border);
-            if let Some(item) = row(ui, |ui| learned_row(ui, theme, &recent)) {
-                state.undo_learned(item);
-            }
-        }
         for doubt in &doubts {
-            hairline_divider(ui, theme.border);
-            if let Some(accept) = row(ui, |ui| doubt_row(ui, theme, doubt)) {
+            if let Some(accept) = doubt_row(ui, theme, doubt) {
                 state.resolve_doubt(doubt, accept);
             }
+            row_divider(ui, theme);
         }
-    });
-}
-
-fn row<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
-    Frame::new().inner_margin(Margin::symmetric(PAD_X as i8, 8)).show(ui, contents).inner
-}
-
-fn switches(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let top = ui.cursor().top();
-    let width = ui.available_width();
-    let left = ui.max_rect().left();
-    let mut changed = false;
-    ui.columns(2, |halves| {
-        let mut half = |i: usize, id, title, note, on: &mut bool| {
-            Frame::new().inner_margin(Margin::symmetric(PAD_X as i8, 12)).show(&mut halves[i], |ui| {
-                changed |= option(ui, theme, id, &ui_text(title), &ui_text(note), on);
-            });
+        let settings = &mut state.settings;
+        let mut changed = false;
+        let mut row = |ui: &mut Ui, id, icon, name, note, on: &mut bool| {
+            changed |= switch_row(ui, theme, id, icon, &ui_text(name), &ui_text(note), on);
         };
-        half(0, "learn_from_edits", "我改过的词自动记住",
-             "上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。", &mut state.settings.learn_from_edits);
-        half(1, "fix_sound_alikes", "读音很像的词直接改对",
-             "对照词库里的词。常见的词不动，每处都能撤销。", &mut state.settings.fix_sound_alikes);
-    });
-    let x = (left + width * 0.5).round();
-    ui.painter().line_segment(
-        [pos2(x, top + 12.0), pos2(x, ui.min_rect().bottom() - 12.0)],
-        Stroke::new(1.0_f32, theme.border),
-    );
-    if changed {
-        if !state.settings.learn_from_edits {
-            state.forget_edits();
+        row(ui, "learn_from_edits", Icon::Wand, "我改过的词自动记住",
+            "上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。", &mut settings.learn_from_edits);
+        let undone = lately(ui, theme, &recent);
+        row_divider(ui, theme);
+        row(ui, "fix_sound_alikes", Icon::Waveform, "读音很像的词直接改对",
+            "对照词库里的词。常见的词不动，每处都能撤销。", &mut settings.fix_sound_alikes);
+        row_divider(ui, theme);
+        row(ui, "fuzzy_pinyin", Icon::Swap, "模糊音匹配",
+            "z 和 zh、in 和 ing、n 和 l 当成同一个音。", &mut settings.enable_fuzzy_pinyin);
+        row_divider(ui, theme);
+        row(ui, "associations", Icon::AlignLeft, "中文联想与续写",
+            "猜你接着要说的。只在确认浮窗里出现。", &mut settings.enable_associations);
+        row_divider(ui, theme);
+        row(ui, "homophone_hints", Icon::Sandbox, "同音纠错建议",
+            "音对字不对时给你选。只在确认浮窗里出现。", &mut settings.enable_homophone_hints);
+        row_divider(ui, theme);
+        row(ui, "auto_learn_corrections", Icon::Lexicon, "选过的同音建议记进词库", "下次直接写对。", &mut settings.auto_learn_corrections);
+        if changed {
+            if !state.settings.learn_from_edits {
+                state.forget_edits();
+            }
+            state.persist_settings();
         }
-        state.persist_settings();
-    }
-}
-
-/// The switch stays level with the title, so that both halves line up whatever the length of their notes.
-fn option(ui: &mut Ui, theme: &Theme, id: &str, title: &str, note: &str, on: &mut bool) -> bool {
-    let text_w = ui.available_width() - 40.0 - 12.0;
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing = vec2(12.0, 3.0);
-        ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
-            ui.set_width(text_w);
-            for (text, font, color) in [
-                (title, theme.font_bold(TypeScale::Body), theme.ink),
-                (note, theme.font(TypeScale::Caption), theme.ink_tertiary),
-            ] {
-                ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).wrap());
-            }
-        });
-        compact_switch(ui, theme, id, on).changed()
-    })
-    .inner
-}
-
-fn learned_row<'a>(ui: &mut Ui, theme: &Theme, recent: &'a [LearnedCorrection]) -> Option<&'a LearnedCorrection> {
-    let mut undone = None;
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        ui.horizontal(|ui| {
-            ui.set_height(chip_height(theme));
-            elided_line(ui, &ui_text("最近记住"), theme.font(TypeScale::Caption), theme.ink_tertiary, WORD_W);
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for item in recent {
-                if learned_chip(ui, theme, item) {
-                    undone = Some(item);
-                }
-            }
-        });
+        if let Some(item) = undone {
+            state.undo_learned(item);
+        }
     });
+}
+
+/// Belongs to the line above it, so nothing divides them. As many as one line holds, the latest first.
+fn lately<'a>(ui: &mut Ui, theme: &Theme, recent: &'a [LearnedCorrection]) -> Option<&'a LearnedCorrection> {
+    if recent.is_empty() {
+        return None;
+    }
+    let mut undone = None;
+    let height = chip_height(theme);
+    let width = ui.available_width();
+    ui.add_space(-4.0);
+    centered_row(ui, width, height, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add_space(ROW_INSET);
+        elided_line(ui, &ui_text("最近记住"), theme.font(TypeScale::Note), theme.ink_tertiary, WORD_W);
+        ui.add_space(3.0);
+        for item in recent {
+            if chip_width(ui, theme, item) > ui.available_width() - PAD_X {
+                break;
+            }
+            if learned_chip(ui, theme, item) {
+                undone = Some(item);
+            }
+        }
+    });
+    ui.add_space(11.0);
     undone
+}
+
+fn chip_width(ui: &Ui, theme: &Theme, item: &LearnedCorrection) -> f32 {
+    let part = |text: &str, font| text_width(ui, text, font).min(WORD_W);
+    part(&item.from, theme.font(TypeScale::Action)) + part(&item.to, theme.font_bold(TypeScale::Action)) + 40.0 + chip_height(theme)
 }
 
 fn chip_height(theme: &Theme) -> f32 {
@@ -149,11 +134,13 @@ fn doubt_row(ui: &mut Ui, theme: &Theme, doubt: &LexiconDoubt) -> Option<bool> {
         ("是不是听错了？", "是，以后都改", "不用改")
     };
     ui.push_id((&doubt.from, &doubt.to, doubt.odd_rule), |ui| {
+        let width = ui.available_width();
         set_button_row_height(ui, theme, TypeScale::Action, 28.0);
-        ui.horizontal(|ui| {
-            ui.set_width(ui.available_width());
+        centered_row(ui, width, 48.0, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            draw_icon(ui, Icon::HelpCircle, 15.0, theme.warning);
+            ui.add_space(ROW_INSET - 16.0 - 12.0);
+            draw_icon(ui, Icon::HelpCircle, 16.0, theme.warning);
+            ui.add_space(12.0 - 8.0);
             elided_line(ui, &ui_text(question), theme.font(TypeScale::Action), theme.ink_secondary, 260.0);
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
@@ -167,6 +154,7 @@ fn doubt_row(ui: &mut Ui, theme: &Theme, doubt: &LexiconDoubt) -> Option<bool> {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
+                ui.add_space(PAD_X - 4.0);
                 for (text, accept) in [(no, false), (yes, true)] {
                     let mut st = if accept { ButtonStyle::accent_soft(theme) } else { ButtonStyle::ghost(theme) };
                     st.border = egui::Color32::TRANSPARENT;

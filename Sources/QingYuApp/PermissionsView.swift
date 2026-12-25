@@ -247,10 +247,10 @@ struct PermissionsView: View {
     private func updatePrimaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.qingYu(.action, weight: .semibold))
-            .foregroundStyle(QingYuTheme.accentButtonFg)
+            .foregroundStyle(QingYuTheme.primaryInk)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.accentButtonBg))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
             .buttonStyle(.plain)
     }
 
@@ -282,10 +282,10 @@ struct PermissionsView: View {
                 Spacer(minLength: 4)
                 Button(primaryTitle, action: primaryAction)
                     .font(.qingYu(.action, weight: .semibold))
-                    .foregroundStyle(granted ? QingYuTheme.ink : QingYuTheme.accentButtonFg)
+                    .foregroundStyle(granted ? QingYuTheme.ink : QingYuTheme.primaryInk)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(granted ? QingYuTheme.surfaceSubtle : QingYuTheme.accentButtonBg))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primary(!granted, else: QingYuTheme.surfaceSubtle)))
                     .buttonStyle(.plain)
             }
         }

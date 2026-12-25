@@ -198,8 +198,8 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1469);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1469);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1474);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1474);
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::Ja, false), "サービスと設定");
     assert_eq!(ui_text_for("心理咨询", InterfaceLanguage::En, false), "Counseling");
@@ -3347,4 +3347,41 @@ fn a_feature_key_works_whatever_automatic_polish_is_set_to() {
     assert!(pipeline.online_endpoints("1password.exe", true).1.is_none());
     assert_eq!(DictationAction::timeout(&"长".repeat(9000)).as_secs(), 60);
     assert_eq!(DictationAction::timeout("好").as_secs(), 12);
+}
+
+#[test]
+fn the_pearl_is_all_there_is_and_takes_the_nearest_of_its_colours() {
+    use crate::{AppPalette, PearlColour, RecordingLook};
+    let read = |v: serde_json::Value| serde_json::from_value::<AppSettings>(v).unwrap();
+
+    let fresh = AppSettings::default();
+    assert_eq!((fresh.palette, fresh.pearl, fresh.recording_look), (AppPalette::Pearl, PearlColour::Dawn, RecordingLook::Ball));
+    assert!(!fresh.show_paste_notice && !read(json!({})).show_paste_notice);
+    assert!(read(json!({ "showPasteNotice": true })).show_paste_notice);
+
+    for (name, pearl) in [
+        ("whiteOrange", PearlColour::Amber),
+        ("whiteViolet", PearlColour::Violet),
+        ("whiteBlue", PearlColour::Sea),
+        ("monoWarmGray", PearlColour::Dawn),
+        ("neon", PearlColour::Dawn),
+    ] {
+        let old = read(json!({ "palette": name }));
+        assert_eq!((old.palette, old.pearl, old.recording_look), (AppPalette::Pearl, pearl, RecordingLook::Ball), "{name}");
+        // Somebody who had tried the pearl before going back to it gets the one they had.
+        assert_eq!(read(json!({ "palette": name, "pearl": "jade" })).pearl, PearlColour::Jade, "{name}");
+    }
+    let odd = read(json!({ "palette": "neon", "pearl": "coal", "recordingLook": 7 }));
+    assert_eq!((odd.palette, odd.pearl, odd.recording_look), (AppPalette::Pearl, PearlColour::Dawn, RecordingLook::Ball));
+
+    for pearl in PearlColour::ALL {
+        for recording_look in RecordingLook::ALL {
+            let kept = AppSettings { pearl, recording_look, show_paste_notice: true, ..AppSettings::default() };
+            let back = read(serde_json::to_value(&kept).unwrap());
+            assert_eq!((back.palette, back.pearl, back.recording_look, back.show_paste_notice), (AppPalette::Pearl, pearl, recording_look, true));
+        }
+    }
+    // The names the Mac writes.
+    let written = serde_json::to_value(AppSettings { pearl: PearlColour::Smoke, recording_look: RecordingLook::Bar, ..AppSettings::default() }).unwrap();
+    assert_eq!((&written["palette"], &written["pearl"], &written["recordingLook"], &written["showPasteNotice"]), (&json!("pearl"), &json!("smoke"), &json!("bar"), &json!(false)));
 }

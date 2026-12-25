@@ -9,14 +9,17 @@ use qingyu_core::{
 
 use crate::icons::{draw_icon, icon_for_location, paint_icon, paint_spinner, Icon};
 use crate::learning::LearningNotice;
+use crate::pearl::{ball, Ball, Voice};
+use crate::pearl_views::{loudness, recording, Recording};
 use crate::state::{
     CommittedToast, FocusMismatchPrompt, FocusMismatchResolution, HUDDrawer, HUDErrorInfo, HUDMode,
 };
+use crate::porcelain::pill_frame;
 use crate::theme::{lerp_color, with_alpha, Theme, TypeScale};
 use crate::widgets::{
     icon_button, suggestion_chip, text_width, HintExt,
     elided_line, hairline_divider, inline_diff_view, logo_mark, pill_tag, set_button_row_height, styled_button, truncate_chars,
-    vertical_divider, ButtonStyle,
+    vertical_divider, ButtonLook, ButtonStyle,
 };
 
 #[derive(Clone, Debug)]
@@ -293,7 +296,7 @@ pub fn action_icon(action: DictationAction) -> Icon {
 }
 
 /// Shows at a glance what a feature shortcut will do with this dictation.
-fn action_badge(ui: &mut Ui, theme: &Theme, action: DictationAction) {
+pub fn action_badge(ui: &mut Ui, theme: &Theme, action: DictationAction) {
     let icon = action_icon(action);
     let text = if action.language().is_some() { format!("→ {}", action.choice()) } else { action.choice() };
     ui.horizontal(|ui| {
@@ -325,6 +328,14 @@ pub fn render_recording_capsule(
     interactive: bool,
     actions: &mut Vec<HudAction>,
 ) {
+    if theme.is_pearl() {
+        let hint = ui_text_fmt("目标：{0}（{1}）· {2}", &[app_name, &scene.title(), &location.detail_label()]);
+        let what = Recording {
+            voice: Voice::Listening, title: &ui_text("正在听"), elapsed: Some(elapsed), action, location, hint: &hint,
+            loudness: loudness(levels), is_desktop, interactive,
+        };
+        return recording(ui, theme, &what, actions);
+    }
     let frame = Frame::new()
         .fill(theme.hud_background)
         .stroke(theme.floating_stroke(theme.floating_border()))
@@ -430,6 +441,17 @@ pub fn render_transcribing_capsule(
     interactive: bool,
     actions: &mut Vec<HudAction>,
 ) {
+    let title = ui_text(match (is_polishing, action.and_then(DictationAction::language)) {
+        (false, _) => "识别中…",
+        (true, None) => "AI 润色中…",
+        (true, Some(_)) => "翻译中…",
+    });
+    if theme.is_pearl() {
+        let what = Recording {
+            voice: Voice::Working, title: &title, elapsed: None, action, location, hint: engine_label, loudness: 0.0, is_desktop, interactive,
+        };
+        return recording(ui, theme, &what, actions);
+    }
     let frame = Frame::new()
         .fill(theme.hud_background)
         .stroke(theme.floating_stroke(theme.floating_border()))
@@ -449,11 +471,7 @@ pub fn render_transcribing_capsule(
                     let t = ui.input(|i| i.time);
                     paint_spinner(ui.painter(), sp_rect, theme.ink_secondary, t);
                     ui.label(
-                        RichText::new(ui_text(match (is_polishing, action.and_then(DictationAction::language)) {
-                            (false, _) => "识别中…",
-                            (true, None) => "AI 润色中…",
-                            (true, Some(_)) => "翻译中…",
-                        }))
+                        RichText::new(title)
                             .font(theme.font(TypeScale::Action))
                             .color(theme.ink),
                     );
@@ -576,7 +594,12 @@ pub fn render_candidate_hud(
                 ui.set_width(width - 32.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    logo_mark(ui, theme, logo, 22.0, false);
+                    if theme.is_pearl() {
+                        let (at, _) = ui.allocate_exact_size(vec2(24.0, 26.0), Sense::hover());
+                        ball(ui, theme, id_prefix, at.expand(4.0), Ball { ripples: false, still: !interactive, ..Ball::new(10.0, 16.0) });
+                    } else {
+                        logo_mark(ui, theme, logo, 22.0, false);
+                    }
 
                     // Scene dropdown
                     let scene_popup_id = Id::new((id_prefix, "scene_menu"));
@@ -1000,6 +1023,7 @@ pub fn render_candidate_hud(
                         if !session.is_private_app {
                             let mut ps = if session.is_polishing {
                                 ButtonStyle {
+                                    look: ButtonLook::Plain,
                                     bg: theme.warning_soft,
                                     bg_hover: lerp_color(theme.warning_soft, theme.warning, 0.08),
                                     bg_active: theme.warning_soft,
@@ -1143,6 +1167,7 @@ fn render_footer_drawer_link(
         theme.accent_soft
     };
     let style = ButtonStyle {
+        look: ButtonLook::Plain,
         bg,
         bg_hover: if bg == Color32::TRANSPARENT {
             theme.surface_subtle
@@ -1317,6 +1342,7 @@ fn render_drawer_content(
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let apply_style = ButtonStyle {
+                                    look: ButtonLook::Plain,
                                     bg: theme.warning_soft,
                                     bg_hover: lerp_color(theme.warning_soft, theme.warning, 0.14),
                                     bg_active: lerp_color(theme.warning_soft, theme.warning, 0.22),
@@ -1570,7 +1596,7 @@ pub fn render_focus_mismatch_card(
 }
 
 fn capsule_icon(ui: &mut Ui, theme: &Theme, icon: Icon, hint: &str) -> egui::Response {
-    let size = if theme.large_text { 17.0 } else { 15.0 };
+    let size = 15.0;
     icon_button(ui, theme, icon, 30.0, size, theme.ink_secondary, Color32::TRANSPARENT, true, &ui_text(hint))
 }
 
@@ -1581,105 +1607,100 @@ pub fn render_committed_toast(
     is_desktop: bool,
     actions: &mut Vec<HudAction>,
 ) {
-    Frame::new()
-        .fill(theme.hud_background)
-        .stroke(theme.floating_stroke(if toast.is_paste_request() { theme.floating_border() } else { theme.success_border }))
-        .corner_radius(theme.floating_radius(28))
-        .shadow(theme.floating_shadow(theme.hud_shadow()))
-        .inner_margin(Margin { left: 14, right: 6, top: 4, bottom: 4 })
-        .show(ui, |ui| {
-            set_button_row_height(ui, theme, TypeScale::Caption, 30.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let drag = ui
-                    .horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        let (icon, color) = if toast.is_paste_request() {
-                            (Icon::ArrowUpRight, theme.accent)
-                        } else {
-                            (Icon::CheckCircle, theme.success)
-                        };
-                        draw_icon(ui, icon, 14.0, color);
-                        elided_line(ui, &toast.outcome_title, theme.font(TypeScale::Caption), theme.ink_secondary, 190.0);
-                        let (dot, _) = ui.allocate_exact_size(vec2(4.0, 12.0), Sense::hover());
-                        ui.painter().circle_filled(dot.center(), 1.5, theme.ink_tertiary);
-                        let font = theme.font_bold(TypeScale::Note);
-                        if toast.is_clipboard_fallback {
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 1.0;
-                                ui.set_max_width(255.0);
-                                ui.label(RichText::new(&toast.outcome_note).font(font).color(theme.ink));
-                                elided_line(ui, &toast.text, theme.font(TypeScale::Caption), theme.ink_tertiary, 255.0);
-                            });
-                        } else {
-                            elided_line(ui, &toast.outcome_note, font, theme.ink, if theme.large_text { 215.0 } else { 178.0 });
-                        }
-                    })
-                    .response;
-                if is_desktop {
-                    attach_hud_drag(ui, drag.rect, Id::new("hud_toast_drag"), true, actions);
-                }
-                ui.add_space(12.0);
-                vertical_divider(ui, 16.0, theme.border);
-                ui.add_space(5.0);
+    let meaning = (!toast.is_paste_request()).then_some(theme.success_border);
+    pill_frame(ui, theme, meaning, Margin { left: 14, right: 6, top: 4, bottom: 4 }, |ui| {
+        set_button_row_height(ui, theme, TypeScale::Caption, 30.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let drag = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let (icon, color) = if toast.is_paste_request() {
+                        (Icon::ArrowUpRight, theme.accent)
+                    } else {
+                        (Icon::CheckCircle, theme.success)
+                    };
+                    draw_icon(ui, icon, 14.0, color);
+                    elided_line(ui, &toast.outcome_title, theme.font(TypeScale::Caption), theme.ink_secondary, 190.0);
+                    let (dot, _) = ui.allocate_exact_size(vec2(4.0, 12.0), Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 1.5, theme.ink_tertiary);
+                    let font = theme.font_bold(TypeScale::Note);
+                    if toast.is_clipboard_fallback {
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.set_max_width(255.0);
+                            ui.label(RichText::new(&toast.outcome_note).font(font).color(theme.ink));
+                            elided_line(ui, &toast.text, theme.font(TypeScale::Caption), theme.ink_tertiary, 255.0);
+                        });
+                    } else {
+                        elided_line(ui, &toast.outcome_note, font, theme.ink, 178.0);
+                    }
+                })
+                .response;
+            if is_desktop {
+                attach_hud_drag(ui, drag.rect, Id::new("hud_toast_drag"), true, actions);
+            }
+            ui.add_space(12.0);
+            vertical_divider(ui, 16.0, theme.border);
+            ui.add_space(5.0);
 
-                let changed = toast.text != toast.raw_text;
-                // A popup would be clipped by this borderless viewport. Reveal the command inline.
-                if changed && (toast.show_more || toast.is_clipboard_fallback) {
-                    let mut st = ButtonStyle::accent_soft(theme);
-                    st.border = Color32::TRANSPARENT;
-                    st.scale = TypeScale::Caption;
-                    st.min_height = 28.0;
-                    st.pad_x = 8.0;
-                    let lbl = ui_text(if toast.is_clipboard_fallback { "复制原文" } else { "切回原文" });
-                    if styled_button(ui, theme, &lbl, None, None, st, true).clicked() {
-                        actions.push(HudAction::RevertCommitToRaw);
-                    }
-                    ui.add_space(3.0);
+            let changed = toast.text != toast.raw_text;
+            // A popup would be clipped by this borderless viewport. Reveal the command inline.
+            if changed && (toast.show_more || toast.is_clipboard_fallback) {
+                let mut st = ButtonStyle::accent_soft(theme);
+                st.border = Color32::TRANSPARENT;
+                st.scale = TypeScale::Caption;
+                st.min_height = 28.0;
+                st.pad_x = 8.0;
+                let lbl = ui_text(if toast.is_clipboard_fallback { "复制原文" } else { "切回原文" });
+                if styled_button(ui, theme, &lbl, None, None, st, true).clicked() {
+                    actions.push(HudAction::RevertCommitToRaw);
                 }
-                if toast.is_paste_request()
-                    && capsule_icon(ui, theme, Icon::Copy, "未上屏？复制本次听写后手动粘贴").clicked()
-                {
-                    actions.push(HudAction::CopyText(toast.text.clone()));
+                ui.add_space(3.0);
+            }
+            if toast.is_paste_request()
+                && capsule_icon(ui, theme, Icon::Copy, "未上屏？复制本次听写后手动粘贴").clicked()
+            {
+                actions.push(HudAction::CopyText(toast.text.clone()));
+            }
+            if toast.polish_pending {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(ui_text("润色中…"))
+                            .font(theme.font(TypeScale::Caption))
+                            .color(theme.ink_secondary),
+                    )
+                    .selectable(false),
+                );
+            } else if toast.late_polished_text.is_some() {
+                let mut st = ButtonStyle::primary(theme);
+                st.scale = TypeScale::Note;
+                st.min_height = 28.0;
+                st.pad_x = 10.0;
+                if styled_button(ui, theme, &ui_text("换成润色版"), None, None, st, true).clicked() {
+                    actions.push(HudAction::ApplyLatePolish);
                 }
-                if toast.polish_pending {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(ui_text("润色中…"))
-                                .font(theme.font(TypeScale::Caption))
-                                .color(theme.ink_secondary),
-                        )
-                        .selectable(false),
-                    );
-                } else if toast.late_polished_text.is_some() {
-                    let mut st = ButtonStyle::primary(theme);
-                    st.scale = TypeScale::Note;
-                    st.min_height = 28.0;
-                    st.pad_x = 10.0;
-                    if styled_button(ui, theme, &ui_text("换成润色版"), None, None, st, true).clicked() {
-                        actions.push(HudAction::ApplyLatePolish);
-                    }
+            }
+            if toast.can_undo && !toast.is_clipboard_fallback {
+                let mut st = ButtonStyle::ghost(theme);
+                st.fg = theme.ink;
+                st.scale = TypeScale::Caption;
+                st.pad_x = 6.0;
+                st.min_height = 30.0;
+                if styled_button(ui, theme, &ui_text("撤销"), None, None, st, true).clicked() {
+                    actions.push(HudAction::UndoCommit);
                 }
-                if toast.can_undo && !toast.is_clipboard_fallback {
-                    let mut st = ButtonStyle::ghost(theme);
-                    st.fg = theme.ink;
-                    st.scale = TypeScale::Caption;
-                    st.pad_x = 6.0;
-                    st.min_height = 30.0;
-                    if styled_button(ui, theme, &ui_text("撤销"), None, None, st, true).clicked() {
-                        actions.push(HudAction::UndoCommit);
-                    }
-                }
-                if changed && !toast.is_clipboard_fallback
-                    && capsule_icon(ui, theme, Icon::MoreHorizontal, "更多选项").clicked()
-                {
-                    actions.push(HudAction::ToggleToastMore);
-                }
-                if capsule_icon(ui, theme, Icon::X, "关闭").clicked() {
-                    actions.push(HudAction::Cancel);
-                }
-            });
+            }
+            if changed && !toast.is_clipboard_fallback
+                && capsule_icon(ui, theme, Icon::MoreHorizontal, "更多选项").clicked()
+            {
+                actions.push(HudAction::ToggleToastMore);
+            }
+            if capsule_icon(ui, theme, Icon::X, "关闭").clicked() {
+                actions.push(HudAction::Cancel);
+            }
         });
+    });
 }
 
 pub fn render_learning_notice(
@@ -1689,46 +1710,40 @@ pub fn render_learning_notice(
     is_desktop: bool,
     actions: &mut Vec<HudAction>,
 ) {
-    Frame::new()
-        .fill(theme.hud_background)
-        .stroke(theme.floating_stroke(theme.floating_border()))
-        .corner_radius(theme.floating_radius(28))
-        .shadow(theme.floating_shadow(theme.hud_shadow()))
-        .inner_margin(Margin { left: 14, right: 6, top: 4, bottom: 4 })
-        .show(ui, |ui| {
-            set_button_row_height(ui, theme, TypeScale::Caption, 30.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let text = ui
-                    .horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        draw_icon(ui, notice.icon(), 14.0, theme.accent);
-                        elided_line(ui, &notice.title(), theme.font(TypeScale::Caption), theme.ink_secondary, 190.0);
-                        let detail = notice.detail();
-                        if !detail.is_empty() {
-                            elided_line(ui, &detail, theme.font_bold(TypeScale::Note), theme.ink, 260.0);
-                        }
-                    })
-                    .response;
-                if is_desktop {
-                    attach_hud_drag(ui, text.rect, Id::new("hud_notice_drag"), true, actions);
-                }
-                ui.add_space(12.0);
-                vertical_divider(ui, 16.0, theme.border);
-                ui.add_space(5.0);
-                let mut st = ButtonStyle::ghost(theme);
-                st.fg = theme.ink;
-                st.scale = TypeScale::Caption;
-                st.pad_x = 6.0;
-                st.min_height = 30.0;
-                if styled_button(ui, theme, &notice.action_title(), None, None, st, true).clicked() {
-                    actions.push(HudAction::ActOnNotice);
-                }
-                if capsule_icon(ui, theme, Icon::X, "关闭").clicked() {
-                    actions.push(HudAction::Cancel);
-                }
-            });
+    pill_frame(ui, theme, None, Margin { left: 14, right: 6, top: 4, bottom: 4 }, |ui| {
+        set_button_row_height(ui, theme, TypeScale::Caption, 30.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let text = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    draw_icon(ui, notice.icon(), 14.0, theme.accent);
+                    elided_line(ui, &notice.title(), theme.font(TypeScale::Caption), theme.ink_secondary, 190.0);
+                    let detail = notice.detail();
+                    if !detail.is_empty() {
+                        elided_line(ui, &detail, theme.font_bold(TypeScale::Note), theme.ink, 260.0);
+                    }
+                })
+                .response;
+            if is_desktop {
+                attach_hud_drag(ui, text.rect, Id::new("hud_notice_drag"), true, actions);
+            }
+            ui.add_space(12.0);
+            vertical_divider(ui, 16.0, theme.border);
+            ui.add_space(5.0);
+            let mut st = ButtonStyle::ghost(theme);
+            st.fg = theme.ink;
+            st.scale = TypeScale::Caption;
+            st.pad_x = 6.0;
+            st.min_height = 30.0;
+            if styled_button(ui, theme, &notice.action_title(), None, None, st, true).clicked() {
+                actions.push(HudAction::ActOnNotice);
+            }
+            if capsule_icon(ui, theme, Icon::X, "关闭").clicked() {
+                actions.push(HudAction::Cancel);
+            }
         });
+    });
 }
 
 pub fn render_error_card(
@@ -1889,7 +1904,7 @@ mod tests {
         let prop = fonts.families[&egui::FontFamily::Proportional].clone();
         fonts.families.insert(egui::FontFamily::Name(crate::theme::FONT_BOLD.into()), prop);
         ctx.set_fonts(fonts);
-        let theme = Theme::new(AppPalette::MonoWarmGray, false, false);
+        let theme = Theme::new(AppPalette::MonoWarmGray, qingyu_core::PearlColour::Dawn, false);
         theme.apply_to_egui_context(&ctx);
 
         let frame = |mode: &HUDMode, events: Vec<Event>| {
@@ -1991,7 +2006,7 @@ mod tests {
         let prop = fonts.families[&egui::FontFamily::Proportional].clone();
         fonts.families.insert(egui::FontFamily::Name(crate::theme::FONT_BOLD.into()), prop);
         ctx.set_fonts(fonts);
-        let theme = Theme::new(AppPalette::MonoWarmGray, false, false);
+        let theme = Theme::new(AppPalette::MonoWarmGray, qingyu_core::PearlColour::Dawn, false);
         theme.apply_to_egui_context(&ctx);
         let editor_id = Id::new(("desktop_hud", "editor"));
 

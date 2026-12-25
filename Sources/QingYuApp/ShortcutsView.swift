@@ -86,11 +86,18 @@ struct ShortcutsView: View {
                 ))
                 .font(.qingYu(.action))
 
-                Toggle(uiText("显示录音、识别和完成浮窗（需确认或处理错误时仍会显示）"), isOn: Binding(
+                Toggle(uiText("显示录音和识别浮窗（需确认或处理错误时仍会显示）"), isOn: Binding(
                     get: { viewModel.settings.showFloatingHUD },
                     set: { viewModel.settings.showFloatingHUD = $0; viewModel.persistSettings() }
                 ))
                 .font(.qingYu(.action))
+
+                Toggle(uiText("上屏后显示「已请求粘贴」提示，可以在提示里撤销或复制"), isOn: Binding(
+                    get: { viewModel.settings.showPasteNotice },
+                    set: { viewModel.settings.showPasteNotice = $0; viewModel.persistSettings() }
+                ))
+                .font(.qingYu(.action))
+                .disabled(!viewModel.settings.showFloatingHUD)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -317,10 +324,16 @@ private struct ActionShortcutRow: View {
         let choices = DictationAction.all.filter { other in
             other == action || offered(other) && !viewModel.settings.dictationShortcuts.contains { $0.action == other }
         }
-        return Picker(action.title, selection: Binding(get: { action }, set: { viewModel.changeShortcut(action, to: $0) })) {
-            ForEach(choices, id: \.self) { Text(name($0)).tag($0) }
+        return Group {
+            if QingYuTheme.isPearl {
+                PearlMenu(label: action.title, items: choices, selection: action, width: width, title: name) { viewModel.changeShortcut(action, to: $0) }
+            } else {
+                Picker(action.title, selection: Binding(get: { action }, set: { viewModel.changeShortcut(action, to: $0) })) {
+                    ForEach(choices, id: \.self) { Text(name($0)).tag($0) }
+                }
+                .labelsHidden().frame(width: width)
+            }
         }
-        .labelsHidden().frame(width: width)
     }
 
     @ViewBuilder private func keyName(_ binding: CustomHotkey?, recording: Bool) -> some View {

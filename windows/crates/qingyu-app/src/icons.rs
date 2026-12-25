@@ -2,7 +2,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use egui::epaint::{CubicBezierShape, PathShape, QuadraticBezierShape};
 use egui::{pos2, vec2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
-use qingyu_core::{ASREngineMode, EngineLocation, SceneMode};
+use qingyu_core::{ASREngineMode, EngineLocation, LexiconCategory, SceneMode};
 
 use crate::theme::with_alpha;
 
@@ -80,6 +80,12 @@ pub enum Icon {
     Sync,
     Phone,
     Monitor,
+    Swap,
+    Star,
+    Terminal,
+    Blocks,
+    Person,
+    Quote,
 }
 
 pub fn icon_for_provider(mode: ASREngineMode) -> Icon {
@@ -589,6 +595,52 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 line((0.38, y), (0.84, y), stroke);
             }
         }
+        Icon::Swap => {
+            line((0.16, 0.34), (0.82, 0.34), stroke);
+            painter.add(Shape::line(vec![p(0.34, 0.16), p(0.16, 0.34), p(0.34, 0.52)], stroke));
+            line((0.18, 0.68), (0.84, 0.68), stroke);
+            painter.add(Shape::line(vec![p(0.66, 0.50), p(0.84, 0.68), p(0.66, 0.86)], stroke));
+        }
+        Icon::Star => {
+            let points = (0..10)
+                .map(|i| {
+                    let (angle, far) = (i as f32 * PI / 5.0 - FRAC_PI_2, if i % 2 == 0 { 0.40 } else { 0.175 });
+                    p(0.5 + far * angle.cos(), 0.53 + far * angle.sin())
+                })
+                .collect();
+            painter.add(PathShape::closed_line(points, stroke));
+        }
+        Icon::Terminal => {
+            painter.rect_stroke(r(0.12, 0.18, 0.76, 0.64), cr(0.10), stroke, StrokeKind::Inside);
+            painter.add(Shape::line(vec![p(0.27, 0.36), p(0.41, 0.48), p(0.27, 0.60)], thin));
+            line((0.50, 0.62), (0.68, 0.62), thin);
+        }
+        Icon::Blocks => {
+            painter.rect_stroke(r(0.12, 0.18, 0.34, 0.64), cr(0.08), stroke, StrokeKind::Inside);
+            painter.rect_stroke(r(0.56, 0.18, 0.32, 0.26), cr(0.07), stroke, StrokeKind::Inside);
+            painter.rect_stroke(r(0.56, 0.56, 0.32, 0.26), cr(0.07), stroke, StrokeKind::Inside);
+        }
+        Icon::Person => {
+            painter.circle_stroke(p(0.50, 0.34), s * 0.16, stroke);
+            paint_arc(painter, p(0.50, 0.86), s * 0.30, -PI, 0.0, stroke, 16);
+        }
+        Icon::Quote => {
+            for x in [0.32, 0.68] {
+                painter.circle_filled(p(x, 0.58), s * 0.10, color);
+                paint_arc(painter, p(x + 0.06, 0.56), s * 0.16, -PI, -0.45 * PI, stroke, 8);
+            }
+        }
+    }
+}
+
+pub fn icon_for_category(category: LexiconCategory) -> Icon {
+    match category {
+        LexiconCategory::General => Icon::AlignLeft,
+        LexiconCategory::Tech => Icon::Terminal,
+        LexiconCategory::Product => Icon::Blocks,
+        LexiconCategory::PeopleBrand => Icon::Person,
+        LexiconCategory::Phrase => Icon::Quote,
+        LexiconCategory::Custom => Icon::Star,
     }
 }
 

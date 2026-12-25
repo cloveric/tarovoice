@@ -8,7 +8,6 @@ enum NavSection: String, CaseIterable, Identifiable {
     case sandbox
     case shortcuts
     case lexicon
-    case associations
     case modes
     case engines
     case theme
@@ -22,8 +21,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         switch self {
         case .sandbox: return uiText("试写与浮窗")
         case .shortcuts: return uiText("快捷键与翻译")
-        case .lexicon: return uiText("词库管理")
-        case .associations: return uiText("联想与短语")
+        case .lexicon: return uiText("行为联想及词库")
         case .modes: return uiText("场景与排版")
         case .engines: return uiText("识别与润色")
         case .theme: return uiText("主题")
@@ -38,7 +36,6 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .sandbox: return "character.bubble"
         case .shortcuts: return "keyboard"
         case .lexicon: return "books.vertical"
-        case .associations: return "sparkles.rectangle.stack"
         case .modes: return "slider.horizontal.3"
         case .engines: return "waveform.badge.magnifyingglass"
         case .theme: return "paintpalette"
@@ -133,6 +130,9 @@ enum HUDMode: Equatable {
     case committed(CommittedToast)
     case notice(LearningNotice)
     case error(HUDErrorInfo)
+
+    var isRecording: Bool { if case .recording = self { return true } else { return false } }
+    var isTranscribing: Bool { if case .transcribing = self { return true } else { return false } }
 }
 
 /// What automatic learning has to say, in one line.
@@ -170,7 +170,7 @@ struct LearningNotice: Equatable {
         switch kind {
         case .learned(let items): items.map { uiText("以后听到「\($0.from)」会写成「\($0.to)」") }.joined(separator: "\n")
         case .forgotten(let item): uiText("「\(item.from)」不再改成「\(item.to)」")
-        case .doubts: uiText("在「词库管理」里选对还是不对")
+        case .doubts: uiText("在「行为联想及词库」里选对还是不对")
         }
     }
     var actionTitle: String {
@@ -480,7 +480,8 @@ final class AppViewModel: ObservableObject {
         refreshPermissions()
         updateSandboxLiveAssociations()
 
-        recorder.objectWillChange
+        // Not for every step of its meter: that would work out every window again, 24 times a second.
+        recorder.$isRecording.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         recorder.onInterrupted = { [weak self] in
@@ -1159,7 +1160,7 @@ final class AppViewModel: ObservableObject {
         settings = store.settings
         member.syncSoon()
         QingYuTheme.currentPalette = settings.palette
-        QingYuTheme.largeText = settings.prefersLargeText
+        QingYuTheme.pearl = settings.pearl
         applyAppearance()
     }
 
@@ -1195,11 +1196,8 @@ final class AppViewModel: ObservableObject {
             }
         }
         QingYuTheme.currentPalette = settings.palette
-        QingYuTheme.largeText = settings.prefersLargeText
+        QingYuTheme.pearl = settings.pearl
         applyAppearance()
-        if settings.prefersLargeText != store.settings.prefersLargeText {
-            refreshFloatingPanelSizeIfVisible()
-        }
         let hotkeyChanged = settings.hotkeyPreset != store.settings.hotkeyPreset
             || settings.activeHotkey != store.settings.activeHotkey
         let engineChanged = settings.asrMode != store.settings.asrMode
@@ -1493,7 +1491,9 @@ final class AppViewModel: ObservableObject {
         case .error, .focusMismatch, .candidates: requiresAction = true
         default: requiresAction = false
         }
-        if openPanel && (settings.showFloatingHUD || requiresAction || launcher != .closed) && systemHooksEnabled {
+        if isQuietlyDone {
+            returnToLauncher()
+        } else if openPanel && (settings.showFloatingHUD || requiresAction || launcher != .closed) && systemHooksEnabled {
             attachHUDController()
             isFloatingPanelVisible = true
             hudController?.show(editable: editable)
@@ -1502,6 +1502,12 @@ final class AppViewModel: ObservableObject {
         } else {
             refreshFloatingPanelSizeIfVisible(editable: editable)
         }
+    }
+
+    /// The text is in place and there is nothing to choose, so nobody needs to be told.
+    var isQuietlyDone: Bool {
+        guard case .committed(let toast) = hudMode else { return false }
+        return !settings.showPasteNotice && toast.isPasteRequest && toast.latePolishedText == nil
     }
 
     func toggleDrawer(_ drawer: HUDDrawer) {
@@ -3175,8 +3181,16 @@ final class AppViewModel: ObservableObject {
     }
 
     private func updateCommittedToast(_ toast: CommittedToast) {
+        let wasQuiet = isQuietlyDone
         hudMode = .committed(toast)
-        refreshFloatingPanelSizeIfVisible(editable: false)
+        if wasQuiet, !isQuietlyDone, settings.showFloatingHUD, systemHooksEnabled {
+            // The better version came late. Now there is something to choose.
+            attachHUDController()
+            isFloatingPanelVisible = true
+            hudController?.show(editable: false)
+        } else {
+            refreshFloatingPanelSizeIfVisible(editable: false)
+        }
         scheduleToastDismissal()
     }
 

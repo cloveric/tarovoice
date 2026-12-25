@@ -450,10 +450,10 @@ struct EnginesView: View {
                 }
             Button(uiText("保存密钥"), action: onSave)
                 .font(.qingYu(.action, weight: .semibold))
-                .foregroundStyle(QingYuTheme.accentButtonFg)
+                .foregroundStyle(QingYuTheme.primaryInk)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5.5)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QingYuTheme.accentButtonBg))
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QingYuTheme.primaryFill))
                 .buttonStyle(.plain)
                 .disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .opacity(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
@@ -496,7 +496,7 @@ struct EnginesView: View {
                             set: { viewModel.toggleAIPolish($0) }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(QingYuSwitch())
                         .accessibilityLabel(uiText("开关 AI 润色"))
                     }
                     SettingRowDivider()
@@ -639,7 +639,7 @@ struct EnginesView: View {
                             set: { viewModel.settings.rewriteStrictGuard = $0; viewModel.persistSettings() }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(QingYuSwitch())
                         .controlSize(.small)
                         .accessibilityLabel(uiText("防跑偏拦截"))
                     }
@@ -804,7 +804,7 @@ struct EnginesView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) { rail() }
                 .padding(10)
-                .frame(width: QingYuTheme.largeText ? 238 : 216, alignment: .topLeading)
+                .frame(width: 216, alignment: .topLeading)
                 .frame(maxHeight: .infinity, alignment: .topLeading)
                 .background(QingYuTheme.surfaceSubtle)
             Rectangle().fill(QingYuTheme.border).frame(width: 1)
@@ -872,7 +872,7 @@ struct EnginesView: View {
             // Lines up with the group title, past its icon.
             .padding(.leading, 33)
             .padding(.trailing, 9)
-            .frame(maxWidth: .infinity, minHeight: QingYuTheme.largeText ? 36 : 32, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(selected ? QingYuTheme.surface : Color.clear)
@@ -896,9 +896,9 @@ struct EnginesView: View {
     private func iconTile(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.qingYu(.editor, weight: .semibold))
-            .foregroundStyle(QingYuTheme.accentButtonFg)
+            .foregroundStyle(QingYuTheme.primaryInk)
             .frame(width: 40, height: 40)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.accentButtonBg))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.primaryFill))
     }
 
     /// Filled-in fields prove nothing. Only a successful test makes the model ready.
@@ -939,11 +939,11 @@ struct EnginesView: View {
         Button(action: action) {
             Text(title)
                 .font(.qingYu(.action, weight: .semibold))
-                .foregroundStyle(enabled ? QingYuTheme.accentButtonFg : QingYuTheme.inkTertiary)
+                .foregroundStyle(enabled ? QingYuTheme.primaryInk : QingYuTheme.inkTertiary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(enabled ? QingYuTheme.accentButtonBg : QingYuTheme.accentSoft))
+                    .fill(QingYuTheme.primary(enabled, else: QingYuTheme.accentSoft)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

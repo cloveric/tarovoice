@@ -11,8 +11,13 @@ struct SandboxView: View {
             titleBar
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    PageSubtitle(uiText("在这里练习听写和整理文字，无需辅助功能权限。"))
-                    voiceStrip
+                    if QingYuTheme.isPearl {
+                        PearlStage(viewModel: viewModel).padding(.top, -30).padding(.horizontal, -24)
+                        HomeTranslationRow(viewModel: viewModel).padding(.horizontal, 18).padding(.vertical, 10).porcelain(16)
+                    } else {
+                        PageSubtitle(uiText("在这里练习听写和整理文字，无需辅助功能权限。"))
+                        voiceStrip
+                    }
 
                     HStack(alignment: .top, spacing: 16) {
                         leftInputColumn
@@ -21,20 +26,30 @@ struct SandboxView: View {
                             .frame(maxWidth: .infinity)
                     }
 
-                    if viewModel.hudMode != .hidden {
+                    if viewModel.hudMode != .hidden, !viewModel.isQuietlyDone, !QingYuTheme.isPearl || viewModel.pearlVoice == .quiet {
                         candidateStage
                     }
                 }
                 .pageMargins()
             }
+            .scrollClipDisabled(QingYuTheme.isPearl)
         }
         .onChange(of: viewModel.sandboxText) { _, _ in
             viewModel.updateSandboxLiveAssociations()
         }
     }
 
+    private static var boxHeight: CGFloat {
+        148
+    }
+
     private var titleBar: some View {
         PageTitleBar(uiText("试写与浮窗")) {
+            if QingYuTheme.isPearl {
+                PearlTabs(items: [CommitStyle.directWithUndo, .candidateBar], selection: viewModel.settings.commitStyle,
+                          title: { $0 == .directWithUndo ? uiText("直接上屏") : uiText("浮窗确认") },
+                          choose: { viewModel.settings.commitStyle = $0; viewModel.persistSettings() })
+            } else {
             Picker(uiText("上屏模式"), selection: Binding(
                 get: { viewModel.settings.commitStyle },
                 set: { viewModel.settings.commitStyle = $0; viewModel.persistSettings() }
@@ -46,6 +61,7 @@ struct SandboxView: View {
             .pickerStyle(.segmented)
             .controlSize(.large)
             .frame(width: 236)
+            }
         }
     }
 
@@ -80,7 +96,7 @@ struct SandboxView: View {
                     }
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                SoundRibbon(levels: recording ? viewModel.recorder.levels : [])
+                Metered(recorder: viewModel.recorder) { SoundRibbon(levels: recording ? $0.levels : []) }
                     .frame(maxWidth: .infinity, minHeight: 54, maxHeight: 62)
                     .accessibilityHidden(true)
                 Button {
@@ -88,9 +104,9 @@ struct SandboxView: View {
                 } label: {
                     Label(recording ? uiText("结束听写") : uiText("开始听写"), systemImage: recording ? "stop.fill" : "mic.fill")
                         .font(.qingYu(.section, weight: .semibold))
-                        .foregroundStyle(recording ? Color.white : QingYuTheme.accentButtonFg)
+                        .foregroundStyle(recording ? Color.white : QingYuTheme.primaryInk)
                         .frame(minWidth: 142, minHeight: 48)
-                        .background(recording ? QingYuTheme.recordingFill : QingYuTheme.accentButtonBg,
+                        .background(QingYuTheme.primary(!recording, else: QingYuTheme.recordingFill),
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -116,6 +132,9 @@ struct SandboxView: View {
                         .font(.qingYu(.body, weight: .semibold))
                         .foregroundStyle(QingYuTheme.ink)
                     Spacer()
+                    if QingYuTheme.isPearl {
+                        PearlMenu(label: uiText("场景"), items: SceneMode.concreteCases, selection: viewModel.sandboxScene, title: { $0.title }) { viewModel.sandboxScene = $0 }
+                    } else {
                     Picker(uiText("场景"), selection: $viewModel.sandboxScene) {
                         ForEach(SceneMode.concreteCases) { mode in
                             Text(mode.title).tag(mode)
@@ -124,15 +143,16 @@ struct SandboxView: View {
                     .labelsHidden()
                     .controlSize(.large)
                     .frame(width: 124)
+                    }
                 }
                 .frame(minHeight: 32)
 
                 TextEditor(text: $viewModel.sandboxRawInput)
                     .font(.qingYu(.editor))
                     .lineSpacing(6)
-                    .scrollContentBackground(.hidden)
+                    .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
                     .padding(10)
-                    .frame(height: QingYuTheme.largeText ? 176 : 148)
+                    .frame(height: Self.boxHeight)
                     .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.surfaceSubtle.opacity(0.75)))
                     .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
 
@@ -152,10 +172,10 @@ struct SandboxView: View {
                     } label: {
                         Label(uiText("整理文字"), systemImage: "wand.and.stars")
                             .font(.qingYu(.action, weight: .semibold))
-                            .foregroundStyle(QingYuTheme.accentButtonFg)
+                            .foregroundStyle(QingYuTheme.primaryInk)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 9)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.accentButtonBg))
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
                     }
                     .buttonStyle(.plain)
 
@@ -212,10 +232,10 @@ struct SandboxView: View {
                     TextEditor(text: $viewModel.sandboxText)
                         .font(.qingYu(.editor))
                         .lineSpacing(6)
-                        .scrollContentBackground(.hidden)
+                        .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
                         .padding(10)
-                        .frame(height: QingYuTheme.largeText ? 176 : 148)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.canvas.opacity(0.75)))
+                        .frame(height: Self.boxHeight)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.isPearl ? QingYuTheme.surfaceSubtle.opacity(0.75) : QingYuTheme.canvas.opacity(0.75)))
                         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
 
                     if viewModel.sandboxText.isEmpty {

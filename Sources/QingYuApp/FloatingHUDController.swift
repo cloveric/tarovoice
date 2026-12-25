@@ -111,6 +111,7 @@ private final class EditableHUDPanel: NSPanel {
 /// and in previews this is transparent to both the pointer and accessibility.
 struct HUDDragArea: NSViewRepresentable {
     var onClick: (() -> Void)? = nil
+    var clickHint: String?
 
     func makeNSView(context: Context) -> Handle {
         let view = Handle()
@@ -120,7 +121,7 @@ struct HUDDragArea: NSViewRepresentable {
 
     func updateNSView(_ view: Handle, context: Context) {
         view.onClick = onClick
-        view.hint = onClick == nil ? uiText("按住拖动浮窗") : uiText("点击展开，按住拖动浮标")
+        view.hint = onClick == nil ? uiText("按住拖动浮窗") : clickHint ?? uiText("点击展开，按住拖动浮标")
     }
 
     final class Handle: NSView {

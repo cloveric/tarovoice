@@ -8,19 +8,19 @@
 
 返信もメモも、ショートカットを押して話すだけ。**清語**がカーソルの位置に文章を入力します。よく使う人名や用語を覚えさせて、音声認識から文章の整形までパソコンの中で完結できます。
 
-**v0.9.5 の新機能** · [翻訳と口調を 1 つのキーで](#最近の更新)。クイックパネルからも選べます。
+**v0.10.0 の新機能** · [声に合わせて光るガラスの珠](#最近の更新)。スマートフォン版と同じ見た目で、8 色から選べます。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
 
-[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-v0.9.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/QingYu-CLI-v0.9.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.9.5/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.9.5)
+[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-v0.10.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/QingYu-CLI-v0.10.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.0/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.10.0)
 
 Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.9.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.9.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.9.5"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.0"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,13 +30,17 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## 最近の更新
 
+**声に合わせて光る珠。** 最初のページにあるガラスの珠をクリックすると話せます。話している間は、大きな珠がデスクトップに現れて声に合わせて動きます。クリックで終了、ドラッグで移動できます。「テーマ」で 8 色から選べ、画面の色も変わります。細い表示がよければ「珠の入ったバー」を選んでください。
+
+<p align="center"><a href="docs/assets/theme-ja.png"><img src="docs/assets/theme-ja.png" width="736" alt="テーマのページ：8 色の珠と、話している間に表示される大きな珠と細いバー"></a></p>
+
 **翻訳と口調を一緒に。** 1 つのキーを押して中国語で話せば、やさしい口調の英語が入ります。翻訳だけ、口調だけ、両方のそれぞれに専用のキーを「キーと翻訳」で設定できます。ウィジェット、Mac のメニューバー、Windows のトレイから開くクイックパネルでも、言語と口調を選べます。オフにするまで、いつもの音声入力キーに反映されます。
 
 <p align="center"><a href="docs/assets/shortcuts-ja.png"><img src="docs/assets/shortcuts-ja.png" width="736" alt="「キーと翻訳」のページ。翻訳、口調、翻訳＋口調のキーと、追加した 3 つのキーが並んでいる"></a></p>
 
-**一度直せば覚えます。** 聞き間違えた語を入力欄でそのまま直し、送信するか次の音声入力を始めると、清語がその語を覚えて「覚えました」と表示します。「取り消す」を押せば、以後は学習しません。GitHub が gutuup になるような、辞書の語と発音が近い間違いはその場で直します。どちらも「辞書」の上部でオフにできます。Mac と Windows の両方で使えます。
+**一度直せば覚えます。** 聞き間違えた語を入力欄でそのまま直し、送信するか次の音声入力を始めると、清語がその語を覚えて「覚えました」と表示します。「取り消す」を押せば、以後は学習しません。GitHub が gutuup になるような、辞書の語と発音が近い間違いはその場で直します。どちらも「学習・予測と辞書」の上部でオフにできます。Mac と Windows の両方で使えます。
 
-<p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="辞書の上部にある自動学習：2 つのスイッチ、最近覚えた語、確認待ちの修正"></a></p>
+<p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="「学習・予測と辞書」のページ：確認待ちの修正、自動学習のスイッチ、分類ごとに折りたたまれた辞書"></a></p>
 
 **中国語向けの小型モデル Paraformer。** 高速で、メモリ使用量は SenseVoice の半分以下。古いパソコンでも使えます。句読点は付かないため、AI 整形の併用をおすすめします。日本語には対応していません。[Paraformer の設定方法](docs/LOCAL_ASR.md#paraformer)
 
@@ -54,7 +58,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## 使い始める
 
-1. **音声認識エンジンを選びます。** TaroBird のサービスを使っている場合は「再検出」をクリックします。初めてなら Paraformer、SenseVoice、X-ASR、Qwen3-ASR のいずれかを選び、「AI 用手順をコピー」でお使いの AI アシスタントに設定と動作確認を依頼できます。モデルと実行環境は別途必要です。[手動での設定方法](docs/LOCAL_ASR.md)
+1. **音声認識エンジンを選びます。** TaroBird のサービスを使っている場合は「再検出」をクリックします。初めてなら SenseVoice、Paraformer、X-ASR、Qwen3-ASR のいずれかを選び、「AI 用手順をコピー」でお使いの AI アシスタントに設定と動作確認を依頼できます。モデルと実行環境は別途必要です。[手動での設定方法](docs/LOCAL_ASR.md)
 2. **マイクの使用を許可します。** Mac でほかのアプリに入力するには、アクセシビリティの許可も必要です。入力欄にカーソルを置き、Mac は <kbd>Option</kbd> + <kbd>Space</kbd>、Windows は <kbd>Alt</kbd> + <kbd>Space</kbd> を押します。話し終えたらもう一度押します。
 3. **そのまま入力を続けられます。** 初期設定では文字がカーソル位置に入ります。先に文章を確認したいときは「自動入力」をオフにしてください。フローティングバーをドラッグすると、アプリを終了するまで位置を覚えます。
 
@@ -70,7 +74,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
   <a href="#ai-整形"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-polish-dark-ja.webp"><img src="docs/assets/home/card-polish-ja.webp" width="49%" alt="話し言葉を、送れる文章に。整え方は 3 段階、トーンは 7 種類。ローカルモデルでも自分の API キーでも使えます。"></picture></a>
   <a href="#エンジンを選ぶ"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-local-dark-ja.webp"><img src="docs/assets/home/card-local-ja.webp" width="49%" alt="パソコンの中だけで文字起こし。SenseVoice は CPU で動き、Qwen3-ASR や 8 種類の API も選べます。"></picture></a>
   <a href="#ショートカットと入力"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-shortcut-dark-ja.webp"><img src="docs/assets/home/card-shortcut-ja.webp" width="49%" alt="キーは自分で決める。押して話すか、押して開始・もう一度で終了。Esc でキャンセルできます。"></picture></a>
-  <a href="#そのほかの機能"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-theme-dark-ja.webp"><img src="docs/assets/home/card-theme-ja.webp" width="49%" alt="4 つの配色、ライトもダークも。文字を大きくすることもでき、Mac でも Windows でも同じです。"></picture></a>
+  <a href="#そのほかの機能"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-theme-dark-ja.webp"><img src="docs/assets/home/card-theme-ja.webp" width="49%" alt="8 色から選べる珠。画面の色も変わり、ライトもダークも。話すと声に合わせて光ります。"></picture></a>
 </p>
 
 ## エンジンを選ぶ
@@ -113,13 +117,13 @@ Mac では右 Option、Windows では右 Alt の長押しも選べます。右 C
 
 **話した言葉を、別の言語で入力。** **キーと翻訳** の「翻訳」にキーを記録し、英語、中国語、日本語、韓国語から選びます。このキーで話すと訳文が入ります。「口調」にも専用のキーを設定でき、話した内容がやさしい口調やフォーマルな文章になります。「翻訳＋口調」なら 1 つのキーで両方まとめて使えます。足りなければ「その他のショートカット」で追加できます。いつものキーは今までどおりです。結果は AI 整形で設定したサービスが作成し、整形をオフにしていても動きます。失敗したときはバーに原文を表示し、自動では入力しません。プライバシー指定アプリでは使えません。
 
-「貼り付け要求」は貼り付けキーを送ったことを示します。端末に文字が出ない場合は、バーのコピーアイコンから文章を取り出せます。Windows では[対応する端末やリモートデスクトップ](windows/README.md)用に **Ctrl+V**、**Ctrl+Shift+V**、**Shift+Insert** を選べます。Enter は自動送信されません。
+話し終わったあとの通知は、初期設定では表示されません。貼り付けキーが送られたか確かめたいときは、「キーと翻訳 → 入力とキャンセル」で通知をオンにしてください。端末に文字が出ない場合は、通知のコピーアイコン、ウィジェットのパネル、または履歴から文章をコピーできます。Windows では[対応する端末やリモートデスクトップ](windows/README.md)用に **Ctrl+V**、**Ctrl+Shift+V**、**Shift+Insert** を選べます。Enter は自動送信されません。
 
 [キー設定](docs/assets/shortcuts-ja.png) · [ライト](docs/assets/hud-light-ja.png) · [ダーク](docs/assets/hud-dark-ja.png) · [辞書](docs/assets/lexicon-light-ja.png) · [お試し入力](docs/assets/sandbox-light-ja.png)
 
 ## そのほかの機能
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark-ja.webp"><img src="docs/assets/home/platforms-ja.webp" width="100%" alt="Mac の辞書と Windows の AI 整形設定"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark-ja.webp"><img src="docs/assets/home/platforms-ja.webp" width="100%" alt="Mac の「学習・予測と辞書」と Windows の AI 整形設定"></picture>
 
 - **辞書** · 人名やプロジェクト名を登録し、語句やピンインで検索できます。JSON で読み込みと書き出しができます。
 - **シーン** · チャット、コード、メール、メモごとに整え方が変わります。使用中のアプリに合わせて自動で選ぶこともできます。
@@ -132,7 +136,7 @@ Mac では右 Option、Windows では右 Alt の長押しも選べます。右 C
 
 - ローカル認識では音声は端末内に留まります。クラウド認識には接続先ごとの許可が必要です。認識リクエストに個人辞書は添付されません。
 - オンラインの AI 整形を有効にすると、端末で修正した本文が送信されます。表記のヒントには本文に登場する語を最大 10 件使用します。オフラインで使う場合はローカルモデルを選んでください。
-- **修正の学習**：どの語を直したかを知るため、入力後の約 1 分間（編集が続く間は最長 3 分）、その入力欄を読み取ります。比較は端末のメモリ内だけで行い、保存するのは「聞き間違えた語 → 正しい語」だけです。パスワード欄とプライベートアプリは読み取りません。「辞書」でオフにできます。
+- **修正の学習**：どの語を直したかを知るため、入力後の約 1 分間（編集が続く間は最長 3 分）、その入力欄を読み取ります。比較は端末のメモリ内だけで行い、保存するのは「聞き間違えた語 → 正しい語」だけです。パスワード欄とプライベートアプリは読み取りません。「学習・予測と辞書」でオフにできます。
 - プライベートアプリでは端末内で認識と整形を行い、履歴を残さず、入力前に確認します。キーは OS の資格情報ストア、セッションのみ、環境変数のいずれかで管理できます。[詳細](SECURITY.md)
 
 ## ビルド

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,7 +19,7 @@ use qingyu_core::{
     EngineEndpoint, EngineHealth, EngineLocation, FocusGuard, FocusTarget, FormatOutput, HUDPosition,
     HistoryRecord, CustomHotkey, HotkeyPreset, ImportPreviewResult, InsertionDecision, InterfaceLanguage,
     LearnedCorrection, LexiconCategory, LexiconDoubt, LexiconEntry, LexiconStore, LocalASRInstallation, LocalLLMProbeResult,
-    LocalQwenASRClient, LocalServiceState, OpenAICompatibleLLMRewriteProvider, PendingDraft, ProcessTextRequest,
+    LocalQwenASRClient, LocalServiceState, OpenAICompatibleLLMRewriteProvider, PearlColour, PendingDraft, ProcessTextRequest,
     ReleaseInfo, RewriteError, RewritePresetCatalog, RewriteProviderConfig, RewriteResult,
     RewriteTestOutcome, RewriteTriggerMode, RuleSessionOptions, SceneMode, SecretSlot, SecretStore,
     StoreSnapshot, TextDiff, UiPreferences, UpdateCheckError, VolcengineAuthMode, RELEASE_PAGE_URL,
@@ -59,7 +59,6 @@ pub enum AppTab {
     Sandbox,
     Shortcuts,
     Lexicon,
-    Associations,
     Modes,
     Engines,
     Theme,
@@ -69,11 +68,10 @@ pub enum AppTab {
 }
 
 impl AppTab {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::Sandbox,
         Self::Shortcuts,
         Self::Lexicon,
-        Self::Associations,
         Self::Modes,
         Self::Engines,
         Self::Theme,
@@ -86,8 +84,7 @@ impl AppTab {
         match self {
             Self::Sandbox => ui_text("试写与浮窗"),
             Self::Shortcuts => ui_text("快捷键与翻译"),
-            Self::Lexicon => ui_text("词库管理"),
-            Self::Associations => ui_text("联想与短语"),
+            Self::Lexicon => ui_text("行为联想及词库"),
             Self::Modes => ui_text("场景与排版"),
             Self::Engines => ui_text("识别与润色"),
             Self::Theme => ui_text("主题"),
@@ -102,7 +99,6 @@ impl AppTab {
             Self::Sandbox => Icon::Sandbox,
             Self::Shortcuts => Icon::Keyboard,
             Self::Lexicon => Icon::Lexicon,
-            Self::Associations => Icon::Associations,
             Self::Modes => Icon::Modes,
             Self::Engines => Icon::Engines,
             Self::Theme => Icon::Theme,
@@ -111,6 +107,13 @@ impl AppTab {
             Self::Permissions => Icon::Permissions,
         }
     }
+}
+
+/// What is folded away under one line on the page of words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LexiconFold {
+    Words(LexiconCategory),
+    Rules,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -570,7 +573,7 @@ pub struct PreviewConfig {
     pub dark: bool,
     pub language: InterfaceLanguage,
     pub palette: AppPalette,
-    pub large_text: bool,
+    pub pearl: PearlColour,
     /// Height of the settings pages, to look at content below the fold.
     pub page_height: Option<f32>,
 }
@@ -608,7 +611,6 @@ impl Default for EnginesUiState {
 pub struct PreviewRunner {
     pub output_dir: PathBuf,
     pub screens: Vec<&'static str>,
-    pub large_text: bool,
     pub page_height: Option<f32>,
     pub current_index: usize,
     pub settle_frames: u32,
@@ -642,7 +644,7 @@ impl PreviewRunner {
             "permissions",
             "modes",
             "theme",
-            "associations",
+            "lexicon_open",
             "history",
             "history_revision",
             "hud_shortcuts",
@@ -660,12 +662,13 @@ impl PreviewRunner {
             "member_signed_in",
             "member_low",
             "member_ended",
+            "sandbox_listening",
+            "recording_looks",
         ];
         Self {
             output_dir,
             screens,
             page_height: None,
-            large_text: false,
             current_index: 0,
             settle_frames: 0,
             screenshot_sent: false,
@@ -678,25 +681,23 @@ impl PreviewRunner {
 
     pub fn desired_size(screen: &str) -> egui::Vec2 {
         match screen {
-            "hud_showcase" => egui::vec2(1190.0, 1148.0),
-            "panels_showcase" | "panels_translating" => egui::vec2(960.0, 760.0),
+            "hud_showcase" => egui::vec2(1190.0, 1172.0),
+            "panels_showcase" | "panels_translating" => egui::vec2(960.0, 850.0),
             "hud_shortcuts" => egui::vec2(1190.0, 560.0),
             "learning_notice" => egui::vec2(520.0, 230.0),
+            "recording_looks" => egui::vec2(1190.0, 640.0),
             "shortcuts_added" => egui::vec2(1180.0, 1080.0),
             "onboarding" => egui::vec2(980.0, 740.0),
-            "sandbox" | "sandbox_translation" => crate::MAIN_WINDOW_SIZE,
+            "sandbox" | "sandbox_translation" | "sandbox_listening" => crate::MAIN_WINDOW_SIZE,
             "member_low" => egui::vec2(1180.0, 640.0),
             _ => egui::vec2(1180.0, 780.0),
         }
     }
 
     pub fn size_of(&self, screen: &str) -> egui::Vec2 {
-        let mut size = Self::desired_size(screen);
-        if self.large_text && screen == "hud_showcase" {
-            size += egui::vec2(120.0, 130.0);
-        }
+        let size = Self::desired_size(screen);
         match (screen, self.page_height) {
-            ("sandbox" | "onboarding" | "hud_showcase" | "hud_shortcuts" | "learning_notice" | "panels_showcase" | "panels_translating", _) | (_, None) => size,
+            ("sandbox" | "onboarding" | "hud_showcase" | "hud_shortcuts" | "learning_notice" | "recording_looks" | "panels_showcase" | "panels_translating", _) | (_, None) => size,
             (_, Some(height)) => egui::vec2(size.x, height),
         }
     }
@@ -788,7 +789,7 @@ pub struct AppState {
     pub preserved_audio_sandbox: bool,
     pub preserved_audio_delete_on_success: bool,
     pub preserved_audio_destination: Option<AudioDestination>,
-    pub in_flight_owned_audio: std::collections::HashSet<PathBuf>,
+    pub in_flight_owned_audio: HashSet<PathBuf>,
     pub recovered_audio_files: Vec<RecoveredAudio>,
     finishing: HashMap<Uuid, FinishingDictation>,
     /// Text from a private app that was never inserted: (app, text). Memory only, never on disk.
@@ -811,7 +812,7 @@ pub struct AppState {
     // Lexicon
     pub lexicon_search: String,
     pub lexicon_focus_search: bool,
-    pub lexicon_category: Option<LexiconCategory>,
+    pub lexicon_open: HashSet<LexiconFold>,
     pub lexicon_conflicts_only: bool,
     pub selected_lexicon_id: Option<Uuid>,
     pub lexicon_undo_stack: Vec<StoreSnapshot>,
@@ -827,8 +828,6 @@ pub struct AppState {
     pub(crate) lexicon_was_open: bool,
 
     // Associations
-    pub assoc_search: String,
-    pub assoc_category_filter: Option<String>,
     pub assoc_preview_input: String,
     pub assoc_adding: bool,
     pub assoc_new_trigger: String,
@@ -933,7 +932,7 @@ impl AppState {
         if let Some(cfg) = preview_cfg {
             raw_store.ui_preferences.interface_language = cfg.language;
             raw_store.settings.palette = cfg.palette;
-            raw_store.settings.prefers_large_text = cfg.large_text;
+            raw_store.settings.pearl = cfg.pearl;
             raw_store.settings.has_completed_onboarding = true;
             set_interface_language(cfg.language);
         } else {
@@ -1084,7 +1083,7 @@ impl AppState {
             sandbox_initialized: false,
             lexicon_search: String::new(),
             lexicon_focus_search: false,
-            lexicon_category: None,
+            lexicon_open: HashSet::new(),
             lexicon_conflicts_only: false,
             selected_lexicon_id: None,
             lexicon_undo_stack: Vec::new(),
@@ -1095,8 +1094,6 @@ impl AppState {
             doubts_request: 0,
             waiting_notice: None,
             lexicon_was_open: false,
-            assoc_search: String::new(),
-            assoc_category_filter: None,
             assoc_preview_input: "明天下午三点半开产品评审会。".to_string(),
             assoc_adding: false,
             assoc_new_trigger: String::new(),
@@ -1159,7 +1156,6 @@ impl AppState {
             preview: preview_dir.map(|dir| {
                 let mut runner = PreviewRunner::new(dir);
                 runner.page_height = preview_cfg.and_then(|cfg| cfg.page_height);
-                runner.large_text = preview_cfg.is_some_and(|cfg| cfg.large_text);
                 runner
             }),
         };
@@ -1281,7 +1277,10 @@ impl AppState {
     }
 
     pub fn theme(&self) -> Theme {
-        Theme::new(self.settings.palette, self.is_dark(), self.settings.prefers_large_text)
+        Theme {
+            recording_look: self.settings.recording_look,
+            ..Theme::new(self.settings.palette, self.settings.pearl, self.is_dark())
+        }
     }
 
     pub fn current_engine_location(&self) -> EngineLocation {
@@ -1367,10 +1366,17 @@ impl AppState {
         if self.preview.is_some() {
             return false;
         }
-        if self.is_floating_panel_visible && !self.hud_mode.is_hidden() {
-            return true;
-        }
-        self.launcher != LauncherState::Closed
+        self.shows_live_hud() || self.launcher != LauncherState::Closed
+    }
+
+    pub fn shows_live_hud(&self) -> bool {
+        self.is_floating_panel_visible && !self.hud_mode.is_hidden() && !self.is_quietly_done()
+    }
+
+    /// The text is in place and there is nothing to choose, so nobody needs to be told.
+    pub fn is_quietly_done(&self) -> bool {
+        matches!(&self.hud_mode, HUDMode::Committed(toast)
+            if !self.settings.show_paste_notice && toast.is_paste_request() && toast.late_polished_text.is_none())
     }
 
     pub fn demo_samples() -> Vec<DemoSample> {
@@ -1519,7 +1525,7 @@ impl AppState {
         self.engine_show_local_advanced = false;
         self.settings.local_qwen_url = LocalQwenASRClient::SHARED_ADDRESS.to_owned();
         match screen {
-            "sandbox" | "sandbox_translation" => {
+            "sandbox" | "sandbox_translation" | "sandbox_listening" => {
                 self.selected_tab = AppTab::Sandbox;
                 if screen == "sandbox_translation" {
                     self.settings.dictation_shortcuts = AppSettings::default().dictation_shortcuts;
@@ -1528,6 +1534,9 @@ impl AppState {
                 }
                 self.settings.asr_mode = ASREngineMode::LocalQwenHTTP;
                 self.settings.commit_style = CommitStyle::CandidateBar;
+                if screen == "sandbox_listening" {
+                    self.hud_mode = HUDMode::Recording { app_name: ui_text("试写与浮窗"), scene: SceneMode::General, location: EngineLocation::Local };
+                }
                 self.engine_health = EngineHealth::new(
                     true,
                     EngineLocation::Local,
@@ -1608,7 +1617,6 @@ impl AppState {
             "lexicon" | "lexicon_learning" => {
                 self.settings.ai_polish_enabled = false;
                 self.selected_tab = AppTab::Lexicon;
-                self.selected_lexicon_id = self.entries.get(2).map(|e| e.id);
                 if screen == "lexicon_learning" {
                     self.seed_learning_preview();
                 }
@@ -1680,7 +1688,11 @@ impl AppState {
             }
             "modes" => self.selected_tab = AppTab::Modes,
             "theme" => self.selected_tab = AppTab::Theme,
-            "associations" => self.selected_tab = AppTab::Associations,
+            "lexicon_open" => {
+                self.selected_tab = AppTab::Lexicon;
+                self.selected_lexicon_id = self.entries.iter().find(|e| e.term == "GitHub").map(|e| e.id);
+                self.lexicon_open.extend([LexiconFold::Words(LexiconCategory::Tech), LexiconFold::Rules]);
+            }
             "history" => self.selected_tab = AppTab::History,
             _ if screen.starts_with("member") => {
                 self.selected_tab = AppTab::Member;
@@ -4536,8 +4548,15 @@ impl AppState {
         self.show_banner(ui_text_fmt("已撤销：{0}", &[&label]), false);
     }
 
+    pub fn toggle_lexicon_fold(&mut self, fold: LexiconFold) {
+        if !self.lexicon_open.remove(&fold) {
+            self.lexicon_open.insert(fold);
+        }
+    }
+
     pub fn save_entry(&mut self, entry: LexiconEntry) {
         let term = entry.term.clone();
+        self.lexicon_open.insert(LexiconFold::Words(entry.category));
         self.push_undo_entries(ui_text_fmt("保存「{0}」", &[&term]));
         if let Ok(mut guard) = self.store.lock() {
             guard.upsert_entry(entry);
@@ -6267,7 +6286,7 @@ mod tests {
             dark: false,
             language: InterfaceLanguage::ZhHans,
             palette: AppPalette::MonoWarmGray,
-            large_text: false,
+            pearl: qingyu_core::PearlColour::Dawn,
             page_height: None,
         }), false)
     }

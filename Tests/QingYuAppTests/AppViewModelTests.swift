@@ -393,24 +393,22 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(vm.hudMode, .candidates(session))
     }
 
+    /// The large text size is gone. Settings that still name it are read as before, and it is not written again.
     @MainActor
-    func testReadingSizePersistsWithoutChangingCommitPreference() throws {
+    func testCommitPreferenceSurvivesTheOldTextSize() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("settings.json")
+        try Data(#"{"prefersLargeText":true,"commitStyle":"candidateBar"}"#.utf8).write(to: file)
         let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false)
-        defer { vm.shutDown(); QingYuTheme.largeText = false }
-        XCTAssertEqual(vm.settings.commitStyle, .directWithUndo)
-        XCTAssertFalse(vm.settings.prefersLargeText)
-        let legacy = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        XCTAssertEqual(legacy.commitStyle, .directWithUndo)
-        XCTAssertFalse(legacy.prefersLargeText)
-        vm.settings.commitStyle = .candidateBar
-        vm.settings.prefersLargeText = true
+        defer { vm.shutDown() }
+        XCTAssertEqual(vm.settings.commitStyle, .candidateBar)
+        vm.settings.restoreClipboard.toggle()
         vm.persistSettings()
-        let saved = LexiconStore(dataDirectory: dir).settings
-        XCTAssertTrue(saved.prefersLargeText)
-        XCTAssertTrue(QingYuTheme.largeText)
-        XCTAssertEqual(saved.commitStyle, .candidateBar)
+        XCTAssertEqual(LexiconStore(dataDirectory: dir).settings.commitStyle, .candidateBar)
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("prefersLargeText"))
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).commitStyle, .directWithUndo)
     }
 
     @MainActor

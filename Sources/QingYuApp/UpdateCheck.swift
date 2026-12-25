@@ -1098,10 +1098,10 @@ private struct UpdateSheetView: View {
     private func primarySheetButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.qingYu(.action, weight: .semibold))
-            .foregroundStyle(QingYuTheme.accentButtonFg)
+            .foregroundStyle(QingYuTheme.primaryInk)
             .padding(.horizontal, 13)
             .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.accentButtonBg))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
             .buttonStyle(.plain)
     }
 

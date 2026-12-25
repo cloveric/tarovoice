@@ -1,7 +1,7 @@
 import SwiftUI
 import QingYuCore
 
-/// Automatic learning on the lexicon page: two switches, what was learned lately, and what only the owner can decide.
+/// How it learns and predicts, one line for each thing. What only the owner can decide comes first.
 struct LearningCard: View {
     @ObservedObject var viewModel: AppViewModel
 
@@ -12,44 +12,45 @@ struct LearningCard: View {
     var body: some View {
         SectionCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 0) {
-                    option(uiText("我改过的词自动记住"),
-                           uiText("上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。"),
-                           isOn: \.learnFromEdits)
-                    Rectangle().fill(QingYuTheme.border).frame(width: 1).padding(.vertical, 12)
-                    option(uiText("读音很像的词直接改对"),
-                           uiText("对照词库里的词。常见的词不动，每处都能撤销。"),
-                           isOn: \.fixSoundAlikes)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if !recent.isEmpty {
-                    SettingRowDivider()
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(uiText("最近记住"))
-                            .font(.qingYu(.caption, weight: .medium))
-                            .foregroundStyle(QingYuTheme.inkTertiary)
-                            .fixedSize()
-                        FlowLayout(spacing: 6, lineSpacing: 6) {
-                            ForEach(recent) { learnedChip($0) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                }
                 ForEach(viewModel.doubts.prefix(3)) { doubt in
-                    SettingRowDivider()
                     doubtRow(doubt)
+                    SettingRowDivider()
                 }
+                row(uiText("我改过的词自动记住"), "wand.and.stars", uiText("上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。"), \.learnFromEdits)
+                if !recent.isEmpty { lately }
+                SettingRowDivider()
+                row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库里的词。常见的词不动，每处都能撤销。"), \.fixSoundAlikes)
+                SettingRowDivider()
+                row(uiText("模糊音匹配"), "arrow.left.arrow.right", uiText("z 和 zh、in 和 ing、n 和 l 当成同一个音。"), \.enableFuzzyPinyin)
+                SettingRowDivider()
+                row(uiText("中文联想与续写"), "text.append", uiText("猜你接着要说的。只在确认浮窗里出现。"), \.enableAssociations)
+                SettingRowDivider()
+                row(uiText("同音纠错建议"), "text.bubble", uiText("音对字不对时给你选。只在确认浮窗里出现。"), \.enableHomophoneHints)
+                SettingRowDivider()
+                row(uiText("选过的同音建议记进词库"), "text.badge.plus", uiText("下次直接写对。"), \.autoLearnCorrections)
             }
         }
     }
 
-    private func option(_ title: String, _ note: String, isOn key: WritableKeyPath<AppSettings, Bool>) -> some View {
-        SettingSwitch(title, note, isOn: Binding(
+    private func row(_ title: String, _ icon: String, _ note: String, _ key: WritableKeyPath<AppSettings, Bool>) -> some View {
+        SwitchRow(title, icon: icon, note: note, isOn: Binding(
             get: { viewModel.settings[keyPath: key] },
             set: { viewModel.settings[keyPath: key] = $0; viewModel.persistSettings() }
         ))
-        .frame(maxWidth: .infinity)
+    }
+
+    /// Belongs to the line above it, so nothing divides them. As many as one line holds, the latest first.
+    private var lately: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach((1...recent.count).reversed(), id: \.self) { count in
+                HStack(spacing: 6) {
+                    Text(uiText("最近记住")).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary).fixedSize().padding(.trailing, 3)
+                    ForEach(recent.prefix(count)) { learnedChip($0).fixedSize() }
+                }
+            }
+        }
+        .padding(.leading, FoldRow.inset).padding(.trailing, 16)
+        .padding(.top, -4).padding(.bottom, 11)
     }
 
     private func pair(_ from: String, _ to: String) -> some View {
@@ -82,8 +83,8 @@ struct LearningCard: View {
     }
 
     private func doubtRow(_ doubt: LexiconDoubt) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "questionmark.circle").foregroundStyle(QingYuTheme.warning)
+        HStack(spacing: 11) {
+            Image(systemName: "questionmark.circle").font(.qingYu(.action)).foregroundStyle(QingYuTheme.warning).frame(width: 20)
             switch doubt.kind {
             case .misheard(let from, let to):
                 Text(uiText("是不是听错了？")).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkSecondary)
@@ -103,7 +104,7 @@ struct LearningCard: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .frame(minHeight: 48)
     }
 
     private func action(_ title: String, strong: Bool = false, _ run: @escaping () -> Void) -> some View {

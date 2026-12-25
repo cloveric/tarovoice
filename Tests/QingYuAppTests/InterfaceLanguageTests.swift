@@ -73,11 +73,11 @@ final class InterfaceLanguageTests: XCTestCase {
         let expected = formatted()
         let changes = expectation(description: "Labels should refresh without rebuilding the root")
         let title = withObservationTracking { NavSection.lexicon.title } onChange: { changes.fulfill() }
-        XCTAssertEqual(title, "词库管理")
+        XCTAssertEqual(title, "行为联想及词库")
         vm.selectLanguage(.english, defaults: defaults)
         await fulfillment(of: [changes], timeout: 1)
         XCTAssertEqual(InterfaceLanguage.saved(in: defaults), .english)
-        XCTAssertEqual(NavSection.lexicon.title, "Dictionary")
+        XCTAssertEqual(NavSection.lexicon.title, "Learning & Words")
         XCTAssertEqual(vm.sandboxTargetAppName, "Try Dictation")
         XCTAssertEqual(HotkeyPreset.optionSpace.keyNames, "Option + Space")
         XCTAssertEqual(formatted(), expected)
@@ -89,7 +89,7 @@ final class InterfaceLanguageTests: XCTestCase {
         let enPrompt = LocalSetup.prompt
         vm.selectLanguage(.japanese, defaults: defaults)
         XCTAssertEqual(InterfaceLanguage.saved(in: defaults), .japanese)
-        XCTAssertEqual(NavSection.lexicon.title, "辞書")
+        XCTAssertEqual(NavSection.lexicon.title, "学習・予測と辞書")
         XCTAssertEqual(HotkeyPreset.optionSpace.keyNames, "Option + スペース")
         XCTAssertNotEqual(enPrompt, LocalSetup.prompt)
         XCTAssertNotEqual(enSenseVoice, LocalSetup.senseVoicePrompt)
@@ -103,7 +103,7 @@ final class InterfaceLanguageTests: XCTestCase {
         XCTAssertEqual(vm.settings, settings)
         XCTAssertEqual(vm.entries, terms)
         vm.selectLanguage(.chinese, defaults: defaults)
-        XCTAssertEqual(NavSection.lexicon.title, "词库管理")
+        XCTAssertEqual(NavSection.lexicon.title, "行为联想及词库")
         XCTAssertEqual(InterfaceLanguage.saved(in: defaults), .chinese)
     }
 }

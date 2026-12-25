@@ -1,3 +1,4 @@
+import QingYuCore
 import SwiftUI
 
 /// One setting: name and a short note on the left, its control on the right.
@@ -31,6 +32,78 @@ struct SettingRow<Control: View>: View {
     }
 }
 
+/// One line for what is folded away under it: its name, how much there is, and a few things from it.
+struct FoldRow: View {
+    /// Where the name begins. What is under it begins there as well.
+    static let inset: CGFloat = 47
+
+    let title: String
+    let icon: String
+    var count: Int?
+    var sample: [String]
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    init(_ title: String, icon: String, count: Int? = nil, sample: [String] = [], isOpen: Bool, toggle: @escaping () -> Void) {
+        (self.title, self.icon, self.count, self.sample, self.isOpen, self.toggle) = (title, icon, count, sample, isOpen, toggle)
+    }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 11) {
+                Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).fixedSize()
+                    if let count { Text("\(count)").font(.qingYu(.caption)).monospacedDigit().foregroundStyle(QingYuTheme.inkTertiary).fixedSize() }
+                    if !isOpen {
+                        Text(verbatim: sample.joined(separator: "  ·  ")).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
+                            .lineLimit(1).padding(.leading, 6)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(QingYuTheme.inkTertiary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOpen ? uiText("收起\(title)") : uiText("展开\(title)"))
+        .accessibilityValue(count.map(String.init) ?? "")
+    }
+}
+
+/// A switch laid out like a `FoldRow`, so that both make one list.
+struct SwitchRow: View {
+    let title: String
+    let icon: String
+    let note: String
+    @Binding var isOn: Bool
+
+    init(_ title: String, icon: String, note: String, isOn: Binding<Bool>) {
+        (self.title, self.icon, self.note) = (title, icon, note)
+        _isOn = isOn
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
+            HStack(alignment: .firstTextBaseline, spacing: 15) {
+                Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).fixedSize()
+                Text(note).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: $isOn)
+                .labelsHidden().toggleStyle(QingYuSwitch()).controlSize(.small)
+                .accessibilityLabel(title)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .frame(minHeight: 48)
+    }
+}
+
 struct SettingRowDivider: View {
     var body: some View {
         Divider().overlay(QingYuTheme.border).padding(.horizontal, 16)
@@ -52,7 +125,7 @@ struct SettingSwitch: View {
         SettingRow(title, subtitle) {
             Toggle("", isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(QingYuSwitch())
                 .accessibilityLabel(title)
         }
     }
@@ -88,12 +161,15 @@ struct SegmentedPicker<Item: Hashable>: View {
                     .font(.qingYu(.action, weight: selected ? .semibold : .medium))
                     .foregroundStyle(selected ? QingYuTheme.ink : QingYuTheme.inkSecondary)
                     .padding(.horizontal, 12)
-                    .frame(minWidth: minWidth, minHeight: QingYuTheme.largeText ? 32 : 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(selected ? QingYuTheme.surface : Color.clear)
-                            .shadow(color: selected ? Color.black.opacity(0.10) : .clear, radius: 1.5, y: 1)
-                    )
+                    .frame(minWidth: minWidth, minHeight: 28)
+                    .background {
+                        if selected, QingYuTheme.isPearl { PorcelainGround(shape: RoundedRectangle(cornerRadius: 7, style: .continuous)) }
+                        else {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(selected ? QingYuTheme.surface : Color.clear)
+                                .shadow(color: selected ? Color.black.opacity(0.10) : .clear, radius: 1.5, y: 1)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -101,7 +177,7 @@ struct SegmentedPicker<Item: Hashable>: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.accentSoft))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.isPearl ? QingYuTheme.ink.opacity(0.055) : QingYuTheme.accentSoft))
         .fixedSize()
     }
 }
@@ -147,7 +223,7 @@ struct PageTitleBar<Actions: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.qingYu(.title, weight: .bold))
+                .font(.qingYu(.title, weight: QingYuTheme.isPearl ? .regular : .bold))
                 .foregroundStyle(QingYuTheme.ink)
                 .lineLimit(1)
             Spacer(minLength: 16)

@@ -492,6 +492,25 @@ mod imp {
         }
     }
 
+    pub(super) fn is_covered(hwnd: NativeWindowId, points: &[(i32, i32)]) -> bool {
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOT};
+        let window = HWND(hwnd as *mut c_void);
+        let mut cloaked = 0u32;
+        // SAFETY: the attribute is a DWORD, and the calls only read the windows they are given.
+        unsafe {
+            if !IsWindowVisible(window).as_bool()
+                || DwmGetWindowAttribute(window, DWMWA_CLOAKED, std::ptr::from_mut(&mut cloaked).cast(), 4).is_ok() && cloaked != 0
+            {
+                return true;
+            }
+            points.iter().all(|&(x, y)| {
+                let mut at = POINT { x, y };
+                ClientToScreen(window, &mut at).as_bool() && GetAncestor(WindowFromPoint(at), GA_ROOT) != window
+            })
+        }
+    }
+
     pub(super) fn client_offset_physical(hwnd: NativeWindowId) -> Option<(i32, i32)> {
         let (wx, wy, _, _) = window_rect_physical(hwnd)?;
         let mut origin = POINT::default();
@@ -971,6 +990,27 @@ mod imp {
             .is_some_and(|v| !v.trim().is_empty())
     }
 
+    pub(super) fn ambient_motion_allowed() -> bool {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+        };
+        let mut animations = windows::Win32::Foundation::BOOL(1);
+        let mut power = SYSTEM_POWER_STATUS::default();
+        // SAFETY: both calls only write into the locals they are given, which have the documented types.
+        unsafe {
+            let _ = SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                Some(std::ptr::from_mut(&mut animations).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            );
+            let _ = GetSystemPowerStatus(&mut power);
+        }
+        const BATTERY_SAVER_ON: u8 = 1;
+        animations.as_bool() && power.SystemStatusFlag != BATTERY_SAVER_ON
+    }
+
     pub(super) fn system_prefers_dark() -> bool {
         reg_read_dword_hkcu(PERSONALIZE_SUBKEY, "AppsUseLightTheme") == Some(0)
     }
@@ -1067,6 +1107,20 @@ pub fn window_rect_physical(hwnd: NativeWindowId) -> Option<(i32, i32, i32, i32)
     {
         let _ = hwnd;
         None
+    }
+}
+
+/// Whether nobody can see the window at any of these points of its client area, in physical pixels: it is in the
+/// tray, or other windows lie on top there.
+pub fn is_covered(hwnd: NativeWindowId, points: &[(i32, i32)]) -> bool {
+    #[cfg(windows)]
+    {
+        hwnd != 0 && imp::is_covered(hwnd, points)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, points);
+        false
     }
 }
 
@@ -1318,6 +1372,26 @@ pub fn system_prefers_dark() -> bool {
     #[cfg(not(windows))]
     {
         false
+    }
+}
+
+/// Whether something may keep moving on its own. Not while "Animation effects" is off in Windows, nor on
+/// battery saver. Asked every frame, so the answer is kept for two seconds.
+pub fn ambient_motion_allowed() -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    match *last {
+        Some((at, allowed)) if at.elapsed() < Duration::from_secs(2) => allowed,
+        _ => {
+            #[cfg(windows)]
+            let allowed = imp::ambient_motion_allowed();
+            #[cfg(not(windows))]
+            let allowed = true;
+            *last = Some((Instant::now(), allowed));
+            allowed
+        }
     }
 }
 

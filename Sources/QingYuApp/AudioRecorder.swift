@@ -210,8 +210,7 @@ final class AudioRecorder: ObservableObject {
         let normalized = CGFloat((clamped + 52.0) / 50.0)
         let eased = max(0.10, pow(normalized, 0.78))
 
-        levels.removeFirst()
-        levels.append(eased)
+        levels = levels.dropFirst() + [eased]
         if let startedAt {
             elapsedSeconds = Date().timeIntervalSince(startedAt)
         }

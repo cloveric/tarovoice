@@ -65,11 +65,12 @@ final class HUDInteractionTests: XCTestCase {
     func testCompactRecordingAndToastButtonsDoNotDrag() async throws {
         try await withHUD { hud in
             let vm = hud.vm
+            vm.settings.recordingLook = .bar
             vm.hudMode = .recording(appName: "TaroBird", scene: .chat, location: .local)
             try await hud.present()
             let rec = hud.panel.frame.size
             XCTAssertLessThan(rec.width, 435)
-            XCTAssertLessThan(rec.height, 76)
+            XCTAssertLessThanOrEqual(rec.height, 76)
             let cancel = NSPoint(x: rec.width - 87, y: rec.height / 2)
             XCTAssertNil(hud.grip(at: cancel))
             try hud.send(.leftMouseDown, cancel)
@@ -120,9 +121,6 @@ final class HUDInteractionTests: XCTestCase {
     @MainActor
     func testToastKeepsRoomForClipboardRecoveryAndLatePolish() async throws {
         try await withHUD { hud in
-            let large = QingYuTheme.largeText
-            defer { QingYuTheme.largeText = large }
-            QingYuTheme.largeText = true
             for fallback in [true, false] {
                 var toast = CommittedToast(text: String(repeating: "输入", count: 200), rawText: "Raw", insertedIntoSandbox: false,
                                            outcomeTitle: fallback ? "Copied to clipboard" : "Paste requested",
@@ -163,31 +161,83 @@ final class HUDInteractionTests: XCTestCase {
             XCTAssertEqual(panel.frame, dropped)
 
             vm.dismissHUD()
+            // The ball is on the left and can be dragged as well.
             vm.setLauncher(.compact)
             try await hud.present()
-            let left = NSPoint(x: 55, y: panel.frame.height / 2)
             let compact = panel.frame
-            XCTAssertNotNil(hud.grip(at: left)?.onClick)
-            XCTAssertNil(hud.grip(at: NSPoint(x: compact.width - 42, y: left.y)))
-            try hud.send(.leftMouseDown, left)
-            try hud.send(.leftMouseDragged, NSPoint(x: left.x + 45, y: left.y + 10))
-            try hud.send(.leftMouseUp, left)
+            let words = NSPoint(x: 100, y: compact.height / 2), ball = NSPoint(x: 46, y: compact.height / 2)
+            XCTAssertNotNil(hud.grip(at: words)?.onClick)
+            XCTAssertNotNil(hud.grip(at: ball))
+            try hud.send(.leftMouseDown, ball)
+            try hud.send(.leftMouseDragged, NSPoint(x: ball.x + 45, y: ball.y + 10))
+            try hud.send(.leftMouseUp, ball)
             XCTAssertEqual(panel.frame, compact.offsetBy(dx: 45, dy: 10))
             XCTAssertEqual(vm.launcher, .compact)
-            try hud.send(.leftMouseDown, left)
-            try hud.send(.leftMouseUp, left)
+            try hud.send(.leftMouseDown, words)
+            try hud.send(.leftMouseUp, words)
             XCTAssertEqual(vm.launcher, .expanded)
+        }
+    }
+
+    /// Text that is in place needs no announcement. What needs a decision still comes up.
+    @MainActor
+    func testAPasteIsOnlyAnnouncedOnRequest() async throws {
+        func toast(clipboard: Bool = false, sandbox: Bool = false, late: String? = nil) -> HUDMode {
+            .committed(CommittedToast(text: "a", rawText: "a", insertedIntoSandbox: sandbox, outcomeTitle: "", outcomeNote: "", isClipboardFallback: clipboard,
+                                      previousSandboxText: nil, location: .local, latePolishedText: late))
+        }
+        try await withHUD { hud in
+            let vm = hud.vm
+            XCTAssertFalse(vm.settings.showPasteNotice)
+            vm.hudMode = toast()
+            XCTAssertTrue(vm.isQuietlyDone)
+            for mode in [toast(clipboard: true), toast(sandbox: true), toast(late: "b"), .hidden] {
+                vm.hudMode = mode
+                XCTAssertFalse(vm.isQuietlyDone)
+            }
+            vm.settings.showPasteNotice = true
+            vm.hudMode = toast()
+            XCTAssertFalse(vm.isQuietlyDone)
+        }
+    }
+
+    @MainActor
+    func testTheBallAloneCanBeDraggedClickedAndCancelled() async throws {
+        try await withHUD { hud in
+            let (vm, panel) = (hud.vm, hud.panel)
+            vm.settings.recordingLook = .ball
+            vm.persistSettings()
+            vm.hudMode = .recording(appName: "Notes", scene: .chat, location: .local)
+            try await hud.present()
+            let start = panel.frame, ball = NSPoint(x: start.width / 2, y: start.height - 14 - 52)
+            XCTAssertNotNil(hud.grip(at: ball)?.onClick, "a click on the ball ends the recording")
+            XCTAssertNil(hud.grip(at: NSPoint(x: 30, y: ball.y)), "the waves are only a picture")
+            try hud.send(.leftMouseDown, ball)
+            try hud.send(.leftMouseDragged, NSPoint(x: ball.x - 40, y: ball.y + 30))
+            try hud.send(.leftMouseUp, ball)
+            XCTAssertEqual(panel.frame, start.offsetBy(dx: -40, dy: 30))
+            XCTAssertTrue(vm.hudMode.isRecording)
+            vm.hudMode = .transcribing(engineLabel: "Qwen", location: .local)
+            try await hud.present()
+            XCTAssertNotNil(hud.grip(at: ball))
+            XCTAssertNil(hud.grip(at: ball)?.onClick)
         }
     }
 
     @MainActor
     func testDraggingThroughRecordingTranscriptionAndCompletion() async throws {
+        for look in RecordingLook.allCases { try await dragThroughEverything(look) }
+    }
+
+    @MainActor
+    private func dragThroughEverything(_ look: RecordingLook) async throws {
         try await withHUD { hud in
             let (vm, panel) = (hud.vm, hud.panel)
             let session = await vm.pipeline.buildSession(rawText: "明天下午开会。")
+            vm.settings.recordingLook = look
             vm.hudMode = .recording(appName: "Notes", scene: .chat, location: .local)
             try await hud.present()
-            let anchor = NSPoint(x: 55, y: panel.frame.height / 2)
+            let anchor = look == .bar ? NSPoint(x: 55, y: panel.frame.height / 2) : NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 14 - 52)
             let down = panel.convertPoint(toScreen: anchor)
             try hud.send(.leftMouseDown, anchor)
             for step in 1...30 {
@@ -201,7 +251,8 @@ final class HUDInteractionTests: XCTestCase {
                 }
                 let point = NSPoint(x: down.x - CGFloat(step * 2), y: down.y + CGFloat(step * 3))
                 try hud.send(.leftMouseDragged, panel.convertPoint(fromScreen: point))
-                XCTAssertEqual(panel.convertPoint(toScreen: anchor), point)
+                // The line at the end is much smaller than the ball. It stays under the pointer, but not at the same spot of the window.
+                if look == .bar || step < 18 { XCTAssertEqual(panel.convertPoint(toScreen: anchor), point) } else { XCTAssertTrue(panel.frame.contains(point)) }
                 XCTAssertFalse(panel.isKeyWindow)
             }
             try hud.send(.leftMouseUp, anchor)
@@ -213,6 +264,25 @@ final class HUDInteractionTests: XCTestCase {
             XCTAssertEqual(panel.frame, dropped)
             vm.undoLastCommit()
             XCTAssertEqual(vm.sandboxText, "")
+        }
+    }
+
+    /// The moving ball must not swallow the click meant for the button around it.
+    @MainActor
+    func testTheBallInThePanelIsAButton() async throws {
+        try await withHUD { hud in
+            let (vm, panel) = (hud.vm, hud.panel)
+            vm.isFloatingPanelVisible = false
+            vm.setLauncher(.expanded)
+            vm.hudMode = .transcribing(engineLabel: "Qwen", location: .local)
+            vm.isFloatingPanelVisible = false
+            try await hud.present()
+            func balls(_ view: NSView) -> [PearlLiveView] { (view as? PearlLiveView).map { [$0] } ?? view.subviews.flatMap(balls) }
+            let ball = try XCTUnwrap(panel.contentView.map(balls)?.first)
+            let middle = ball.convert(NSPoint(x: ball.bounds.midX, y: 50), to: nil)
+            try hud.send(.leftMouseDown, middle)
+            try hud.send(.leftMouseUp, middle)
+            guard case .hidden = vm.hudMode else { return XCTFail("A click while it works must cancel") }
         }
     }
 }

@@ -31,10 +31,10 @@ pub use window_style::{
     all_monitors, apply_hud_window_style, apply_native_rounded_corners,
     client_offset_physical, confirm_error_dialog, current_monitor_work_area, monitor_at,
     cursor_screen_pos_physical, disable_dwm_blur_behind, enable_per_pixel_transparency,
-    find_own_window_by_title, focus_existing_window_by_title, install_main_window_subclass,
+    find_own_window_by_title, is_covered, focus_existing_window_by_title, install_main_window_subclass,
     is_app_autostart_enabled, is_shell_taskbar_window, move_window_no_activate, open_folder,
     open_system_mic_settings, open_url, request_hide_main_window, request_show_main_window,
-    set_app_autostart, set_window_position_no_activate, show_error_dialog, system_prefers_dark,
+    set_app_autostart, set_window_position_no_activate, show_error_dialog, ambient_motion_allowed, system_prefers_dark,
     take_show_main_requested, wake_window_paint, window_handle_from_raw, window_monitor_work_area,
     window_rect_physical, MonitorInfo, NativeWindowId,
 };

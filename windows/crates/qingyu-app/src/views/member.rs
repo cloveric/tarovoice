@@ -266,7 +266,7 @@ fn recovery_code(ui: &mut Ui, theme: &Theme, state: &mut AppState, check: Option
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let width = if theme.large_text { 440.0 } else { 380.0 };
+            let width = 420.0;
             let field = styled_text_edit(ui, theme, code, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", false, width, None);
             let ready = !code.trim().is_empty() && check != Some(RecoveryCheck::Checking);
             let button = styled_button(ui, theme, &ui_text("确定"), None, None, ButtonStyle::secondary(theme), ready);

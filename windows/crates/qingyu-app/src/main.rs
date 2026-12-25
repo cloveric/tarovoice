@@ -9,6 +9,9 @@ mod learning;
 mod local_setup;
 mod member;
 mod onboarding;
+mod pearl;
+mod pearl_views;
+mod porcelain;
 mod quick_panel;
 mod state;
 mod theme;
@@ -22,7 +25,7 @@ use std::sync::Arc;
 
 use egui::{vec2, Color32, Frame, Key, Margin, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel};
 use qingyu_core::{
-    set_system_languages, ui_text, ui_text_fmt, AppPalette, CommitStyle, InterfaceLanguage, LocalASRInstallation,
+    set_system_languages, ui_text, ui_text_fmt, AppPalette, CommitStyle, InterfaceLanguage, LocalASRInstallation, PearlColour,
 };
 use qingyu_platform::{
     apply_hud_window_style, apply_native_rounded_corners, confirm_error_dialog, current_monitor_work_area, monitor_at, disable_dwm_blur_behind,
@@ -42,7 +45,7 @@ use crate::state::{AppState, HUDMode, LauncherState, PreviewConfig, PreviewRunne
 use crate::theme::FloatingChrome;
 use crate::views::main_window::render_main_window;
 use crate::views::sandbox::apply_hud_actions;
-use crate::views::showcase::{render_hud_showcase, render_learning_showcase, render_panels_showcase, render_shortcuts_showcase};
+use crate::views::showcase::{render_hud_showcase, render_learning_showcase, render_panels_showcase, render_recording_showcase, render_shortcuts_showcase};
 
 const MAIN_WINDOW_TITLE: &str = "清语输入法 — TaroVoice";
 const MAIN_WINDOW_TITLES: &[&str] = &[
@@ -94,10 +97,10 @@ impl RendererChoice {
 struct CliArgs {
     render_previews: Option<PathBuf>,
     dark: bool,
-    large_text: bool,
     preview_height: Option<f32>,
     language: Option<InterfaceLanguage>,
     palette: Option<AppPalette>,
+    pearl: Option<PearlColour>,
     renderer: Option<RendererChoice>,
     local_agent: bool,
     version: bool,
@@ -109,10 +112,10 @@ fn parse_args() -> CliArgs {
     let mut out = CliArgs {
         render_previews: None,
         dark: false,
-        large_text: false,
         preview_height: None,
         language: None,
         palette: None,
+        pearl: None,
         renderer: None,
         local_agent: false,
         version: false,
@@ -128,7 +131,6 @@ fn parse_args() -> CliArgs {
                 }
             }
             "--dark" => out.dark = true,
-            "--large-text" => out.large_text = true,
             "--preview-height" => {
                 out.preview_height = args.get(i + 1).and_then(|v| v.parse().ok());
                 i += 1;
@@ -141,12 +143,13 @@ fn parse_args() -> CliArgs {
             }
             "--palette" => {
                 if let Some(name) = args.get(i + 1) {
-                    out.palette = Some(match name.to_ascii_lowercase().as_str() {
-                        "orange" | "whiteorange" | "white-orange" => AppPalette::WhiteOrange,
-                        "violet" | "whiteviolet" | "white-violet" => AppPalette::WhiteViolet,
-                        "blue" | "whiteblue" | "white-blue" => AppPalette::WhiteBlue,
-                        _ => AppPalette::MonoWarmGray,
-                    });
+                    let name = name.to_ascii_lowercase();
+                    // `pearl` or `pearl-sea`.
+                    let (family, colour) = name.split_once('-').unwrap_or((&name, ""));
+                    if family == "pearl" {
+                        out.pearl = PearlColour::ALL.into_iter().find(|p| format!("{p:?}").to_ascii_lowercase() == colour);
+                    }
+                    out.palette = Some(AppPalette::Pearl);
                     i += 1;
                 }
             }
@@ -231,8 +234,8 @@ fn main() {
     let preview_cfg = cli.render_previews.as_ref().map(|_| PreviewConfig {
         dark: cli.dark,
         language: cli.language.unwrap_or(InterfaceLanguage::ZhHans),
-        palette: cli.palette.unwrap_or(AppPalette::MonoWarmGray),
-        large_text: cli.large_text,
+        palette: cli.palette.unwrap_or_default(),
+        pearl: cli.pearl.unwrap_or_default(),
         page_height: cli.preview_height,
     });
 
@@ -330,6 +333,7 @@ fn main() {
     let dark_flag = cli.dark;
     let lang_override = cli.language;
     let palette_override = cli.palette;
+    let pearl_override = cli.pearl;
     let update_failed_flag = cli.update_failed;
 
     let started_ok = Arc::new(AtomicBool::new(false));
@@ -352,6 +356,7 @@ fn main() {
                     }
                     if let Some(pal) = palette_override {
                         state.settings.palette = pal;
+                        state.settings.pearl = pearl_override.unwrap_or(state.settings.pearl);
                         state.persist_settings();
                     }
                     if update_failed_flag {
@@ -362,6 +367,10 @@ fn main() {
                     }
                 } else {
                     state.prepare_preview_screen("sandbox");
+                }
+                pearl::install(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
+                if preview_cfg.is_some() {
+                    pearl::pose(&cc.egui_ctx);
                 }
                 let init_lang = state.ui_preferences.interface_language.resolved();
                 install_fonts(&cc.egui_ctx, init_lang);
@@ -504,7 +513,7 @@ struct QingYuEframeApp {
     /// Cleared once DWM turns down rounded corners or border colors (Windows 10).
     dwm_chrome_supported: bool,
     hud_border: Option<Color32>,
-    last_theme_key: Option<(AppPalette, bool, bool)>,
+    last_theme_key: Option<(AppPalette, PearlColour, bool)>,
     last_font_lang: Option<InterfaceLanguage>,
     last_window_lang: Option<InterfaceLanguage>,
     last_hud_mode_disc: Option<std::mem::Discriminant<HUDMode>>,
@@ -540,6 +549,7 @@ impl eframe::App for QingYuEframeApp {
                 if let Some(hwnd) = window_handle_from_raw(wh.as_raw()) {
                     self.main_hwnd = Some(hwnd);
                     self.state.set_main_hwnd(hwnd);
+                    pearl::main_window(ctx, hwnd);
                     install_main_window_subclass(hwnd);
                     if self.transparent_root {
                         disable_dwm_blur_behind(hwnd);
@@ -578,18 +588,18 @@ impl eframe::App for QingYuEframeApp {
             self.last_window_lang = Some(cur_lang);
         }
 
-        // Apply theme visuals when palette / dark / large_text changes
+        // Apply theme visuals when colours change
         let key = (
             self.state.settings.palette,
+            self.state.settings.pearl,
             self.state.is_dark(),
-            self.state.settings.prefers_large_text,
         );
         if self.last_theme_key != Some(key) {
             let theme = self.state.theme();
             theme.apply_to_egui_context(ctx);
             if let Some(hwnd) = self.main_hwnd {
                 let border = theme.border;
-                apply_native_rounded_corners(hwnd, key.1, (border.r(), border.g(), border.b()));
+                apply_native_rounded_corners(hwnd, theme.dark, (border.r(), border.g(), border.b()));
             }
             self.hud_hwnd_styled = false;
             self.tray_hwnd_styled = false;
@@ -667,6 +677,7 @@ impl eframe::App for QingYuEframeApp {
                 "panels_showcase" | "panels_translating" => render_panels_showcase(ctx, &theme, &self.state),
                 "hud_shortcuts" => render_shortcuts_showcase(ctx, &theme, &self.state),
                 "learning_notice" => render_learning_showcase(ctx, &theme, &self.state),
+                "recording_looks" => render_recording_showcase(ctx, &theme, &self.state),
                 _ => render_main_window(ctx, &theme, &mut self.state),
             }
             self.step_preview_runner(ctx);
@@ -742,7 +753,7 @@ impl QingYuEframeApp {
             self.last_launcher = self.state.launcher;
         }
 
-        let show_live_hud = self.state.is_floating_panel_visible && !self.state.hud_mode.is_hidden();
+        let show_live_hud = self.state.shows_live_hud();
         let editable = if show_live_hud {
             self.state.hud_mode.is_editable()
         } else {
@@ -757,8 +768,8 @@ impl QingYuEframeApp {
         } else {
             hud_theme.floating_border()
         };
-        // Below the height of the lowest bar (42 pt). A larger floor leaves a gap under its content.
-        let min_est = vec2(140.0, 40.0) + egui::Vec2::splat(2.0 * pad as f32);
+        // Below the lowest bar (42 pt) and the narrowest one (the launcher, 130 pt). A larger floor leaves a gap beside its content.
+        let min_est = vec2(96.0, 40.0) + egui::Vec2::splat(2.0 * pad as f32);
         let est_size = self.state.hud_last_size.max(min_est);
         let mon = self.state.active_monitor();
         let mon_scale = mon.scale_factor.max(1.0) as f64;
@@ -1102,10 +1113,6 @@ impl QingYuEframeApp {
                 }
                 QuickPanelAction::SetTone(tone) => {
                     if self.state.choose_everyday_tone(tone) { self.state.close_tray_popover(); }
-                }
-                QuickPanelAction::SetLargeText(large) => {
-                    self.state.settings.prefers_large_text = large;
-                    self.state.persist_settings();
                 }
                 QuickPanelAction::SelectEngine(mode) => {
                     let open_settings = self.state.select_quick_engine(mode);

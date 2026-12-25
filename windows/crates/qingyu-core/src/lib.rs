@@ -58,7 +58,7 @@ pub use local_install::{
 pub use models::{
     default_private_apps, has_query_or_userinfo, is_bundle_identifier, normalize_private_app_entry,
     private_app_display_order, redact_secrets, ASREngineMode, ASRError,
-    ASRProviderKind, ASRResult, AppPalette, AppSettings, AppearanceMode, AppliedReplacement, AssociationItem,
+    ASRProviderKind, ASRResult, AppPalette, PearlColour, RecordingLook, AppSettings, AppearanceMode, AppliedReplacement, AssociationItem,
     AssociationRule, AssociationSource, CandidateItem, CandidateSession, CandidateStyle,
     CloudASRConfig, CommitStyle, ConflictSeverity, CorrectionHint, CorrectionReason,
     CredentialStorageMode, EditKind, EditRisk, EditSuggestion, EngineEndpoint, EngineHealth,

@@ -281,10 +281,10 @@ struct HistoryRevisionView: View {
                 } label: {
                     Text(replay ? uiText("记入词库") : uiText("保存修订"))
                         .font(.qingYu(.action, weight: .semibold))
-                        .foregroundStyle(QingYuTheme.accentButtonFg)
+                        .foregroundStyle(QingYuTheme.primaryInk)
                         .padding(.horizontal, 16)
                         .frame(height: 34)
-                        .background(QingYuTheme.accentButtonBg, in: RoundedRectangle(cornerRadius: 9))
+                        .background(QingYuTheme.primaryFill, in: RoundedRectangle(cornerRadius: 9))
                         .opacity(canSave ? 1 : 0.45)
                 }
                 .keyboardShortcut(.return, modifiers: .command)

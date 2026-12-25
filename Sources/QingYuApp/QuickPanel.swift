@@ -2,55 +2,25 @@ import SwiftUI
 import AppKit
 import QingYuCore
 
-/// Shared by the sidebar, menu bar and floating panel.
-struct ReadingSizeControl: View {
-    @ObservedObject var viewModel: AppViewModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(uiText("字号"))
-                .font(.qingYu(.action, weight: .medium))
-                .foregroundStyle(QingYuTheme.inkSecondary)
-            Spacer(minLength: 0)
-            HStack(spacing: 2) {
-                sizeButton(false)
-                sizeButton(true)
-            }
-            .padding(3)
-            .background(QingYuTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(QingYuTheme.border))
-        }
-    }
-
-    private func sizeButton(_ large: Bool) -> some View {
-        let selected = viewModel.settings.prefersLargeText == large
-        return Button {
-            viewModel.settings.prefersLargeText = large
-            viewModel.persistSettings()
-        } label: {
-            Text(large ? uiText("大字") : uiText("标准"))
-                .font(.system(size: large ? 16 : 14, weight: selected ? .semibold : .medium))
-                .foregroundStyle(selected ? QingYuTheme.accentButtonFg : QingYuTheme.inkSecondary)
-                .frame(width: 65, height: 31)
-                .background(selected ? QingYuTheme.accentButtonBg : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(large ? uiText("使用大字号") : uiText("使用标准字号"))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
 struct FloatingLauncher: View {
     @ObservedObject var viewModel: AppViewModel
 
     var body: some View {
         let recording = viewModel.recorder.isRecording
         let action = recording ? uiText("结束听写") : uiText("开始听写")
-        HStack(spacing: 6) {
+        HStack(spacing: QingYuTheme.isPearl ? 0 : 6) {
+            // On the left, where it also is in the bar while somebody speaks. No logo next to it.
+            if QingYuTheme.isPearl {
+                Button { viewModel.toggleRecording(inSandbox: false) } label: {
+                    PearlView(radius: 17, y: 26, voice: viewModel.pearlVoice, ripples: false, loudness: viewModel.pearlLoudness).frame(width: 52, height: 56).padding(.vertical, -6)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(action)
+                .overlay { HUDDragArea(onClick: { viewModel.toggleRecording(inSandbox: false) }, clickHint: "\(action) · \(viewModel.settings.hotkeyTitle)") }
+            }
             Button { viewModel.setLauncher(.expanded) } label: {
                 HStack(spacing: 7) {
-                    QingYuLogoMark(size: 34)
+                    if !QingYuTheme.isPearl { QingYuLogoMark(size: 34) }
                     Text(uiText("清语")).font(.qingYu(.section, weight: .semibold))
                     Image(systemName: "chevron.up").font(.qingYu(.caption, weight: .semibold))
                         .foregroundStyle(QingYuTheme.inkSecondary)
@@ -63,22 +33,22 @@ struct FloatingLauncher: View {
             .help(uiText("展开清语面板"))
             .accessibilityLabel(uiText("展开清语面板"))
             .overlay { HUDDragArea(onClick: { viewModel.setLauncher(.expanded) }) }
+            if !QingYuTheme.isPearl {
             Button { viewModel.toggleRecording(inSandbox: false) } label: {
                 Image(systemName: recording ? "stop.fill" : "mic.fill")
                     .font(.qingYu(.editor, weight: .semibold))
-                    .foregroundStyle(recording ? .white : QingYuTheme.accentButtonFg)
+                    .foregroundStyle(recording ? .white : QingYuTheme.primaryInk)
                     .frame(width: 43, height: 43)
-                    .background(recording ? QingYuTheme.recordingFill : QingYuTheme.accentButtonBg, in: Circle())
+                    .background(QingYuTheme.primary(!recording, else: QingYuTheme.recordingFill), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(action)
             .help("\(action) · \(viewModel.settings.hotkeyTitle)")
+            }
         }
         .padding(6)
         .foregroundStyle(QingYuTheme.ink)
-        .background(Capsule().fill(QingYuTheme.hudBackground)
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4))
-        .overlay(Capsule().strokeBorder(QingYuTheme.border))
+        .modifier(LauncherGround())
         .contextMenu { Button(uiText("关闭桌面浮标")) { viewModel.setLauncher(.closed) } }
     }
 }
@@ -91,12 +61,13 @@ private struct PanelSwitch: ToggleStyle {
                 configuration.label
                 Spacer(minLength: 8)
                 Capsule()
-                    .fill(configuration.isOn ? QingYuTheme.accentButtonBg : QingYuTheme.surfaceSubtle)
+                    .fill(QingYuTheme.primary(configuration.isOn, else: QingYuTheme.isPearl ? QingYuTheme.ink.opacity(0.13) : QingYuTheme.surfaceSubtle))
                     .frame(width: 50, height: 28)
-                    .overlay(Capsule().strokeBorder(QingYuTheme.borderStrong.opacity(0.7)))
+                    .overlay(Capsule().strokeBorder(QingYuTheme.isPearl ? QingYuTheme.ink.opacity(0.08) : QingYuTheme.borderStrong.opacity(0.7)))
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle()
-                            .fill(configuration.isOn ? QingYuTheme.accentButtonFg : QingYuTheme.inkSecondary)
+                            .fill(QingYuTheme.isPearl ? Color.white : configuration.isOn ? QingYuTheme.primaryInk : QingYuTheme.inkSecondary)
+                            .shadow(color: .black.opacity(QingYuTheme.isPearl ? 0.25 : 0), radius: 1.5, y: 1)
                             .frame(width: 22, height: 22)
                             .padding(3)
                     }
@@ -104,7 +75,7 @@ private struct PanelSwitch: ToggleStyle {
                         if configuration.isOn {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(QingYuTheme.accentButtonFg).padding(.leading, 8)
+                                .foregroundStyle(QingYuTheme.primaryInk).padding(.leading, 8)
                         }
                     }
                     .accessibilityHidden(true)
@@ -193,6 +164,10 @@ struct QuickPanel: View {
                 }
             }
 
+            if QingYuTheme.isPearl {
+                PearlStage(viewModel: viewModel, compact: true)
+                    .padding(.horizontal, -19).padding(.top, -6)
+            } else {
             Button {
                 if busy { viewModel.cancelTranscription() }
                 else { viewModel.toggleRecording(inSandbox: false) }
@@ -212,11 +187,12 @@ struct QuickPanel: View {
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 56)
-                .foregroundStyle(recording ? .white : QingYuTheme.accentButtonFg)
-                .background(recording ? QingYuTheme.recordingFill : QingYuTheme.accentButtonBg,
+                .foregroundStyle(recording ? .white : QingYuTheme.primaryInk)
+                .background(QingYuTheme.primary(!recording, else: QingYuTheme.recordingFill),
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
+            }
 
             if viewModel.hotkeyRegistrationFailed {
                 Label(uiText("快捷键不可用，请在「快捷键与翻译」中更换"), systemImage: "exclamationmark.triangle")
@@ -255,9 +231,6 @@ struct QuickPanel: View {
             }
             .font(.qingYu(.body, weight: .medium))
             Divider()
-            ReadingSizeControl(viewModel: viewModel)
-
-            Divider()
             if !viewModel.history.isEmpty && !floating {
                 RecentDictations(items: viewModel.history.prefix(3), copy: viewModel.copyText,
                                   showAll: { showMainWindow(.history) })
@@ -281,7 +254,7 @@ struct QuickPanel: View {
             .font(.qingYu(.action, weight: .medium)).buttonStyle(.plain)
         }
         .padding(19)
-        .frame(width: QingYuTheme.largeText ? 414 : 374)
+        .frame(width: 374)
         .foregroundStyle(QingYuTheme.ink)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
             .fill(QingYuTheme.hudBackground)
@@ -423,5 +396,16 @@ struct RecentDictations: View {
         .help(done ? uiText("已复制") : uiText("点击复制全文"))
         .accessibilityLabel(Text(item.displayText))
         .accessibilityHint(done ? uiText("已复制") : uiText("复制全文"))
+    }
+}
+
+private struct LauncherGround: ViewModifier {
+    func body(content: Content) -> some View {
+        if QingYuTheme.isPearl {
+            content.background(PorcelainGround(shape: Capsule())).shadow(color: .black.opacity(0.08), radius: 10, y: 5)
+        } else {
+            content.background(Capsule().fill(QingYuTheme.hudBackground).shadow(color: .black.opacity(0.15), radius: 10, y: 4))
+                .overlay(Capsule().strokeBorder(QingYuTheme.border))
+        }
     }
 }

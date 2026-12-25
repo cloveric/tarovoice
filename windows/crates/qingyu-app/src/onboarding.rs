@@ -10,6 +10,7 @@ use qingyu_platform::MicPermissionStatus;
 
 use crate::icons::{draw_icon, icon_for_provider, paint_icon, Icon};
 use crate::local_setup::render_local_setup;
+use crate::porcelain::primary;
 use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
 use crate::views::engines::key_placeholder;
@@ -215,11 +216,11 @@ fn step_pill(ui: &mut Ui, theme: &Theme, index: usize, title: &str, ready: bool,
             let (cr, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
             ui.style_mut().interaction.selectable_labels = false;
             let p = ui.painter();
-            p.circle_filled(
-                cr.center(),
-                13.0,
-                if current { theme.accent_button_bg } else { theme.surface_subtle },
-            );
+            if current {
+                p.add(primary(p, theme, cr, CornerRadius::same(13)));
+            } else {
+                p.circle_filled(cr.center(), 13.0, theme.surface_subtle);
+            }
             if done {
                 paint_icon(p, Rect::from_center_size(cr.center(), vec2(13.0, 13.0)), Icon::Check, theme.success);
             } else {
@@ -228,7 +229,7 @@ fn step_pill(ui: &mut Ui, theme: &Theme, index: usize, title: &str, ready: bool,
                     Align2::CENTER_CENTER,
                     (index + 1).to_string(),
                     theme.font_bold(TypeScale::Action),
-                    if current { theme.accent_button_fg } else { theme.ink_secondary },
+                    if current { theme.primary_ink() } else { theme.ink_secondary },
                 );
             }
             ui.label(
@@ -391,16 +392,16 @@ fn featured_engine_card(
         );
 
         let icon_box = Rect::from_min_size(pos2(rect.left() + 14.0, rect.center().y - 19.0), vec2(38.0, 38.0));
-        p.rect_filled(
-            icon_box,
-            CornerRadius::same(11),
-            if active { theme.accent_button_bg } else { theme.surface_subtle },
-        );
+        if active {
+            p.add(primary(p, theme, icon_box, CornerRadius::same(11)));
+        } else {
+            p.rect_filled(icon_box, CornerRadius::same(11), theme.surface_subtle);
+        }
         paint_icon(
             p,
             Rect::from_center_size(icon_box.center(), vec2(18.0, 18.0)),
             icon_for_provider(mode),
-            if active { theme.accent_button_fg } else { theme.ink_secondary },
+            if active { theme.primary_ink() } else { theme.ink_secondary },
         );
 
         let tx = icon_box.right() + 12.0;
