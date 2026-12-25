@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use qingyu_core::{
-    from_base64_url, to_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudSession, KeyRequest, LexiconStore,
+    from_base64_url, to_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudNews, CloudSession, KeyRequest, LexiconStore,
     ShownKey, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform, WebSignIn,
     WebSignInFailure,
 };
@@ -726,7 +726,8 @@ impl Inner {
                 if let Some(mut events) = events {
                     loop {
                         match tokio::time::timeout(Duration::from_secs(300), events.next()).await {
-                            Ok(Some(())) => self.sync(session),
+                            Ok(Some(CloudNews::Changed)) => self.sync(session),
+                            Ok(Some(CloudNews::KeyRequest)) => {}
                             Ok(None) => break,
                             Err(_) => self.refresh(session).await,
                         }

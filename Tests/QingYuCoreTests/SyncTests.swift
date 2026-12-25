@@ -55,6 +55,74 @@ import XCTest
         XCTAssertEqual(SyncDevice(name: " \n", platform: .macos).name, "macos")
     }
 
+    /// Both roles, over the wire.
+    func testThePhoneMakesTheKeyAndLetsAComputerIn() async throws {
+        let client = CloudClient(base: FakeCloud.base), code = AccountKey.newRecoveryCode()
+        do { try await client.requestKey(Data(count: 32), token: "Mac"); XCTFail("There is no key yet") } catch { XCTAssertEqual((error as? CloudFailure)?.code, "no_key") }
+        try await client.setKey(key, recoveryCode: code, token: "iPhone")
+        let back = try await client.key(recoveryCode: code, token: "Mac")
+        XCTAssertEqual(back, key)
+        do { try await client.setKey(.new(), recoveryCode: code, token: "iPhone"); XCTFail("There is another key") } catch { XCTAssertEqual((error as? CloudFailure)?.code, "key_exists") }
+
+        var asking = KeyRequest(accountID: "account", deviceID: "Mac")
+        try await client.requestKey(asking.commitment, token: "Mac")
+        let new = try await client.waiting(token: "iPhone")[0]
+        XCTAssertEqual([new.name, new.platform, new.answered.rawValue], ["Mac", "macos", "no"])
+        XCTAssertNil(new.shown)
+        let grant = KeyRequest.Grant(accountID: "account", deviceID: new.id, commitment: Data(base64URL: new.commitment)!)
+        try await client.answer(grant, new.id, token: "iPhone")
+        let answer = try await client.keyAnswer(token: "Mac")!
+        let (shown, digits) = try asking.reveal(answer: Data(base64URL: answer.answer!)!)
+        try await client.reveal(shown, token: "Mac")
+        let waiting = try await client.waiting(token: "iPhone")[0]
+        XCTAssertEqual(waiting.answered, .here)
+        XCTAssertEqual(try grant.digits(waiting.shown!), digits)
+        try await client.approve(grant.seal(key, for: waiting.shown!), new.id, token: "iPhone")
+        let sealed = try await client.keyAnswer(token: "Mac")!
+        XCTAssertEqual(try asking.receive(Data(base64URL: sealed.sealed!)!), key)
+        let nobody = try await client.waiting(token: "iPhone")
+        XCTAssertEqual(nobody, [])
+        // Nobody has the key or the code any more.
+        let new2 = AccountKey.new(), code2 = AccountKey.newRecoveryCode()
+        try await client.startOver(with: new2, recoveryCode: code2, token: "iPhone")
+        do { _ = try await client.key(recoveryCode: code, token: "Mac"); XCTFail("The old code is good for nothing") } catch {}
+        let second = try await client.key(recoveryCode: code2, token: "Mac")
+        XCTAssertEqual(second, new2)
+    }
+
+    @MainActor func testTheGiverComparesDigitsWithTheNewDevice() async throws {
+        let client = CloudClient(base: FakeCloud.base)
+        try await client.setKey(key, recoveryCode: AccountKey.newRecoveryCode(), token: "iPhone")
+        let giver = KeyGiver(CloudSession(client: client, token: "iPhone", key: key, device: "iPhone"), accountID: "account")
+        var steps: [CloudClient.Asking] = []
+        let asking = Task { try await client.askForKey(accountID: "account", deviceID: "Mac", token: "Mac") { steps.append($0) } }
+        var visitors: [KeyGiver.Visitor] = []
+        while visitors.isEmpty {
+            try await Task.sleep(for: .milliseconds(100))
+            visitors = try await giver.look()
+        }
+        XCTAssertEqual(visitors.map(\.name), ["Mac"])
+        XCTAssertEqual(steps, [.waiting, .digits(visitors[0].digits)])
+        // Another phone that did not answer has nobody to compare.
+        let other = KeyGiver(CloudSession(client: client, token: "iPad", key: key, device: "iPad"), accountID: "account")
+        let nobody = try await other.look()
+        XCTAssertEqual(nobody, [])
+        try await giver.allow(visitors[0])
+        let received = try await asking.value
+        XCTAssertEqual(received, key)
+        let after = try await giver.look()
+        XCTAssertEqual(after, [])
+    }
+
+    func testAPurchaseIsBroughtAsItWasSigned() async throws {
+        let client = CloudClient(base: FakeCloud.base)
+        let now = try await client.bring(["signed.by.apple"], from: "app_store", token: "iPhone")
+        XCTAssertTrue(now.active)
+        XCTAssertEqual(FakeCloud.brought, ["app_store signed.by.apple"])
+        try await client.deleteAccount(token: "iPhone")
+        XCTAssertEqual(FakeCloud.requests.last, "DELETE /v1/me")
+    }
+
     func testTheBrowserBringsTheCodeBack() throws {
         let web = WebSignIn(provider: .google, redirect: "tarovoice://signed-in")
         let items = Dictionary(uniqueKeysWithValues: URLComponents(url: web.page(at: FakeCloud.base), resolvingAgainstBaseURL: true)!.queryItems!.map { ($0.name, $0.value!) })
@@ -81,7 +149,7 @@ import XCTest
             engine = Self.engine(name, key, store)
         }
         private static func engine(_ name: String, _ key: AccountKey, _ store: LexiconStore) -> SyncEngine {
-            SyncEngine(client: CloudClient(base: FakeCloud.base), token: name, key: key, accountID: "account", device: name, store: store)
+            SyncEngine(CloudSession(client: CloudClient(base: FakeCloud.base), token: name, key: key, device: name), accountID: "account", store: store)
         }
         func restart() { engine = Self.engine(name, key, store) }
         @discardableResult func sync(lexicon: Bool = true, sends: Bool = true) async throws -> SyncEngine.Outcome {
@@ -307,19 +375,19 @@ import XCTest
 
     func testCopiedText() async throws {
         let mac = device("Mac"), phone = device("iPhone")
-        let first = try await mac.engine.share("地址：长安街 1 号")
-        let second = try await mac.engine.share("👋🏽\nline")
+        let first = try await mac.engine.session.share("地址：长安街 1 号")
+        let second = try await mac.engine.session.share("👋🏽\nline")
         try await phone.sync()
         XCTAssertEqual(phone.clips.map(\.text), [first.text, second.text])
         XCTAssertEqual(phone.clips.first?.from, "Mac")
         // Copied again: one entry, at the front.
-        let again = try await phone.engine.share(first.text)
+        let again = try await phone.engine.session.share(first.text)
         XCTAssertEqual(again.id, first.id)
-        var all = try await mac.engine.clips()
+        var all = try await mac.engine.session.clips()
         XCTAssertEqual(all.map(\.text), [first.text, second.text])
         XCTAssertEqual(all.first?.from, "iPhone")
-        try await mac.engine.remove(first)
-        all = try await phone.engine.clips()
+        try await mac.engine.session.remove(first)
+        all = try await phone.engine.session.clips()
         XCTAssertEqual(all.map(\.text), [second.text])
         let gone = try await phone.sync()
         XCTAssertEqual(gone.removedClips, [first.id])

@@ -351,10 +351,10 @@ private enum PreviewSnapshotRenderer {
         guard settingsShot("member", section: .member),
               settingsShot("member-dark", section: .member, dark: true),
               settingsShot("member-browser", section: .member, { $0.member.pose(.signingIn) }),
-              settingsShot("member-digits", section: .member, { $0.member.pose(.signedIn, keyStep: .digits("241257"), member: account(active: true)) }),
-              settingsShot("member-asking", section: .member, { $0.member.pose(.signedIn, keyStep: .asking, member: account(active: true)) }),
+              settingsShot("member-digits", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.digits("241257")), member: account(active: true)) }),
+              settingsShot("member-asking", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.waiting), member: account(active: true)) }),
               settingsShot("member-idle-dark", section: .member, dark: true, { $0.member.pose(.signedIn, provider: .google, keyStep: .idle, member: account(active: true)) }),
-              settingsShot("member-no-phone", section: .member, { $0.member.pose(.signedIn, keyStep: .nobodyHasOne, member: account(active: true)) }),
+              settingsShot("member-no-phone", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.nobodyHasOne), member: account(active: true)) }),
               settingsShot("member-none", section: .member, {
                   $0.member.pose(.signedIn, provider: .google, keyStep: .idle, member: .init(accountId: "", keyId: nil, membership: .init(active: false, until: nil, sources: []), devices: account(active: true).devices))
               }),

@@ -34,7 +34,8 @@ pub use cloud_asr::{
     MAX_AUDIO_BYTES,
 };
 pub use cloud_client::{
-    CloudClient, CloudDevice, CloudEvents, CloudFailure, CloudMember, CloudMembership, CloudMembershipSource, CloudLogin, KeyAnswer,
+    CloudClient, CloudDevice, CloudEvents, CloudFailure, CloudLogin, CloudMember, CloudMembership, CloudMembershipSource, CloudNews, KeyAnswer,
+    WaitingDevice,
 };
 pub use common_words::{CommonWords, WordKind};
 pub use diff::{merging_toggle, DiffSegment, DiffSegmentKind, TextDiff};

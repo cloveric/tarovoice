@@ -122,7 +122,7 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, news: Arc<watch::Sen
     if request == "GET /v1/events" && status == 200 {
         stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n: hello\n\n").await.ok()?;
         while news.changed().await.is_ok() {
-            stream.write_all(b"event: changed\ndata: {}\n\n").await.ok()?;
+            stream.write_all(b"event: change\ndata: 1\n\n").await.ok()?;
         }
         return None;
     }
@@ -195,6 +195,37 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
             state.waiting = None;
             (204, Value::Null)
         }
+        "PUT /v1/key" if state.key_id.as_ref().is_some_and(|id| body["keyId"] != **id) => (409, json!({ "error": "key_exists" })),
+        "PUT /v1/key" | "POST /v1/key/reset" => {
+            (state.key_id, state.recovery) = (body["keyId"].as_str().map(Into::into), body["recovery"].as_str().map(Into::into));
+            if request.starts_with("POST") {
+                state.records.clear();
+            }
+            (204, Value::Null)
+        }
+        "GET /v1/key/requests" => match &state.waiting {
+            Some(waiting) if waiting["sealed"].is_null() => {
+                let answered = if waiting["answer"].is_null() { "no" } else { "here" };
+                (200, json!({ "requests": [{ "deviceId": "other", "name": "PC", "platform": "windows", "commitment": waiting["commitment"], "answered": answered,
+                    "publicKey": waiting["publicKey"], "number": waiting["number"] }] }))
+            }
+            _ => (200, json!({ "requests": [] })),
+        },
+        "POST /v1/key/requests/other/answer" | "POST /v1/key/requests/other/approve" => {
+            let key_id = json!(state.key_id);
+            let waiting = state.waiting.as_mut().unwrap();
+            if request.ends_with("answer") {
+                waiting["answer"] = body["answer"].clone();
+            } else {
+                (waiting["sealed"], waiting["keyId"]) = (body["sealed"].clone(), key_id);
+            }
+            (204, Value::Null)
+        }
+        "POST /v1/membership/purchases" => {
+            state.active = true;
+            (200, json!({ "active": true, "until": "2099-01-01T00:00:00.000Z", "sources": [{ "source": body["store"], "until": "2099-01-01T00:00:00.000Z", "renews": true, "active": true }] }))
+        }
+        "DELETE /v1/me" => (204, Value::Null),
         "GET /v1/key/request" => (404, json!({ "error": "no_request" })),
         "GET /v1/key/recovery" => match &state.recovery {
             Some(recovery) => (200, json!({ "keyId": state.key_id, "recovery": recovery })),

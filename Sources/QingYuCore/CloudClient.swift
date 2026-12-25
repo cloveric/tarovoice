@@ -168,7 +168,51 @@ public struct CloudClient: Sendable {
         return try AccountKey(wrapped: wrapped, recoveryCode: recoveryCode)
     }
 
+    // MARK: Handing the key on, on a device that has it
+
+    /// Another device of the owner that waits for the key.
+    public struct Waiting: Decodable, Equatable, Identifiable, Sendable {
+        public enum Answered: String, Decodable, Sendable { case no, here, elsewhere }
+        public var deviceId, name, platform, commitment: String
+        public var answered: Answered
+        public var publicKey, number: String?
+        public var id: String { deviceId }
+
+        /// What it shows after it got the answer.
+        public var shown: KeyRequest.Shown? {
+            guard let publicKey = publicKey.flatMap(Data.init(base64URL:)), let number = number.flatMap(Data.init(base64URL:)) else { return nil }
+            return KeyRequest.Shown(publicKey: publicKey, number: number)
+        }
+    }
+    private struct Requests: Decodable { var requests: [Waiting] }
+
+    public func waiting(token: String) async throws -> [Waiting] { (try read(await send(request("GET", "/v1/key/requests", token: token))) as Requests).requests }
+    public func answer(_ grant: KeyRequest.Grant, _ device: String, token: String) async throws {
+        _ = try await send(request("POST", "/v1/key/requests/\(device)/answer", token: token, body: ["answer": grant.answer.base64URL]))
+    }
+    public func approve(_ sealed: Data, _ device: String, token: String) async throws {
+        _ = try await send(request("POST", "/v1/key/requests/\(device)/approve", token: token, body: ["sealed": sealed.base64URL]))
+    }
+
+    private struct NewKey: Encodable { var keyId, recovery: String }
+    /// The first device names the key. With the same key again: a new recovery code, and the old one is good for nothing.
+    public func setKey(_ key: AccountKey, recoveryCode: String, token: String) async throws {
+        _ = try await send(request("PUT", "/v1/key", token: token, body: NewKey(keyId: key.id, recovery: key.wrapped(with: recoveryCode).base64URL)))
+    }
+    /// All devices and the recovery code are gone. Everything on the server goes, and the other devices are signed out.
+    public func startOver(with key: AccountKey, recoveryCode: String, token: String) async throws {
+        _ = try await send(request("POST", "/v1/key/reset", token: token, body: NewKey(keyId: key.id, recovery: key.wrapped(with: recoveryCode).base64URL)))
+    }
+
     // MARK: Signed in
+
+    private struct Purchases: Encodable { var store: String; var purchases: [String] }
+    /// What the store signed. The server looks at the signature, not at who brings it.
+    public func bring(_ purchases: [String], from store: String, token: String) async throws -> CloudMember.Membership {
+        try read(await send(request("POST", "/v1/membership/purchases", token: token, body: Purchases(store: store, purchases: purchases))))
+    }
+
+    public func deleteAccount(token: String) async throws { _ = try await send(request("DELETE", "/v1/me", token: token)) }
 
     public func member(token: String) async throws -> CloudMember { try read(await send(request("GET", "/v1/me", token: token))) }
 
@@ -195,16 +239,25 @@ public struct CloudClient: Sendable {
         try read(await send(request("POST", "/v1/sync", token: token, body: Push(keyId: keyID, changes: changes))))
     }
 
-    /// Says when another device changed something. Ends when the connection does.
-    public func changes(token: String) -> AsyncThrowingStream<Void, Error> {
+    public enum News: Sendable {
+        case changed
+        /// A device asks for the key, or got it.
+        case keyRequest
+    }
+    /// Says when another device did something, and once at the start. Ends when the connection does.
+    public func news(token: String) -> AsyncThrowingStream<News, Error> {
         AsyncThrowingStream { stream in
             let task = Task {
                 do {
                     let (lines, response) = try await streams.bytes(for: request("GET", "/v1/events", token: token))
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else { throw CloudFailure(status: status, code: "unknown") }
-                    stream.yield()
-                    for try await line in lines.lines where line.hasPrefix("data:") { stream.yield() }
+                    stream.yield(.changed)
+                    var news = News.changed
+                    for try await line in lines.lines {
+                        if line.hasPrefix("event:") { news = line.hasSuffix("request") ? .keyRequest : .changed }
+                        if line.hasPrefix("data:") { stream.yield(news) }
+                    }
                     stream.finish()
                 } catch { stream.finish(throwing: error) }
             }

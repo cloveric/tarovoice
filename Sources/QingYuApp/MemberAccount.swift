@@ -60,13 +60,7 @@ struct KeychainMemberVault: MemberVault {
 @MainActor final class MemberAccount: ObservableObject {
     enum Phase: Equatable { case signedOut, signingIn, signedIn }
     /// How far this computer is with getting the key.
-    enum KeyStep: Equatable {
-        case idle, asking
-        /// The owner compares them with the ones on the phone.
-        case digits(String)
-        /// 清语 was never opened as a member on a phone.
-        case nobodyHasOne
-    }
+    enum KeyStep: Equatable { case idle, asking(CloudClient.Asking) }
     enum Problem: Equatable { case offline, outdated, signInFailed, signedOutElsewhere, noKeychain, unreadable, notSaved, other(String) }
 
     /// Where 清语 Cloud answers.
@@ -202,7 +196,7 @@ struct KeychainMemberVault: MemberVault {
                             await self?.refresh()
                         }
                     }
-                    do { for try await _ in client.changes(token: login.token) { syncSoon(after: 0) } } catch {}
+                    do { for try await news in client.news(token: login.token) where news == .changed { syncSoon(after: 0) } } catch {}
                     timer.cancel()
                 }
                 pause = began.timeIntervalSinceNow < -30 ? 2 : min(pause * 2, 60)
@@ -220,7 +214,7 @@ struct KeychainMemberVault: MemberVault {
             keyStep = .idle
             return
         }
-        engine = SyncEngine(client: client, token: login.token, key: key, accountID: login.accountID, device: Self.device.name, store: store)
+        engine = SyncEngine(CloudSession(client: client, token: login.token, key: key, device: Self.device.name), accountID: login.accountID, store: store)
         keyStep = nil
     }
 
@@ -232,10 +226,10 @@ struct KeychainMemberVault: MemberVault {
         asksByItself = false
         asking?.cancel()
         problem = nil
-        keyStep = .asking
+        keyStep = .asking(.waiting)
         asking = Task { [weak self] in
             do {
-                let key = try await self?.waitForKey(client, login)
+                let key = try await client.askForKey(accountID: login.accountID, deviceID: login.deviceID, token: login.token) { self?.keyStep = .asking($0) }
                 try Task.checkCancellation()
                 guard let self, self.login == login else { return }
                 if let key { try take(key) } else { keyStep = .idle }
@@ -244,43 +238,6 @@ struct KeychainMemberVault: MemberVault {
                 keyStep = .idle
                 show(error)
             }
-        }
-    }
-
-    private func waitForKey(_ client: CloudClient, _ login: MemberLogin) async throws -> AccountKey? {
-        var request = KeyRequest(accountID: login.accountID, deviceID: login.deviceID), shown: KeyRequest.Shown?
-        var pause = 5.0
-        while true {
-            do { try await client.requestKey(request.commitment, token: login.token); break }
-            catch let failure as CloudFailure where failure == .offline || failure.code == "no_key" {
-                if failure != .offline { keyStep = .nobodyHasOne }
-                try await Task.sleep(for: .seconds(pause))
-                pause = min(pause * 1.2, 60)
-            }
-        }
-        keyStep = .asking
-        while true {
-            try await Task.sleep(for: .seconds(2))
-            do {
-                guard let answer = try await client.keyAnswer(token: login.token) else { return nil }
-                if let sealed = answer.sealed {
-                    guard let sealed = Data(base64URL: sealed) else { throw SyncError.unknownFormat }
-                    let key = try request.receive(sealed)
-                    guard key.id == answer.keyId else { throw SyncError.notTheDevice }
-                    try? await client.endKeyRequest(token: login.token)
-                    return key
-                }
-                if shown == nil, let number = answer.answer {
-                    guard let number = Data(base64URL: number) else { throw SyncError.unknownFormat }
-                    let (own, digits) = try request.reveal(answer: number)
-                    shown = own
-                    // Again below, should this one get lost.
-                    try await client.reveal(own, token: login.token)
-                    keyStep = .digits(digits)
-                } else if let own = shown, keyStep == .asking {
-                    try await client.reveal(own, token: login.token)
-                }
-            } catch let failure as CloudFailure where failure == .offline { continue }
         }
     }
 
@@ -408,7 +365,7 @@ struct KeychainMemberVault: MemberVault {
                 let outcome = try await engine.run(lexicon: settings.syncLexicon, sends: isActive)
                 if outcome.changedLexicon { onLexiconChange() }
                 guard self.engine === engine else { return }
-                if first, settings.syncClipboard { clips = try await engine.clips() }
+                if first, settings.syncClipboard { clips = try await engine.session.clips() }
                 else { take(outcome) }
                 lastSync = Date()
                 problem = nil
@@ -463,7 +420,7 @@ struct KeychainMemberVault: MemberVault {
     private func share(_ text: String) {
         guard let engine, isActive, settings.syncClipboard, text.utf8.count <= SharedClip.longest else { return }
         Task {
-            do { show(try await engine.share(text)) } catch { show(error) }
+            do { show(try await engine.session.share(text)) } catch { show(error) }
         }
     }
 
@@ -485,7 +442,7 @@ struct KeychainMemberVault: MemberVault {
     func remove(_ clip: SharedClip) {
         guard let engine else { return }
         clips.removeAll { $0.id == clip.id }
-        Task { do { try await engine.remove(clip) } catch { show(error) } }
+        Task { do { try await engine.session.remove(clip) } catch { show(error) } }
     }
 
     /// For pictures and tests of the page.

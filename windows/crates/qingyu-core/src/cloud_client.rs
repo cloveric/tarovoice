@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -9,7 +10,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::models::EngineEndpoint;
-use crate::sync_keys::{from_base64_url, to_base64_url, ShownKey, SyncCollection, SyncDevice, WebSignIn};
+use crate::sync_keys::{from_base64_url, to_base64_url, KeyGrant, ShownKey, SyncCollection, SyncDevice, WebSignIn};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("{status} {code}")]
@@ -103,6 +104,35 @@ pub struct KeyAnswer {
     pub answer: Option<String>,
     pub sealed: Option<String>,
     pub key_id: Option<String>,
+}
+
+/// Another device of the owner that waits for the key.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingDevice {
+    pub device_id: String,
+    pub name: String,
+    pub platform: String,
+    pub commitment: String,
+    /// `no`, `here` or `elsewhere`.
+    pub answered: String,
+    pub public_key: Option<String>,
+    pub number: Option<String>,
+}
+
+impl WaitingDevice {
+    /// What it shows after it got the answer.
+    pub fn shown(&self) -> Option<ShownKey> {
+        let part = |text: &Option<String>| from_base64_url(text.as_deref()?)?.try_into().ok();
+        Some(ShownKey { public_key: part(&self.public_key)?, number: part(&self.number)? })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudNews {
+    Changed,
+    /// A device asks for the key, or got it.
+    KeyRequest,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -231,7 +261,59 @@ impl CloudClient {
         from_base64_url(&found.recovery).ok_or_else(|| CloudFailure::unknown(0))
     }
 
+    // MARK: Handing the key on, on a device that has it
+
+    /// Who waits for the key.
+    pub async fn waiting(&self, token: &str) -> Result<Vec<WaitingDevice>, CloudFailure> {
+        #[derive(Deserialize)]
+        struct Requests {
+            requests: Vec<WaitingDevice>,
+        }
+        let found: Requests = Self::read(Self::send(self.request(&self.quick, Method::GET, "/v1/key/requests", Some(token))).await?).await?;
+        Ok(found.requests)
+    }
+
+    pub async fn answer(&self, grant: &KeyGrant, device: &str, token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "answer": to_base64_url(&grant.answer) });
+        Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{device}/answer"), Some(token)).json(&body)).await?;
+        Ok(())
+    }
+
+    pub async fn approve(&self, sealed: &[u8], device: &str, token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "sealed": to_base64_url(sealed) });
+        Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{device}/approve"), Some(token)).json(&body)).await?;
+        Ok(())
+    }
+
+    /// The first device names the key. With the same key again: a new recovery code, and the old one is good for nothing.
+    /// `wrapped`: the key, locked with the recovery code.
+    pub async fn set_key(&self, key_id: &str, wrapped: &[u8], token: &str) -> Result<(), CloudFailure> {
+        self.name_key(Method::PUT, "/v1/key", key_id, wrapped, token).await
+    }
+
+    /// All devices and the recovery code are gone. Everything on the server goes, and the other devices are signed out.
+    pub async fn start_over(&self, key_id: &str, wrapped: &[u8], token: &str) -> Result<(), CloudFailure> {
+        self.name_key(Method::POST, "/v1/key/reset", key_id, wrapped, token).await
+    }
+
+    async fn name_key(&self, method: Method, path: &str, key_id: &str, wrapped: &[u8], token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "keyId": key_id, "recovery": to_base64_url(wrapped) });
+        Self::send(self.request(&self.quick, method, path, Some(token)).json(&body)).await?;
+        Ok(())
+    }
+
     // MARK: Signed in
+
+    /// What the store signed. The server asks the store, not the one who brings it.
+    pub async fn bring(&self, purchases: &[String], store: &str, token: &str) -> Result<CloudMembership, CloudFailure> {
+        let body = serde_json::json!({ "store": store, "purchases": purchases });
+        Self::read(Self::send(self.request(&self.quick, Method::POST, "/v1/membership/purchases", Some(token)).json(&body)).await?).await
+    }
+
+    pub async fn delete_account(&self, token: &str) -> Result<(), CloudFailure> {
+        Self::send(self.request(&self.quick, Method::DELETE, "/v1/me", Some(token))).await?;
+        Ok(())
+    }
 
     pub async fn member(&self, token: &str) -> Result<CloudMember, CloudFailure> {
         Self::read(Self::send(self.request(&self.quick, Method::GET, "/v1/me", Some(token))).await?).await
@@ -255,35 +337,40 @@ impl CloudClient {
         Self::read(Self::send(self.request(&self.quick, Method::POST, "/v1/sync", Some(token)).json(&body)).await?).await
     }
 
-    /// Says when another device changed something.
+    /// Says when another device did something.
     pub async fn events(&self, token: &str) -> Result<CloudEvents, CloudFailure> {
         let response = Self::send(self.request(&self.streams, Method::GET, "/v1/events", Some(token))).await?;
-        Ok(CloudEvents { response, line: Vec::new() })
+        Ok(CloudEvents { response, line: Vec::new(), news: CloudNews::Changed, waiting: VecDeque::new() })
     }
 }
 
 pub struct CloudEvents {
     response: Response,
     line: Vec<u8>,
+    news: CloudNews,
+    waiting: VecDeque<CloudNews>,
 }
 
 impl CloudEvents {
     /// Waits for the next one. `None` when the connection ends.
-    pub async fn next(&mut self) -> Option<()> {
-        while let Ok(Some(chunk)) = self.response.chunk().await {
-            let mut new = false;
+    pub async fn next(&mut self) -> Option<CloudNews> {
+        loop {
+            if let Some(news) = self.waiting.pop_front() {
+                return Some(news);
+            }
+            let chunk = self.response.chunk().await.ok()??;
             for byte in chunk {
                 if byte != b'\n' {
                     self.line.push(byte);
                     continue;
                 }
-                new |= self.line.starts_with(b"data:");
+                if self.line.starts_with(b"event:") {
+                    self.news = if self.line.ends_with(b"request") { CloudNews::KeyRequest } else { CloudNews::Changed };
+                } else if self.line.starts_with(b"data:") && self.waiting.back() != Some(&self.news) {
+                    self.waiting.push_back(self.news);
+                }
                 self.line.clear();
             }
-            if new {
-                return Some(());
-            }
         }
-        None
     }
 }

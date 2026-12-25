@@ -14,8 +14,51 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
     public static let longest = 60_000
 }
 
-/// Brings the lexicon of this device and of the owner's other devices together, and hands copied text around.
-/// One call at a time.
+/// A device that is signed in and has the key. Hands copied text around.
+public struct CloudSession: Sendable {
+    public let client: CloudClient
+    public let token: String
+    public let key: AccountKey
+    /// Its name.
+    public let device: String
+
+    public init(client: CloudClient, token: String, key: AccountKey, device: String) { (self.client, self.token, self.key, self.device) = (client, token, key, device) }
+
+    private struct ClipValue: Codable { var text: String; var at: Int; var from: String }
+
+    func read(_ record: RemoteRecord) -> SharedClip? {
+        guard let blob = record.blob.flatMap({ Data(base64URL: $0) }), let text = try? key.decrypt(blob, .clipboard, id: record.id),
+              let value = try? JSONDecoder().decode(ClipValue.self, from: text) else { return nil }
+        return SharedClip(id: record.id, text: value.text, at: Date(timeIntervalSince1970: Double(value.at) / 1000), from: value.from)
+    }
+
+    /// The last things that were copied, newest first. They are not kept on the disk.
+    public func clips() async throws -> [SharedClip] {
+        var all: [SharedClip] = [], since = 0
+        while true {
+            let page = try await client.pull(since: since, only: .clipboard, full: since > 0, token: token)
+            all += page.records.compactMap(read)
+            since = page.seq
+            if !page.more { return all.reversed() }
+        }
+    }
+
+    /// The same text again only moves to the front.
+    public func share(_ text: String) async throws -> SharedClip {
+        let clip = SharedClip(id: key.recordID(.clipboard, [text]), text: text, at: Date(), from: device)
+        let value = try JSONEncoder().encode(ClipValue(text: text, at: Int(clip.at.timeIntervalSince1970 * 1000), from: device))
+        try await push(clip.id, key.encrypt(value, .clipboard, id: clip.id).base64URL)
+        return clip
+    }
+
+    public func remove(_ clip: SharedClip) async throws { try await push(clip.id, nil) }
+
+    private func push(_ id: String, _ blob: String?) async throws {
+        _ = try await client.push([SyncChange(collection: .clipboard, id: id, base: 0, blob: blob)], keyID: key.id, token: token)
+    }
+}
+
+/// Brings the lexicon of this device and of the owner's other devices together. One call at a time.
 @MainActor public final class SyncEngine {
     public enum Halt: Error, Equatable {
         /// More than half of the words are gone here. Only the owner knows whether that was on purpose.
@@ -31,18 +74,19 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
         public var removedClips: Set<String> = []
     }
 
-    private let client: CloudClient
-    private let token: String
-    private let key: AccountKey
-    private let device: String
+    public let session: CloudSession
+    private var client: CloudClient { session.client }
+    private var token: String { session.token }
+    private var key: AccountKey { session.key }
     private let store: LexiconStore
     private let file: URL
     private var sync: LexiconSync
     /// The owner said that the words may go everywhere.
     public var deletionsAreMeant = false
 
-    public init(client: CloudClient, token: String, key: AccountKey, accountID: String, device: String, store: LexiconStore) {
-        (self.client, self.token, self.key, self.device, self.store) = (client, token, key, device, store)
+    public init(_ session: CloudSession, accountID: String, store: LexiconStore) {
+        (self.session, self.store) = (session, store)
+        let key = session.key
         file = store.dataDirectory.appendingPathComponent("sync.json")
         let account = "\(accountID) \(key.id)"
         let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(SyncState.self, from: $0) }
@@ -106,7 +150,7 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
             seen?.formUnion(page.records.map(\.id))
             if lexicon { try take(page.records, &outcome) }
             for record in page.records where record.collection == SyncCollection.clipboard.rawValue {
-                if let clip = read(record) { outcome.clips.append(clip) } else { outcome.removedClips.insert(record.id) }
+                if let clip = session.read(record) { outcome.clips.append(clip) } else { outcome.removedClips.insert(record.id) }
             }
             since = page.seq
             if !page.more { break }
@@ -132,39 +176,5 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
             outcome.changedLexicon = true
         }
         sync = next
-    }
-
-    // MARK: Clipboard
-
-    private struct ClipValue: Codable { var text: String; var at: Int; var from: String }
-
-    private func read(_ record: RemoteRecord) -> SharedClip? {
-        guard let blob = record.blob.flatMap({ Data(base64URL: $0) }), let text = try? key.decrypt(blob, .clipboard, id: record.id),
-              let value = try? JSONDecoder().decode(ClipValue.self, from: text) else { return nil }
-        return SharedClip(id: record.id, text: value.text, at: Date(timeIntervalSince1970: Double(value.at) / 1000), from: value.from)
-    }
-
-    /// The last things that were copied, newest first. They are not kept on the disk.
-    public func clips() async throws -> [SharedClip] {
-        var all: [SharedClip] = [], since = 0
-        while true {
-            let page = try await client.pull(since: since, only: .clipboard, full: since > 0, token: token)
-            all += page.records.compactMap(read)
-            since = page.seq
-            if !page.more { return all.reversed() }
-        }
-    }
-
-    /// The same text again only moves to the front.
-    public func share(_ text: String) async throws -> SharedClip {
-        let clip = SharedClip(id: key.recordID(.clipboard, [text]), text: text, at: Date(), from: device)
-        let value = try JSONEncoder().encode(ClipValue(text: text, at: Int(clip.at.timeIntervalSince1970 * 1000), from: device))
-        let blob = try key.encrypt(value, .clipboard, id: clip.id).base64URL
-        _ = try await client.push([SyncChange(collection: .clipboard, id: clip.id, base: 0, blob: blob)], keyID: key.id, token: token)
-        return clip
-    }
-
-    public func remove(_ clip: SharedClip) async throws {
-        _ = try await client.push([SyncChange(collection: .clipboard, id: clip.id, base: 0, blob: nil)], keyID: key.id, token: token)
     }
 }

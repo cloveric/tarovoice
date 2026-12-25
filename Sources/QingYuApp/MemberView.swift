@@ -154,21 +154,21 @@ struct MemberView: View {
                     Text(keyHint(step)).font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 switch step {
-                case .digits(let digits):
+                case .asking(.digits(let digits)):
                     Text(digits.prefix(3) + " " + digits.suffix(3))
                         .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(QingYuTheme.ink)
                         .padding(.horizontal, 24).padding(.vertical, 12)
                         .background(QingYuTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .accessibilityLabel(digits.map(String.init).joined(separator: " "))
-                case .asking, .nobodyHasOne:
+                case .asking:
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
                         Text(uiText("正在等手机…")).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary)
                     }
                 case .idle: mainButton(uiText("向手机请求")) { member.askForKey() }
                 }
-                if step != .nobodyHasOne { recovery }
+                if step != .asking(.nobodyHasOne) { recovery }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -177,9 +177,9 @@ struct MemberView: View {
     private func keyHint(_ step: MemberAccount.KeyStep) -> String {
         switch step {
         case .idle: uiText("你的词库是加密的，要由手机把钥匙交给这台电脑。")
-        case .asking: uiText("在手机上打开清语，两边会出现同样的 6 位数字。")
-        case .digits: uiText("手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。")
-        case .nobodyHasOne: uiText("这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。")
+        case .asking(.waiting): uiText("在手机上打开清语，两边会出现同样的 6 位数字。")
+        case .asking(.digits): uiText("手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。")
+        case .asking(.nobodyHasOne): uiText("这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。")
         }
     }
 

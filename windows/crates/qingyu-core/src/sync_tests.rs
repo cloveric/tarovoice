@@ -7,7 +7,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::cloud_client::{CloudClient, CloudFailure};
+use crate::cloud_client::{CloudClient, CloudFailure, CloudNews};
 use crate::fake_cloud::{FakeCloud, Record};
 use crate::models::{AppSettings, AssociationRule, AssociationSource, LexiconEntry};
 use crate::store::LexiconStore;
@@ -605,6 +605,48 @@ async fn a_word_has_the_same_number_as_on_the_mac() {
     assert!(cloud.state().records.contains_key(&format!("lexicon {id}")));
 }
 
+/// Both roles, over the wire.
+#[tokio::test]
+async fn the_phone_makes_the_key_and_lets_a_computer_in() {
+    let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
+    let (client, code) = (CloudClient::new(&cloud.base).unwrap(), AccountKey::new_recovery_code());
+    let mut asking = KeyRequest::new("account", "other");
+    assert_eq!(client.request_key(&asking.commitment(), "pc").await.unwrap_err().code, "no_key");
+    client.set_key(key.id(), &key.wrapped(&code).unwrap(), "phone").await.unwrap();
+    assert_eq!(AccountKey::unwrapped(&client.recovery("pc").await.unwrap(), &code).unwrap().bytes(), key.bytes());
+    let other = AccountKey::generate();
+    assert_eq!(client.set_key(other.id(), &other.wrapped(&code).unwrap(), "phone").await.unwrap_err().code, "key_exists");
+
+    client.request_key(&asking.commitment(), "pc").await.unwrap();
+    let new = client.waiting("phone").await.unwrap().remove(0);
+    assert_eq!((new.name.as_str(), new.answered.as_str(), new.shown()), ("PC", "no", None));
+    let grant = KeyGrant::new("account", &new.device_id, &from_base64_url(&new.commitment).unwrap());
+    client.answer(&grant, &new.device_id, "phone").await.unwrap();
+    let answer = client.key_answer("pc").await.unwrap().unwrap().answer.unwrap();
+    let (shown, digits) = asking.reveal(&from_base64_url(&answer).unwrap()).unwrap();
+    client.reveal(&shown, "pc").await.unwrap();
+    let waiting = client.waiting("phone").await.unwrap().remove(0);
+    let shown = waiting.shown().unwrap();
+    assert_eq!((waiting.answered.as_str(), grant.digits(&shown).unwrap()), ("here", digits));
+    client.approve(&grant.seal(&key, &shown).unwrap(), &new.device_id, "phone").await.unwrap();
+    let sealed = client.key_answer("pc").await.unwrap().unwrap().sealed.unwrap();
+    assert_eq!(asking.receive(&from_base64_url(&sealed).unwrap()).unwrap().bytes(), key.bytes());
+    assert_eq!(client.waiting("phone").await.unwrap(), []);
+    // Nobody has the key or the code any more.
+    client.start_over(other.id(), &other.wrapped("0000-0000-0000-0000-0000-0000-0001").unwrap(), "phone").await.unwrap();
+    assert!(AccountKey::unwrapped(&client.recovery("pc").await.unwrap(), &code).is_err());
+}
+
+#[tokio::test]
+async fn a_purchase_opens_the_membership() {
+    let cloud = FakeCloud::start().await;
+    cloud.state().active = false;
+    let client = CloudClient::new(&cloud.base).unwrap();
+    let now = client.bring(&["token".into()], "play_store", "phone").await.unwrap();
+    assert!(now.active && now.sources[0].source == "play_store");
+    client.delete_account("phone").await.unwrap();
+}
+
 #[tokio::test]
 async fn nobody_answers() {
     let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
@@ -621,7 +663,7 @@ async fn another_device_changed_something() {
     let mut events = client.events("token").await.unwrap();
     for _ in 0..2 {
         cloud.tell();
-        assert_eq!(events.next().await, Some(()));
+        assert_eq!(events.next().await, Some(CloudNews::Changed));
     }
     cloud.state().active = false;
     assert_eq!(client.events("token").await.err().unwrap().status, 402);
