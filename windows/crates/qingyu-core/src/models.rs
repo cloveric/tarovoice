@@ -550,6 +550,19 @@ pub enum AssociationSource {
 }
 
 impl AssociationSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Builtin => "builtin",
+            Self::Custom => "custom",
+            Self::Lexicon => "lexicon",
+            Self::History => "history",
+        }
+    }
+
+    pub fn from_raw(raw: &str) -> Option<Self> {
+        [Self::Builtin, Self::Custom, Self::Lexicon, Self::History].into_iter().find(|source| source.as_str() == raw)
+    }
+
     pub fn label(self) -> String {
         match self {
             Self::Builtin => ui_text("内置"),
@@ -1948,6 +1961,12 @@ pub struct AppSettings {
     pub learn_from_edits: bool,
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     pub fix_sound_alikes: bool,
+    /// Only with a membership: words and associations are the same on all of the owner's devices.
+    pub sync_lexicon: bool,
+    /// Copied text goes to the owner's other devices. Off until the owner wants it.
+    pub sync_clipboard: bool,
+    /// Text copied on another device is ready to paste here.
+    pub take_remote_clipboard: bool,
     pub restore_clipboard: bool,
     pub terminal_paste: TerminalPaste,
     pub guard_focus_change: bool,
@@ -2028,6 +2047,9 @@ impl Default for AppSettings {
             auto_learn_corrections: false,
             learn_from_edits: true,
             fix_sound_alikes: true,
+            sync_lexicon: true,
+            sync_clipboard: false,
+            take_remote_clipboard: true,
             restore_clipboard: true,
             terminal_paste: TerminalPaste::default(),
             guard_focus_change: true,
@@ -2613,6 +2635,15 @@ impl<'de> Deserialize<'de> for AppSettings {
         }
         if let Some(x) = decode_field(obj, "fixSoundAlikes") {
             s.fix_sound_alikes = x;
+        }
+        if let Some(x) = decode_field(obj, "syncLexicon") {
+            s.sync_lexicon = x;
+        }
+        if let Some(x) = decode_field(obj, "syncClipboard") {
+            s.sync_clipboard = x;
+        }
+        if let Some(x) = decode_field(obj, "takeRemoteClipboard") {
+            s.take_remote_clipboard = x;
         }
         if let Some(x) = decode_field(obj, "restoreClipboard") {
             s.restore_clipboard = x;

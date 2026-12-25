@@ -1,5 +1,6 @@
 pub mod asr;
 pub mod cloud_asr;
+pub mod cloud_client;
 pub mod common_words;
 pub mod dictation_action;
 pub mod diff;
@@ -11,6 +12,7 @@ pub mod hud_position;
 pub mod i18n;
 mod i18n_windows;
 pub mod learned;
+mod lexicon_sync;
 pub mod local_install;
 pub mod models;
 pub mod pinyin;
@@ -21,6 +23,8 @@ pub mod rewrite_quality;
 pub mod scene;
 mod sound_alike;
 pub mod store;
+pub mod sync_engine;
+pub mod sync_keys;
 pub mod update_check;
 
 pub use asr::{ASRClient, ASRClientFactory, ASRProvider, BoxFuture, LocalQwenASRClient};
@@ -28,6 +32,9 @@ pub use cloud_asr::{
     AliyunQwenASRClient, CloudASRSupport, DeepgramASRClient, GoogleCloudSTTASRClient,
     GoogleGeminiASRClient, OpenAICompatibleASRClient, VolcengineDoubaoASRClient, WavPcm16Info,
     MAX_AUDIO_BYTES,
+};
+pub use cloud_client::{
+    CloudClient, CloudDevice, CloudEvents, CloudFailure, CloudMember, CloudMembership, CloudMembershipSource, Pairing, PairingClaim,
 };
 pub use common_words::{CommonWords, WordKind};
 pub use diff::{merging_toggle, DiffSegment, DiffSegmentKind, TextDiff};
@@ -83,6 +90,10 @@ pub use scene::AppSceneDetector;
 pub use store::{
     ImportApplyResult, JsonImportResult, LexiconStore, PendingDraft, StoreSnapshot, HISTORY_CAP,
 };
+pub use sync_engine::{CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
+pub use sync_keys::{
+    from_base64_url, to_base64_url, AccountKey, PairingOffer, PairingRequest, SyncCollection, SyncDevice, SyncError, SyncPlatform,
+};
 pub use dictation_action::{DictationAction, DictationShortcut, TranslationLanguage};
 pub use update_check::{
     check_latest_release, download_and_verify_asset, env_update_api_base, format_byte_size,
@@ -93,5 +104,9 @@ pub use update_check::{
 
 #[cfg(test)]
 mod auto_learn_tests;
+#[cfg(test)]
+mod fake_cloud;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;

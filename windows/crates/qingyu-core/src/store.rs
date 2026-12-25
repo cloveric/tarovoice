@@ -85,6 +85,10 @@ pub struct LexiconStore {
     /// Grows with every reported problem, so that a repeated one is noticed too.
     pub persistence_failures: u64,
     pub unreadable_files: HashSet<String>,
+    /// Some words of the file could not be read. Another device may still have them.
+    pub(crate) lost_words: bool,
+    /// Grows when other devices changed the words, so that what is shown and what can be undone follow.
+    pub synced_changes: u64,
 }
 
 impl LexiconStore {
@@ -113,6 +117,8 @@ impl LexiconStore {
             last_persistence_error: None,
             persistence_failures: 0,
             unreadable_files: HashSet::new(),
+            lost_words: false,
+            synced_changes: 0,
         };
         store.load_all(seed_if_empty);
         store
@@ -220,6 +226,31 @@ impl LexiconStore {
     pub fn replace_associations(&mut self, new_associations: Vec<AssociationRule>) -> bool {
         self.associations = new_associations;
         self.save_associations()
+    }
+
+    /// Nothing is known about words in a file that cannot be read, so nothing is said to other devices either.
+    pub(crate) fn can_read_words(&self) -> bool {
+        ![ENTRIES_FILE, ASSOCIATIONS_FILE].iter().any(|file| self.unreadable_files.contains(*file))
+    }
+
+    /// What other devices changed. False when it did not reach the disk.
+    pub(crate) fn take_synced(&mut self, entries: Vec<LexiconEntry>, associations: Vec<AssociationRule>) -> bool {
+        if entries != self.entries {
+            if !self.write_json(&entries, ENTRIES_FILE) {
+                return false;
+            }
+            self.entries = entries;
+            self.synced_changes += 1;
+        }
+        if associations != self.associations {
+            if !self.write_json(&associations, ASSOCIATIONS_FILE) {
+                return false;
+            }
+            self.associations = associations;
+            self.synced_changes += 1;
+        }
+        self.lost_words = false;
+        true
     }
 
     // MARK: - Conflict & Duplicate Detection
@@ -1252,6 +1283,7 @@ impl LexiconStore {
             })?;
         fs::write(self.data_directory.join(&backup), &original).ok()?;
         self.unreadable_files.remove(filename);
+        self.lost_words |= [ENTRIES_FILE, ASSOCIATIONS_FILE].contains(&filename);
         let skipped = (total - good.len()).to_string();
         self.persistence_failed(ui_text_fmt(
             "{0} 有 {1} 条无法读取，已跳过。原文件备份为 {2}",
