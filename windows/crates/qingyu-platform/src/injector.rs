@@ -104,7 +104,7 @@ fn caret_matches_undo(current: Option<CaretRange>, want: CaretRange) -> bool {
 }
 
 #[cfg(windows)]
-pub(crate) use imp::{field_reader, mask_alt_menu};
+pub(crate) use imp::{field_reader, mask_alt_menu, WindowsClipboard};
 
 #[cfg(windows)]
 mod imp {
@@ -112,7 +112,7 @@ mod imp {
     use std::sync::{Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
-    use qingyu_core::{ui_text, FocusTarget, TerminalPaste};
+    use qingyu_core::{ui_text, FocusTarget, SharedClip, TerminalPaste};
     use windows::core::{w, Interface, PCWSTR};
     use windows::Win32::Foundation::{
         GetLastError, GlobalFree, HANDLE, HGLOBAL, HWND, RPC_E_CHANGED_MODE,
@@ -123,7 +123,8 @@ mod imp {
     };
     use windows::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardFormatNameW,
-        GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+        GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+        RegisterClipboardFormatW, SetClipboardData,
     };
     use windows::Win32::System::Memory::{
         GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
@@ -152,8 +153,10 @@ mod imp {
         caret_matches_undo, compute_expected_after_caret, runtime_ids_conflict, CaretRange,
         FocusSnapshot, InjectionOutcome,
     };
+    use crate::clipboard::{Clipboard, ClipboardContents, ClipboardMark};
     use crate::win_util::{
-        from_wide_slice, open_process_query_limited, query_process_exe_basename, to_wide,
+        from_wide_slice, open_process_query_limited, process_exe_basename_if_alive,
+        query_process_exe_basename, to_wide,
     };
     use crate::INJECTED_EVENT_MARKER;
 
@@ -164,6 +167,12 @@ mod imp {
     static PENDING_RESTORE: OnceLock<Mutex<Option<(u32, SavedClipboard)>>> = OnceLock::new();
     const MAX_SAVED_BYTES: usize = 64 * 1024 * 1024;
     const MAX_SAVE_TIME: Duration = Duration::from_millis(400);
+
+    /// Held while dictation or the shared clipboard works on the contents, so that neither gets in the way of the other.
+    static IN_USE: Mutex<()> = Mutex::new(());
+
+    /// 清语 put it there itself. 1: dictation takes it away again in a moment.
+    const OWN_TEXT: PCWSTR = w!("TaroVoice Own Text");
 
     fn pending_restore() -> &'static Mutex<Option<(u32, SavedClipboard)>> {
         PENDING_RESTORE.get_or_init(|| Mutex::new(None))
@@ -481,7 +490,11 @@ mod imp {
 
     fn read_clipboard_text() -> Option<String> {
         let _guard = ClipboardGuard::open().ok()?;
-        let bytes = read_open_clipboard(CF_UNICODETEXT.0 as u32, usize::MAX)?;
+        read_open_text(usize::MAX)
+    }
+
+    fn read_open_text(max_bytes: usize) -> Option<String> {
+        let bytes = read_open_clipboard(CF_UNICODETEXT.0 as u32, max_bytes)?;
         let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
         Some(from_wide_slice(&units))
     }
@@ -517,11 +530,6 @@ mod imp {
         Some(Arc::new(saved))
     }
 
-    fn write_clipboard_text_raw(text: &str) -> Result<(), String> {
-        let _guard = ClipboardGuard::open()?;
-        write_open_clipboard(text)
-    }
-
     fn restore_if_unchanged(previous: &SavedClipboard, seq: u32) {
         // Check under the clipboard lock, including after retries to open a busy clipboard.
         if let Ok(_guard) = ClipboardGuard::open() {
@@ -540,18 +548,26 @@ mod imp {
     /// Dictated text that stays on the clipboard for a moment should not pile up in Win+V, sync to
     /// other devices or reach clipboard managers. The marks are documented by Microsoft.
     fn keep_out_of_clipboard_history(temporary: bool) {
-        let mark = |name: PCWSTR, value: &[u8]| {
-            let format = unsafe { RegisterClipboardFormatW(name) };
-            if format != 0 {
-                let _ = set_open_clipboard(format, value);
-            }
-        };
-        let no = 0u32.to_ne_bytes();
-        mark(w!("CanIncludeInClipboardHistory"), &no);
-        mark(w!("CanUploadToCloudClipboard"), &no);
+        mark(w!("CanIncludeInClipboardHistory"), 0);
+        mark(w!("CanUploadToCloudClipboard"), 0);
         if temporary {
-            mark(w!("ExcludeClipboardContentFromMonitorProcessing"), &no);
+            mark(w!("ExcludeClipboardContentFromMonitorProcessing"), 0);
         }
+        mark(OWN_TEXT, temporary.into());
+    }
+
+    fn mark(name: PCWSTR, value: u32) {
+        let format = unsafe { RegisterClipboardFormatW(name) };
+        if format != 0 {
+            let _ = set_open_clipboard(format, &value.to_ne_bytes());
+        }
+    }
+
+    /// Whether the mark is there, and whether it says yes.
+    fn read_mark(name: PCWSTR) -> Option<bool> {
+        let format = unsafe { RegisterClipboardFormatW(name) };
+        unsafe { IsClipboardFormatAvailable(format) }.ok()?;
+        Some(read_open_clipboard(format, 1024).is_some_and(|value| value.iter().any(|byte| *byte != 0)))
     }
 
     fn write_open_clipboard(text: &str) -> Result<(), String> {
@@ -583,11 +599,69 @@ mod imp {
         Ok(())
     }
 
-    pub(super) fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    /// `own`: not something the owner copied, so it stays on this computer.
+    pub(super) fn copy_to_clipboard(text: &str, own: bool) -> Result<(), String> {
         if let Ok(mut g) = pending_restore().lock() {
             *g = None;
         }
-        write_clipboard_text_raw(&super::clipboard_line_endings(text, false))
+        let _guard = ClipboardGuard::open()?;
+        write_open_clipboard(&super::clipboard_line_endings(text, false))?;
+        if own {
+            mark(OWN_TEXT, 0);
+        }
+        Ok(())
+    }
+
+    pub(crate) struct WindowsClipboard;
+
+    impl Clipboard for WindowsClipboard {
+        fn sequence(&self) -> u32 {
+            unsafe { GetClipboardSequenceNumber() }
+        }
+
+        fn read(&self) -> Option<ClipboardContents> {
+            /// Twice the longest text that is shared, in UTF-16.
+            const MAX_BYTES: usize = 4 * SharedClip::LONGEST;
+            let _free = IN_USE.try_lock().ok()?;
+            let _guard = ClipboardGuard::open().ok()?;
+            let there = |name| read_mark(name).is_some();
+            let mark = match read_mark(OWN_TEXT) {
+                Some(true) => ClipboardMark::Borrowed,
+                Some(false) => ClipboardMark::Ours,
+                None if there(w!("ExcludeClipboardContentFromMonitorProcessing"))
+                    || there(w!("Clipboard Viewer Ignore"))
+                    || read_mark(w!("CanIncludeInClipboardHistory")) == Some(false)
+                    || read_mark(w!("CanUploadToCloudClipboard")) == Some(false) =>
+                {
+                    ClipboardMark::Secret
+                }
+                None => ClipboardMark::None,
+            };
+            let (mut text, mut apps) = (None, Vec::new());
+            if mark == ClipboardMark::None {
+                // The program may only write the text now. That counts as a change too.
+                text = read_open_text(MAX_BYTES);
+                let app = |window: HWND| {
+                    let mut pid = 0;
+                    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+                    process_exe_basename_if_alive(pid)
+                };
+                apps.extend(app(unsafe { GetForegroundWindow() }));
+                apps.extend(unsafe { GetClipboardOwner() }.ok().and_then(app));
+            }
+            Some(ClipboardContents { sequence: self.sequence(), mark, text, apps })
+        }
+
+        fn write(&self, text: &str, sequence: u32) -> bool {
+            let Ok(_free) = IN_USE.try_lock() else { return false };
+            let Ok(_guard) = ClipboardGuard::open() else { return false };
+            if self.sequence() != sequence || write_open_clipboard(&super::clipboard_line_endings(text, false)).is_err() {
+                return false;
+            }
+            mark(w!("CanUploadToCloudClipboard"), 0);
+            mark(OWN_TEXT, 0);
+            true
+        }
     }
 
     fn key_input(vk: VIRTUAL_KEY, key_up: bool) -> INPUT {
@@ -666,7 +740,7 @@ mod imp {
         let current = capture_focus();
         let target_snap = if let Some(exp) = expected {
             if exp.is_elevated {
-                let _ = copy_to_clipboard(text);
+                let _ = copy_to_clipboard(text, true);
                 return InjectionOutcome::NoPermission(ui_text(
                     "目标窗口为管理员权限，已复制到剪贴板，请手动 Ctrl+V 粘贴。",
                 ));
@@ -678,7 +752,7 @@ mod imp {
                 return InjectionOutcome::FocusMismatch;
             };
             if cur.is_elevated {
-                let _ = copy_to_clipboard(text);
+                let _ = copy_to_clipboard(text, true);
                 return InjectionOutcome::NoPermission(ui_text(
                     "目标窗口为管理员权限，已复制到剪贴板，请手动 Ctrl+V 粘贴。",
                 ));
@@ -703,7 +777,7 @@ mod imp {
                 return InjectionOutcome::Failed(ui_text("无法获取当前前台窗口"));
             };
             if cur.is_elevated {
-                let _ = copy_to_clipboard(text);
+                let _ = copy_to_clipboard(text, true);
                 return InjectionOutcome::NoPermission(ui_text(
                     "目标窗口为管理员权限，已复制到剪贴板，请手动 Ctrl+V 粘贴。",
                 ));
@@ -717,6 +791,7 @@ mod imp {
         let (shortcut, delay_ms) = super::paste_plan(&target_snap.target.bundle_id, terminal_paste);
         let terminal = delay_ms > super::NORMAL_RESTORE_MS;
         let clip_text = super::clipboard_line_endings(text, terminal);
+        let _in_use = IN_USE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let initial_seq = unsafe { GetClipboardSequenceNumber() };
         let saved = if restore_clipboard {
             let prior = pending_restore()
@@ -746,6 +821,8 @@ mod imp {
             }
             if restore_clipboard {
                 keep_out_of_clipboard_history(true);
+            } else {
+                mark(OWN_TEXT, 0);
             }
         }
         // CloseClipboard finalizes synthesized formats and may bump the sequence.
@@ -926,10 +1003,18 @@ impl TextInjector {
         }
     }
 
+    /// For text that 清语 leaves there by itself. The shared clipboard does not pass it on.
+    pub fn leave_in_clipboard(text: &str) -> Result<(), String> {
+        #[cfg(windows)]
+        return imp::copy_to_clipboard(text, true);
+        #[cfg(not(windows))]
+        Self::copy_to_clipboard(text)
+    }
+
     pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
         #[cfg(windows)]
         {
-            imp::copy_to_clipboard(text)
+            imp::copy_to_clipboard(text, false)
         }
         #[cfg(target_os = "macos")]
         {

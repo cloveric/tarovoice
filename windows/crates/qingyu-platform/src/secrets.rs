@@ -1,5 +1,5 @@
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use qingyu_core::{ASRProviderKind, SecretStore};
 
@@ -283,6 +283,56 @@ impl SecretStore for WindowsCredentialStore {
         #[cfg(not(windows))]
         {
             self.inner.has_llm(preset_id)
+        }
+    }
+}
+
+/// Keeps what this computer needs to stay signed in to 会员与同步, as one text.
+pub enum MemberVault {
+    #[cfg(windows)]
+    CredentialManager,
+    Memory(Mutex<Option<String>>),
+}
+
+#[cfg(windows)]
+const MEMBER_TARGET: &str = "QingYuIME:member";
+
+impl MemberVault {
+    pub fn system() -> Self {
+        #[cfg(windows)]
+        return Self::CredentialManager;
+        #[cfg(not(windows))]
+        Self::memory()
+    }
+
+    pub fn memory() -> Self {
+        Self::Memory(Mutex::new(None))
+    }
+
+    pub fn read(&self) -> Option<String> {
+        match self {
+            #[cfg(windows)]
+            Self::CredentialManager => imp::get_by_target(MEMBER_TARGET),
+            Self::Memory(login) => login.lock().ok()?.clone(),
+        }
+    }
+
+    pub fn save(&self, login: &str) -> Result<(), String> {
+        match self {
+            #[cfg(windows)]
+            Self::CredentialManager => imp::set_by_target(MEMBER_TARGET, login),
+            Self::Memory(saved) => {
+                *saved.lock().map_err(|e| e.to_string())? = Some(login.into());
+                Ok(())
+            }
+        }
+    }
+
+    pub fn delete(&self) {
+        match self {
+            #[cfg(windows)]
+            Self::CredentialManager => drop(imp::delete_by_target(MEMBER_TARGET)),
+            Self::Memory(login) => drop(login.lock().map(|mut login| login.take())),
         }
     }
 }
