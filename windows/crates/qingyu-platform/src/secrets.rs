@@ -288,10 +288,11 @@ impl SecretStore for WindowsCredentialStore {
 }
 
 /// Keeps what this computer needs to stay signed in to 会员与同步, as one text.
+#[derive(Clone)]
 pub enum MemberVault {
     #[cfg(windows)]
     CredentialManager,
-    Memory(Mutex<Option<String>>),
+    Memory(Arc<Mutex<Option<String>>>),
 }
 
 #[cfg(windows)]
@@ -306,7 +307,7 @@ impl MemberVault {
     }
 
     pub fn memory() -> Self {
-        Self::Memory(Mutex::new(None))
+        Self::Memory(Arc::default())
     }
 
     pub fn read(&self) -> Option<String> {

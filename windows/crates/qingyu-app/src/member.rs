@@ -147,6 +147,18 @@ impl MemberAccount {
         clipboard: Option<Arc<dyn Clipboard>>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
+        Self::with_pause(store, runtime, server, vault, clipboard, wake, Duration::from_secs(2))
+    }
+
+    fn with_pause(
+        store: Arc<Mutex<LexiconStore>>,
+        runtime: Handle,
+        server: Option<String>,
+        vault: MemberVault,
+        clipboard: Option<Arc<dyn Clipboard>>,
+        wake: impl Fn() + Send + Sync + 'static,
+        pause: Duration,
+    ) -> Self {
         let data_directory = lock(&store).data_directory.clone();
         Self(Arc::new_cyclic(|inner: &Weak<Inner>| Inner {
             clipboard: clipboard.map(|clipboard| {
@@ -166,7 +178,7 @@ impl MemberAccount {
             marker: data_directory.join(MARKER_FILE),
             data_directory,
             wake: Box::new(wake),
-            pause: Duration::from_secs(2),
+            pause,
             state: Mutex::default(),
             began: Notify::new(),
         }))
@@ -599,3 +611,7 @@ fn show_clips(view: &mut MemberView, all: Option<Vec<SharedClip>>, outcome: Sync
     }
     view.clips.truncate(50);
 }
+
+#[cfg(test)]
+#[path = "member_tests.rs"]
+mod tests;
