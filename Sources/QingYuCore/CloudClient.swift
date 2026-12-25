@@ -194,7 +194,7 @@ public struct CloudClient: Sendable {
 
     public func waiting(token: String) async throws -> [Waiting] { (try read(await send(request("GET", "/v1/key/requests", token: token))) as Requests).requests }
     public func answer(_ grant: KeyRequest.Grant, _ device: String, token: String) async throws {
-        _ = try await send(request("POST", "/v1/key/requests/\(device)/answer", token: token, body: ["answer": grant.answer.base64URL]))
+        _ = try await send(request("POST", "/v1/key/requests/\(device)/answer", token: token, body: ["answer": grant.answer.base64URL, "commitment": grant.commitment.base64URL]))
     }
     public func approve(_ sealed: Data, _ device: String, token: String) async throws {
         _ = try await send(request("POST", "/v1/key/requests/\(device)/approve", token: token, body: ["sealed": sealed.base64URL]))

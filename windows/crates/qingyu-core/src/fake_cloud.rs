@@ -211,6 +211,10 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
             }
             _ => (200, json!({ "requests": [] })),
         },
+        // The new device has asked again since.
+        "POST /v1/key/requests/other/answer" if state.waiting.as_ref().is_none_or(|waiting| waiting["commitment"] != body["commitment"]) => {
+            (404, json!({ "error": "no_request" }))
+        }
         "POST /v1/key/requests/other/answer" | "POST /v1/key/requests/other/approve" => {
             let key_id = json!(state.key_id);
             let waiting = state.waiting.as_mut().unwrap();

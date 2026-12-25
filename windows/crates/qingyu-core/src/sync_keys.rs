@@ -303,7 +303,7 @@ impl KeyRequest {
 /// On the device that has the key.
 pub struct KeyGrant {
     pub answer: [u8; 32],
-    commitment: Vec<u8>,
+    pub(crate) commitment: Vec<u8>,
     about: String,
 }
 

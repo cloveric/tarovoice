@@ -99,7 +99,9 @@ final class FakeCloud: URLProtocol, @unchecked Sendable {
                                       "answered": waiting["answer"] == nil ? "no" : "here", "publicKey": waiting["publicKey"] ?? NSNull(), "number": waiting["number"] ?? NSNull()]
             return (200, text(["requests": [one]]))
         case ("PUT", "/v1/key/request/reveal"), ("POST", "/v1/key/requests/\(waiting?["name"] ?? "")/answer"), ("POST", "/v1/key/requests/\(waiting?["name"] ?? "")/approve"):
-            waiting!.merge(body(request) as! [String: String]) { $1 }
+            let sent = body(request) as! [String: String]
+            if let seen = sent["commitment"], seen != waiting!["commitment"] { return (404, text(["error": "no_request"])) }
+            waiting!.merge(sent) { $1 }
             if parts.path.hasSuffix("/answer") { waiting!["by"] = String(request.value(forHTTPHeaderField: "Authorization")!.dropFirst("Bearer ".count)) }
             return (204, "")
         case ("DELETE", "/v1/key/request"):

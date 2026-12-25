@@ -276,7 +276,7 @@ impl CloudClient {
     }
 
     pub async fn answer(&self, grant: &KeyGrant, device: &str, token: &str) -> Result<(), CloudFailure> {
-        let body = serde_json::json!({ "answer": to_base64_url(&grant.answer) });
+        let body = serde_json::json!({ "answer": to_base64_url(&grant.answer), "commitment": to_base64_url(&grant.commitment) });
         Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{device}/answer"), Some(token)).json(&body)).await?;
         Ok(())
     }

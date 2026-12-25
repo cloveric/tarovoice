@@ -169,7 +169,8 @@ public struct KeyRequest: Sendable {
     /// On the device that has the key.
     public struct Grant: Sendable {
         public let answer: Data
-        private let commitment: Data, about: String
+        let commitment: Data
+        private let about: String
 
         public init(accountID: String, deviceID: String, commitment: Data) {
             (answer, self.commitment, about) = (KeyRequest.newNumber(), commitment, "\(accountID)/\(deviceID)")
