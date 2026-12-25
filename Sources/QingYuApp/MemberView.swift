@@ -1,17 +1,20 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import QingYuCore
 
-/// The owner's account: signing in with the phone, what is shared, and the devices. Nothing is sold here.
+/// The owner's account: signing in, what is shared, and the devices. Nothing is sold here.
 struct MemberView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var member: MemberAccount
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var scheme
+    @State private var typesCode = false
+    @State private var code = ""
+    @State private var codeProblem: String?
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitleBar(uiText("会员与同步")) {
-                if member.phase == .signedIn {
+                if member.phase == .signedIn, member.keyStep == nil {
                     Button(member.syncing ? uiText("正在同步…") : uiText("立即同步")) { Task { await member.refresh() } }
                         .buttonStyle(.bordered)
                         .disabled(member.syncing)
@@ -22,8 +25,7 @@ struct MemberView: View {
                     PageSubtitle(uiText("手机和电脑用同一份词库，在一台设备上复制，到另一台就能粘贴。"))
                     if let text = problemText { notice(text, icon: "exclamationmark.triangle.fill") }
                     switch member.phase {
-                    case .signedOut: signedOut
-                    case .pairing(let code, let link): pairing(code, link)
+                    case .signedOut, .signingIn: signedOut
                     case .signedIn: signedIn
                     }
                 }
@@ -35,9 +37,10 @@ struct MemberView: View {
     private var problemText: String? {
         switch member.problem {
         case nil: nil
+        case .signInFailed: uiText("没有登录成功，请再试一次。")
         case .offline where member.phase == .signedOut: uiText("现在连不上同步服务，请稍后再登录。")
         case .offline: uiText("现在连不上同步服务，连上后会自动继续。听写和本机词库不受影响。")
-        case .outdated: uiText("这次登录没有通过安全校验，请重新登录。如果一直这样，请更新手机版和电脑版。")
+        case .outdated: uiText("和手机的安全校验没有通过，请再试一次。如果一直这样，请更新手机版和电脑版。")
         case .signedOutElsewhere: uiText("这台电脑已被移出账号。词库仍在本机，需要同步请重新登录。")
         case .noKeychain: uiText("读不到 macOS 钥匙串里的登录信息，请重新登录。")
         case .unreadable: uiText("本机词库文件读不出来，已暂停同步，避免影响其他设备。")
@@ -73,15 +76,28 @@ struct MemberView: View {
     private var signedOut: some View {
         SectionCard(padding: 24) {
             VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .center, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(uiText("用手机登录这台电脑")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
-                        Text(uiText("会员在手机版清语里开通，电脑登录后自动继承，不用再买。"))
-                            .font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(uiText("登录 TaroBird 会员")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
+                    Text(uiText("会员在手机版清语里开通，电脑登录后自动继承，不用再买。"))
+                        .font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if member.phase == .signingIn {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(uiText("请在浏览器里完成登录…")).font(.qingYu(.body)).foregroundStyle(QingYuTheme.ink)
+                        Button(uiText("取消")) { member.cancelSignIn() }.buttonStyle(.bordered)
                     }
-                    Spacer(minLength: 0)
-                    mainButton(uiText("登录")) { member.signIn() }
+                    .frame(minHeight: 40)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            providerButton(uiText("用 Apple 登录"), .apple)
+                            providerButton(uiText("用 Google 登录"), .google)
+                        }
+                        Text(uiText("手机上用哪一种登录，这里就选哪一种。"))
+                            .font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary)
+                    }
                 }
                 Divider().overlay(QingYuTheme.border)
                 VStack(alignment: .leading, spacing: 16) {
@@ -96,6 +112,27 @@ struct MemberView: View {
         }
     }
 
+    /// Black on light, white on dark, the way both companies want it.
+    private func providerButton(_ title: String, _ provider: WebSignIn.Provider) -> some View {
+        let dark = scheme == .dark, shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { member.signIn(provider) } label: {
+            HStack(spacing: 9) {
+                switch provider {
+                case .apple: Image(systemName: "apple.logo").font(.system(size: 16, weight: .medium)).offset(y: -1)
+                case .google: GoogleMark().frame(width: 17, height: 17)
+                }
+                Text(title).font(.qingYu(.body, weight: .semibold))
+            }
+            .foregroundStyle(provider == .apple && !dark ? Color.white : Color(white: 0.12))
+            .padding(.horizontal, 18)
+            .frame(minWidth: 172, minHeight: 40)
+            .background(provider == .apple && !dark ? Color.black : .white, in: shape)
+            .overlay(shape.strokeBorder(QingYuTheme.border, lineWidth: provider == .google ? 1 : 0))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func benefit(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon).font(.qingYu(.section)).foregroundStyle(QingYuTheme.accent).frame(width: 24)
@@ -106,45 +143,74 @@ struct MemberView: View {
         }
     }
 
-    private func pairing(_ code: String, _ link: String) -> some View {
+    // MARK: Getting the key
+
+    /// Signed in, and the words are still locked for this computer.
+    private func keyCard(_ step: MemberAccount.KeyStep) -> some View {
         SectionCard(padding: 24) {
-            HStack(alignment: .top, spacing: 28) {
-                QRCode(text: link)
-                    .frame(width: 186, height: 186)
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(QingYuTheme.border))
-                    .accessibilityLabel(uiText("登录二维码"))
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(uiText("用手机登录这台电脑")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
-                    VStack(alignment: .leading, spacing: 10) {
-                        step(1, uiText("在手机上打开清语，进入「会员与同步」。"))
-                        step(2, uiText("点「添加电脑」，扫左边的二维码，或输入下面的代码。"))
-                        step(3, uiText("核对电脑名称，点「允许」。"))
-                    }
-                    Text(code)
-                        .font(.qingYu(.title, weight: .semibold, design: .monospaced))
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(uiText("还差一步：在手机上点「允许」")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
+                    Text(keyHint(step)).font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                switch step {
+                case .digits(let digits):
+                    Text(digits.prefix(3) + " " + digits.suffix(3))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(QingYuTheme.ink)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.surfaceSubtle))
+                        .padding(.horizontal, 24).padding(.vertical, 12)
+                        .background(QingYuTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityLabel(digits.map(String.init).joined(separator: " "))
+                case .asking, .nobodyHasOne:
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
-                        Text(uiText("等待手机确认。代码过期会自动换新，不要发给别人。"))
-                            .font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary)
-                        Spacer(minLength: 0)
-                        Button(uiText("取消")) { member.cancelSignIn() }.buttonStyle(.bordered)
+                        Text(uiText("正在等手机…")).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary)
                     }
+                case .idle: mainButton(uiText("向手机请求")) { member.askForKey() }
                 }
+                if step != .nobodyHasOne { recovery }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)").font(.qingYu(.action, weight: .semibold, design: .rounded)).foregroundStyle(QingYuTheme.accent).frame(width: 14)
-            Text(text).font(.qingYu(.body)).foregroundStyle(QingYuTheme.ink).fixedSize(horizontal: false, vertical: true)
+    private func keyHint(_ step: MemberAccount.KeyStep) -> String {
+        switch step {
+        case .idle: uiText("你的词库是加密的，要由手机把钥匙交给这台电脑。")
+        case .asking: uiText("在手机上打开清语，两边会出现同样的 6 位数字。")
+        case .digits: uiText("手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。")
+        case .nobodyHasOne: uiText("这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。")
+        }
+    }
+
+    @ViewBuilder private var recovery: some View {
+        if typesCode {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    TextField("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", text: $code)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.qingYu(.body, design: .monospaced))
+                        .autocorrectionDisabled()
+                        .frame(maxWidth: 380)
+                        .onSubmit(useCode)
+                    Button(uiText("确定"), action: useCode).buttonStyle(.bordered).disabled(code.isEmpty)
+                }
+                Text(codeProblem ?? uiText("开通时手机上显示过的 28 位代码。"))
+                    .font(.qingYu(.caption)).foregroundStyle(codeProblem == nil ? QingYuTheme.inkTertiary : QingYuTheme.warning)
+            }
+        } else {
+            Button(uiText("手机不在身边？用恢复码")) { typesCode = true }
+                .buttonStyle(.plain).font(.qingYu(.action)).foregroundStyle(QingYuTheme.accent)
+        }
+    }
+
+    private func useCode() {
+        Task {
+            switch await member.useRecoveryCode(code) {
+            case .done: (code, codeProblem, typesCode) = ("", nil, false)
+            case .wrongCode: codeProblem = uiText("恢复码不对，请核对后再输入。")
+            case .offline: codeProblem = uiText("现在连不上同步服务，请稍后再试。")
+            }
         }
     }
 
@@ -153,6 +219,13 @@ struct MemberView: View {
     @ViewBuilder private var signedIn: some View {
         if let count = member.deletedWords { deletedWords(count) }
         membership
+        if let step = member.keyStep {
+            if member.isActive { keyCard(step) }
+        } else { shared }
+        devices
+    }
+
+    @ViewBuilder private var shared: some View {
         SectionCard(padding: 0) {
             VStack(spacing: 0) {
                 SettingSwitch(uiText("同步词库和联想"), uiText("新教的词、改过的词和删掉的词，在所有设备上保持一致。"), isOn: setting(\.syncLexicon))
@@ -177,7 +250,6 @@ struct MemberView: View {
             }
         }
         if viewModel.settings.syncClipboard, !member.clips.isEmpty { recentClips }
-        devices
     }
 
     private func setting(_ path: WritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
@@ -215,9 +287,18 @@ struct MemberView: View {
     private var membershipNote: String {
         guard member.member == nil || member.isActive else {
             return uiText("在手机版清语里开通后，这台电脑会自动继承。本机功能不受影响。")
+                + (member.member?.membership.sources.isEmpty == true ? "\n" + otherProvider : "")
         }
+        guard member.keyStep == nil else { return signedInWith }
         guard let last = member.lastSync else { return uiText("正在同步…") }
         return uiText("上次同步：\(last.formatted(.dateTime.hour().minute().locale(locale)))")
+    }
+
+    private var signedInWith: String { member.provider == .google ? uiText("已用 Google 登录") : uiText("已用 Apple 登录") }
+
+    /// Bought with the other one: nothing else on this page would say why it is missing.
+    private var otherProvider: String {
+        member.provider == .google ? uiText("如果手机上用的是 Apple 登录，请退出后换成 Apple。") : uiText("如果手机上用的是 Google 登录，请退出后换成 Google。")
     }
 
     private func deletedWords(_ count: Int) -> some View {
@@ -319,20 +400,11 @@ private struct RemoveDeviceButton: View {
     }
 }
 
-private struct QRCode: View {
-    let text: String
+/// Google's own mark, which may not be changed.
+private struct GoogleMark: View {
+    private static let image = NSImage(data: Data("""
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+    """.utf8))
 
-    var body: some View {
-        if let image = Self.image(text) {
-            Image(decorative: image, scale: 1).interpolation(.none).resizable()
-        }
-    }
-
-    static func image(_ text: String) -> CGImage? {
-        let code = CIFilter.qrCodeGenerator()
-        code.message = Data(text.utf8)
-        code.correctionLevel = "M"
-        guard let output = code.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
-    }
+    var body: some View { if let image = Self.image { Image(nsImage: image).resizable().interpolation(.high) } }
 }

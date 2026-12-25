@@ -1,5 +1,7 @@
 import AppKit
+import AuthenticationServices
 import Combine
+import CryptoKit
 import QingYuCore
 import Security
 
@@ -8,7 +10,9 @@ struct MemberLogin: Codable, Equatable {
     var token: String
     var accountID: String
     var deviceID: String
-    var key: Data
+    var provider: WebSignIn.Provider
+    /// nil until another device or the recovery code gave it. Without it the membership shows, and nothing is shared.
+    var key: Data?
 }
 
 protocol MemberVault: Sendable {
@@ -54,8 +58,16 @@ struct KeychainMemberVault: MemberVault {
 /// The owner's 清语 account on this computer. A membership is bought in the phone version; here it is only used.
 /// Dictation, the lexicon and everything else work without it.
 @MainActor final class MemberAccount: ObservableObject {
-    enum Phase: Equatable { case signedOut, pairing(code: String, link: String), signedIn }
-    enum Problem: Equatable { case offline, outdated, signedOutElsewhere, noKeychain, unreadable, notSaved, other(String) }
+    enum Phase: Equatable { case signedOut, signingIn, signedIn }
+    /// How far this computer is with getting the key.
+    enum KeyStep: Equatable {
+        case idle, asking
+        /// The owner compares them with the ones on the phone.
+        case digits(String)
+        /// 清语 was never opened as a member on a phone.
+        case nobodyHasOne
+    }
+    enum Problem: Equatable { case offline, outdated, signInFailed, signedOutElsewhere, noKeychain, unreadable, notSaved, other(String) }
 
     /// Where 清语 Cloud answers.
     static var server: URL? {
@@ -64,6 +76,9 @@ struct KeychainMemberVault: MemberVault {
     }
 
     @Published private(set) var phase = Phase.signedOut
+    @Published private(set) var provider: WebSignIn.Provider?
+    /// nil: this computer has the key.
+    @Published private(set) var keyStep: KeyStep?
     @Published private(set) var member: CloudMember?
     @Published private(set) var problem: Problem?
     @Published private(set) var syncing = false
@@ -75,6 +90,8 @@ struct KeychainMemberVault: MemberVault {
     /// The lexicon changed through another device.
     var onLexiconChange: () -> Void = {}
     var isPrivateApp: (String) -> Bool = { _ in false }
+    /// Shows a page of the browser and gives back the address that ends it.
+    var browser: (URL) async throws -> URL = SystemBrowser.signIn
 
     private let store: LexiconStore
     private let client: CloudClient?
@@ -83,7 +100,10 @@ struct KeychainMemberVault: MemberVault {
     private let marker: URL
     private var login: MemberLogin?
     private var engine: SyncEngine?
-    private var pairing: Task<Void, Never>?
+    private var signingIn: Task<Void, Never>?
+    private var asking: Task<Void, Never>?
+    /// Right after signing in nobody has to press anything more on this computer.
+    private var asksByItself = false
     private var listening: Task<Void, Never>?
     private var waiting: Task<Void, Never>?
     /// The pause before the server is asked again. A membership that just began ends it.
@@ -105,85 +125,204 @@ struct KeychainMemberVault: MemberVault {
 
     /// Asks the keychain only on a computer that is signed in.
     func start() {
-        guard phase == .signedOut, FileManager.default.fileExists(atPath: marker.path) else { return }
+        guard login == nil, phase == .signedOut, FileManager.default.fileExists(atPath: marker.path) else { return }
         guard let login = vault.read() else { return problem = .noKeychain }
         begin(login)
     }
 
     func stop() {
-        for task in [pairing, listening, waiting, nap] { task?.cancel() }
+        for task in [signingIn, asking, listening, waiting, nap] { task?.cancel() }
         clipboard?.stop()
     }
 
     // MARK: Signing in
 
-    func signIn() {
+    private static var device: SyncDevice { SyncDevice(name: Host.current().localizedName ?? "Mac", platform: .macos) }
+
+    func signIn(_ provider: WebSignIn.Provider) {
         guard let client, login == nil else { return }
-        pairing?.cancel()
+        signingIn?.cancel()
         problem = nil
-        let offer = PairingOffer(device: SyncDevice(name: Host.current().localizedName ?? "Mac", platform: .macos))
-        pairing = Task { [weak self] in
+        phase = .signingIn
+        let web = WebSignIn(provider: provider, redirect: "\(SystemBrowser.scheme)://signed-in"), browser = browser
+        signingIn = Task { [weak self] in
             do {
-                let open = try await client.startPairing(offer)
-                self?.phase = .pairing(code: offer.code, link: offer.link)
-                while open.expiresAt > Date() {
-                    try await Task.sleep(for: .seconds(2))
-                    let claim: CloudClient.Claim?
-                    do { claim = try await client.claim(open) } catch let failure as CloudFailure where failure == .offline { continue }
-                    guard let claim else { continue }
-                    guard let sealed = Data(base64URL: claim.sealed) else { throw SyncError.unknownFormat }
-                    let key = try offer.receive(sealed, accountID: claim.accountId)
-                    try self?.finish(MemberLogin(token: claim.deviceToken, accountID: claim.accountId, deviceID: claim.deviceId, key: key.bytes))
-                    return
+                let code = try await web.code(from: browser(web.page(at: client.base)))
+                let session = try await client.signIn(web, code: code, device: Self.device)
+                do {
+                    try Task.checkCancellation()
+                    try self?.finish(MemberLogin(token: session.deviceToken, accountID: session.accountId, deviceID: session.deviceId, provider: provider))
+                } catch {
+                    // Nobody will ever use this login.
+                    Task { try? await client.removeDevice(session.deviceId, token: session.deviceToken) }
+                    throw error
                 }
-                self?.signIn()
-            } catch is CancellationError {
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.phase = .signedOut
-                self?.show(error)
+                guard !Task.isCancelled, let self else { return }
+                phase = .signedOut
+                switch error {
+                case WebSignIn.Failure.cancelled: break
+                case is SecretStoreError: problem = .noKeychain
+                case let failure as CloudFailure where failure == .offline: problem = .offline
+                default: problem = .signInFailed
+                }
             }
         }
     }
 
     func cancelSignIn() {
-        pairing?.cancel()
+        signingIn?.cancel()
         phase = .signedOut
     }
 
     private func finish(_ login: MemberLogin) throws {
         try vault.save(login)
         try Data().write(to: marker)
+        asksByItself = true
         begin(login)
+        NSApp?.activate()
     }
 
     private func begin(_ login: MemberLogin) {
-        guard let client, let key = try? AccountKey(bytes: login.key) else { return }
-        self.login = login
-        engine = SyncEngine(client: client, token: login.token, key: key, accountID: login.accountID,
-                            device: Host.current().localizedName ?? "Mac", store: store)
-        phase = .signedIn
+        guard let client else { return }
+        (self.login, provider, phase) = (login, login.provider, .signedIn)
+        useKey()
         listening = Task { [weak self] in
             var pause = 2.0
             while !Task.isCancelled {
                 // The stream only says that something is new. Asking first also covers what happened while it was gone.
                 await self?.refresh()
-                guard self?.login != nil else { return }
+                guard let self, self.login != nil else { return }
                 let began = Date()
-                let timer = Task { [weak self] in
-                    while !Task.isCancelled {
-                        try await Task.sleep(for: .seconds(300))
-                        await self?.refresh()
+                // Without a membership there is nothing to hear about.
+                if isActive {
+                    let timer = Task { [weak self] in
+                        while !Task.isCancelled {
+                            try await Task.sleep(for: .seconds(300))
+                            await self?.refresh()
+                        }
                     }
+                    do { for try await _ in client.changes(token: login.token) { syncSoon(after: 0) } } catch {}
+                    timer.cancel()
                 }
-                do { for try await _ in client.changes(token: login.token) { self?.syncSoon(after: 0) } } catch {}
-                timer.cancel()
                 pause = began.timeIntervalSinceNow < -30 ? 2 : min(pause * 2, 60)
-                let nap = Task { _ = try? await Task.sleep(for: .seconds(pause)) }
-                self?.nap = nap
+                let nap = Task { [pause] in _ = try? await Task.sleep(for: .seconds(pause)) }
+                self.nap = nap
                 await nap.value
             }
         }
+    }
+
+    private func useKey() {
+        guard let client, let login else { return }
+        guard let key = login.key.flatMap({ try? AccountKey(bytes: $0) }) else {
+            engine = nil
+            keyStep = .idle
+            return
+        }
+        engine = SyncEngine(client: client, token: login.token, key: key, accountID: login.accountID, device: Self.device.name, store: store)
+        keyStep = nil
+    }
+
+    // MARK: Getting the key
+
+    /// Asks the owner's other devices, and waits for ten minutes at most.
+    func askForKey() {
+        guard let client, let login, login.key == nil else { return }
+        asksByItself = false
+        asking?.cancel()
+        problem = nil
+        keyStep = .asking
+        asking = Task { [weak self] in
+            do {
+                let key = try await self?.waitForKey(client, login)
+                try Task.checkCancellation()
+                guard let self, self.login == login else { return }
+                if let key { try take(key) } else { keyStep = .idle }
+            } catch {
+                guard !Task.isCancelled, let self, self.login == login else { return }
+                keyStep = .idle
+                show(error)
+            }
+        }
+    }
+
+    private func waitForKey(_ client: CloudClient, _ login: MemberLogin) async throws -> AccountKey? {
+        var request = KeyRequest(accountID: login.accountID, deviceID: login.deviceID), shown: KeyRequest.Shown?
+        var pause = 5.0
+        while true {
+            do { try await client.requestKey(request.commitment, token: login.token); break }
+            catch let failure as CloudFailure where failure == .offline || failure.code == "no_key" {
+                if failure != .offline { keyStep = .nobodyHasOne }
+                try await Task.sleep(for: .seconds(pause))
+                pause = min(pause * 1.2, 60)
+            }
+        }
+        keyStep = .asking
+        while true {
+            try await Task.sleep(for: .seconds(2))
+            do {
+                guard let answer = try await client.keyAnswer(token: login.token) else { return nil }
+                if let sealed = answer.sealed {
+                    guard let sealed = Data(base64URL: sealed) else { throw SyncError.unknownFormat }
+                    let key = try request.receive(sealed)
+                    guard key.id == answer.keyId else { throw SyncError.notTheDevice }
+                    try? await client.endKeyRequest(token: login.token)
+                    return key
+                }
+                if shown == nil, let number = answer.answer {
+                    guard let number = Data(base64URL: number) else { throw SyncError.unknownFormat }
+                    let (own, digits) = try request.reveal(answer: number)
+                    shown = own
+                    // Again below, should this one get lost.
+                    try await client.reveal(own, token: login.token)
+                    keyStep = .digits(digits)
+                } else if let own = shown, keyStep == .asking {
+                    try await client.reveal(own, token: login.token)
+                }
+            } catch let failure as CloudFailure where failure == .offline { continue }
+        }
+    }
+
+    enum RecoveryAnswer { case done, wrongCode, offline }
+
+    func useRecoveryCode(_ code: String) async -> RecoveryAnswer {
+        guard let client, let login, login.key == nil else { return .done }
+        do {
+            let key = try await client.key(recoveryCode: code, token: login.token)
+            guard self.login == login else { return .done }
+            asking?.cancel()
+            Task { try? await client.endKeyRequest(token: login.token) }
+            try take(key)
+            return .done
+        } catch let failure as CloudFailure { return failure == .offline || failure.status >= 500 ? .offline : .wrongCode } catch is SecretStoreError {
+            problem = .noKeychain
+            return .done
+        } catch { return .wrongCode }
+    }
+
+    private func take(_ key: AccountKey) throws {
+        guard var login else { return }
+        login.key = key.bytes
+        try vault.save(login)
+        self.login = login
+        problem = nil
+        useKey()
+        watchClipboard()
+        syncSoon(after: 0)
+    }
+
+    /// The owner started over on the phone. What was shared before is gone, the words are still here.
+    private func forgetKey() {
+        guard var login else { return }
+        login.key = nil
+        try? vault.save(login)
+        self.login = login
+        SyncEngine.forget(in: store)
+        clips = []
+        lastSync = nil
+        useKey()
+        watchClipboard()
     }
 
     /// The words stay on this computer.
@@ -194,11 +333,12 @@ struct KeychainMemberVault: MemberVault {
     }
 
     private func leave() {
-        for task in [pairing, listening, waiting, nap] { task?.cancel() }
+        for task in [signingIn, asking, listening, waiting, nap] { task?.cancel() }
         vault.delete()
         try? FileManager.default.removeItem(at: marker)
         SyncEngine.forget(in: store)
         (login, engine, member, lastSync, deletedWords, syncing, again) = (nil, nil, nil, nil, nil, false, false)
+        (provider, keyStep, asksByItself) = (nil, nil, false)
         clips = []
         clipboard?.stop()
         phase = .signedOut
@@ -216,17 +356,18 @@ struct KeychainMemberVault: MemberVault {
     // MARK: Staying the same
 
     func refresh() async {
-        let login = login
+        let token = login?.token
         do {
             guard try await reload() else { return }
+            if isActive, asksByItself { askForKey() }
             await sync()
-        } catch { if self.login == login { show(error) } }
+        } catch { if login?.token == token { show(error) } }
     }
 
     private func reload() async throws -> Bool {
-        guard let client, let login else { return false }
-        let now = try await client.member(token: login.token)
-        guard self.login == login else { return false }
+        guard let client, let token = login?.token else { return false }
+        let now = try await client.member(token: token)
+        guard login?.token == token else { return false }
         let began = !isActive && now.membership.active
         if member != now { member = now }
         watchClipboard()
@@ -253,8 +394,11 @@ struct KeychainMemberVault: MemberVault {
         syncSoon(after: 0)
     }
 
+    /// Whether the server still has something for this computer: for a month after a membership ended.
+    private var mayFetch: Bool { member.map { $0.membership.active || !$0.membership.sources.isEmpty } ?? false }
+
     private func sync() async {
-        guard let engine else { return }
+        guard let engine, mayFetch else { return }
         guard !syncing else { again = true; return }
         syncing = true
         repeat {
@@ -262,8 +406,8 @@ struct KeychainMemberVault: MemberVault {
             do {
                 let first = lastSync == nil
                 let outcome = try await engine.run(lexicon: settings.syncLexicon, sends: isActive)
-                guard self.engine === engine else { return }
                 if outcome.changedLexicon { onLexiconChange() }
+                guard self.engine === engine else { return }
                 if first, settings.syncClipboard { clips = try await engine.clips() }
                 else { take(outcome) }
                 lastSync = Date()
@@ -293,6 +437,7 @@ struct KeychainMemberVault: MemberVault {
         case let failure as CloudFailure where failure.status == 401:
             leave()
             problem = .signedOutElsewhere
+        case let failure as CloudFailure where failure.code == "key_changed": forgetKey()
         // No membership, or not any more. Asking again now would only give the same answer.
         case let failure as CloudFailure where failure.status == 402: Task { _ = try? await reload() }
         case let failure as CloudFailure: problem = failure.status >= 500 ? .offline : .other(failure.code)
@@ -311,7 +456,7 @@ struct KeychainMemberVault: MemberVault {
 
     private func watchClipboard() {
         guard let clipboard else { return }
-        if isActive, settings.syncClipboard { clipboard.start() } else { clipboard.stop() }
+        if isActive, engine != nil, settings.syncClipboard { clipboard.start() } else { clipboard.stop() }
         if !settings.syncClipboard { clips = [] }
     }
 
@@ -344,9 +489,45 @@ struct KeychainMemberVault: MemberVault {
     }
 
     /// For pictures and tests of the page.
-    func pose(_ phase: Phase, member: CloudMember? = nil, clips: [SharedClip] = [], lastSync: Date? = nil, problem: Problem? = nil, deletedWords: Int? = nil) {
+    func pose(_ phase: Phase, provider: WebSignIn.Provider? = .apple, keyStep: KeyStep? = nil, member: CloudMember? = nil, clips: [SharedClip] = [], lastSync: Date? = nil, problem: Problem? = nil, deletedWords: Int? = nil) {
+        (self.provider, self.keyStep) = (provider, keyStep)
         (self.phase, self.member, self.clips, self.lastSync, self.problem, self.deletedWords) = (phase, member, clips, lastSync, problem, deletedWords)
     }
+}
+
+/// The sign-in window of the system. It uses the owner's own browser, so an account that is signed in there needs no password.
+@MainActor private final class SystemBrowser: NSObject, ASWebAuthenticationPresentationContextProviding {
+    static let scheme = "tarovoice"
+
+    private var session: ASWebAuthenticationSession?
+    private var answer: CheckedContinuation<URL, Error>?
+
+    static func signIn(_ page: URL) async throws -> URL {
+        let browser = SystemBrowser()
+        return try await withTaskCancellationHandler { try await browser.show(page) } onCancel: { Task { @MainActor in browser.end(.failure(WebSignIn.Failure.cancelled)) } }
+    }
+
+    private func show(_ page: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation {
+            answer = $0
+            let session = ASWebAuthenticationSession(url: page, callbackURLScheme: Self.scheme) { address, error in
+                let left = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+                Task { @MainActor in self.end(address.map(Result.success) ?? .failure(left ? WebSignIn.Failure.cancelled : .failed)) }
+            }
+            session.presentationContextProvider = self
+            self.session = session
+            if !session.start() { end(.failure(WebSignIn.Failure.failed)) }
+        }
+    }
+
+    private func end(_ result: Result<URL, Error>) {
+        session?.cancel()
+        session = nil
+        answer?.resume(with: result)
+        answer = nil
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible } ?? ASPresentationAnchor() }
 }
 
 /// Notices what the owner copies, and leaves alone what is not meant for others to see.
@@ -395,16 +576,18 @@ struct KeychainMemberVault: MemberVault {
         let count = pasteboard.changeCount
         guard count != seen else { return }
         seen = count
-        guard count != TextInjector.ownChange, !isBlocked, !skips(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") else { return }
+        guard count != TextInjector.ownChange else { return }
+        // Whatever it is, it is newer than what another device sent before.
+        let last = text
+        (copiedAt, text) = (Date(), nil)
+        guard !isBlocked, !skips(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "") else { return }
         let types = Set((pasteboard.types ?? []).map(\.rawValue))
         guard types.contains(NSPasteboard.PasteboardType.string.rawValue), types.isDisjoint(with: Self.secret),
               !types.contains(Self.ours.rawValue), !types.contains(Self.fromApple),
               let text = pasteboard.string(forType: .string), pasteboard.changeCount == count,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        copiedAt = Date()
-        guard text != self.text else { return }
         self.text = text
-        onCopy(text)
+        if text != last { onCopy(text) }
     }
 
     /// - Parameter always: the owner clicked on it.

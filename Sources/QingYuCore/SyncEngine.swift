@@ -97,21 +97,23 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
 
     private func fetch(_ lexicon: Bool, _ outcome: inout Outcome) async throws {
         let before = sync.state.since
-        // A full download also shows what is missing.
-        var seen: Set<String>? = before == 0 && !sync.state.known.isEmpty ? [] : nil
+        var since = before, full = before == 0
+        // A full download also shows what is missing. If it breaks off, it starts again, or that would be lost.
+        var seen: Set<String>? = full && !sync.state.known.isEmpty ? [] : nil
         while true {
-            let page = try await client.pull(since: sync.state.since, token: token)
-            if page.reset { seen = [] }
+            let page = try await client.pull(since: since, full: full && since > 0, token: token)
+            if page.reset { (seen, full) = ([], true) }
             seen?.formUnion(page.records.map(\.id))
             if lexicon { try take(page.records, &outcome) }
             for record in page.records where record.collection == SyncCollection.clipboard.rawValue {
                 if let clip = read(record) { outcome.clips.append(clip) } else { outcome.removedClips.insert(record.id) }
             }
-            sync.state.since = page.seq
+            since = page.seq
             if !page.more { break }
         }
+        sync.state.since = since
         // The server is older than what this device saw, for instance after a backup was put back. That deletes nothing here.
-        if sync.state.since < before, let seen { sync.state.known = sync.state.known.filter { seen.contains($0.key) } }
+        if since < before, let seen { sync.state.known = sync.state.known.filter { seen.contains($0.key) } }
         if lexicon, let seen {
             var (entries, rules) = (store.entries, store.associations)
             if sync.keepOnly(seen, &entries, &rules) {
@@ -146,7 +148,7 @@ public struct SharedClip: Equatable, Identifiable, Sendable {
     public func clips() async throws -> [SharedClip] {
         var all: [SharedClip] = [], since = 0
         while true {
-            let page = try await client.pull(since: since, only: .clipboard, token: token)
+            let page = try await client.pull(since: since, only: .clipboard, full: since > 0, token: token)
             all += page.records.compactMap(read)
             since = page.seq
             if !page.more { return all.reversed() }

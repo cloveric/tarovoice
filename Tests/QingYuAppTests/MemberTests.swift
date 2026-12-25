@@ -63,6 +63,16 @@ import XCTest
         XCTAssertEqual(copied, ["old", "newer here"])
     }
 
+    /// A picture that was copied just now is newer than a text from before.
+    func testAPictureIsNotReplacedByOlderText() {
+        copy("old")
+        pasteboard.clearContents()
+        pasteboard.setData(Data([1]), forType: .png)
+        watch.put(SharedClip(id: "1", text: "from the phone", at: Date().addingTimeInterval(-1), from: "iPhone"))
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertEqual(copied, ["old"])
+    }
+
     func testDictationInProgressIsNotDisturbed() async throws {
         copy("old")
         _ = TextInjector.replaceContents(of: pasteboard, with: "dictated", temporary: true)
@@ -101,11 +111,19 @@ import XCTest
             return String(decoding: data, as: UTF8.self)
         }
 
-        member.signIn()
-        var code = ""
-        try await wait(for: { if case .pairing(let now, _) = member.phase { code = now }; return !code.isEmpty }, "a code to show")
-        _ = try await phone("allow", code)
+        // The stand-in for Apple's page sends the browser on at once.
+        final class Browser: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+                request.url?.scheme == "tarovoice" ? nil : request
+            }
+        }
+        member.browser = { page in
+            let (_, response) = try await URLSession.shared.data(from: page, delegate: Browser())
+            return URL(string: (response as! HTTPURLResponse).value(forHTTPHeaderField: "Location")!)!
+        }
+        member.signIn(.apple)
         try await wait(for: { member.phase == .signedIn && member.member != nil }, "signed in")
+        XCTAssertEqual(member.keyStep, .idle)
         XCTAssertFalse(member.isActive)
         XCTAssertNil(member.problem)
 
@@ -116,7 +134,18 @@ import XCTest
         _ = try await phone("subscribe")
         await member.refresh()
         XCTAssertTrue(member.isActive)
-        XCTAssertNotNil(member.lastSync)
+        XCTAssertNil(member.lastSync)
+        // It asks for the key by itself. Both show the same digits, and the owner agrees on the phone.
+        try await wait(for: { member.keyStep == .asking }, "asks")
+        try await Task.sleep(for: .milliseconds(300))
+        _ = try await phone("asked")
+        var digits = ""
+        try await wait(for: { if case .digits(let now) = member.keyStep { digits = now }; return !digits.isEmpty }, "digits")
+        let there = try await phone("asked")
+        XCTAssertTrue(there.contains("\"\(digits)\""), "\(there) \(digits)")
+        _ = try await phone("allow")
+        try await wait(for: { member.keyStep == nil && member.lastSync != nil }, "has the key")
+        XCTAssertNotNil(vault.read()?.key)
         try await Task.sleep(for: .seconds(1))
 
         let began = Date()

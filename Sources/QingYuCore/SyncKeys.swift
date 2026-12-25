@@ -10,7 +10,7 @@ public enum SyncError: Error, Equatable {
 
 /// The encryption that every device of one owner uses. The server gets no key, no code and no text.
 enum SyncCipher {
-    private static let label = "tarovoice/v1/"
+    static let label = "tarovoice/v1/"
 
     static func derive(_ key: Data, _ purpose: String, length: Int = 32, salt: Data = Data()) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: salt, info: Data((label + purpose).utf8), outputByteCount: length)
@@ -111,65 +111,110 @@ public struct SyncDevice: Codable, Equatable, Sendable {
         self.name = short.isEmpty ? platform.rawValue : short
         self.platform = platform
     }
+}
 
-    fileprivate func mark(_ secret: Data, _ publicKey: Data) -> Data {
-        var mac = HMAC<SHA256>(key: SyncCipher.derive(secret, "pairing/mark"))
-        mac.update(data: publicKey)
-        mac.update(data: Data("\(platform.rawValue)\0\(name)".utf8))
-        return Data(mac.finalize())
+/// A device that is signed in and still needs the key. It sends `commitment`, gets the answer of a device that has the key,
+/// and only then shows its public key. Now both know the same six digits; the owner compares them and agrees on the other
+/// one. A server that puts itself between them has one chance in a million.
+public struct KeyRequest: Sendable {
+    private let own: Curve25519.KeyAgreement.PrivateKey
+    private let number: Data
+    private let about: String
+    private var answer = Data()
+
+    public init(accountID: String, deviceID: String) { self.init(accountID: accountID, deviceID: deviceID, own: .init(), number: Self.newNumber()) }
+
+    init(accountID: String, deviceID: String, own: Curve25519.KeyAgreement.PrivateKey, number: Data) {
+        (self.own, self.number, about) = (own, number, "\(accountID)/\(deviceID)")
+    }
+
+    public var commitment: Data { Self.commitment(own.publicKey.rawRepresentation, number, about) }
+
+    public struct Shown: Equatable, Sendable {
+        public var publicKey, number: Data
+        public init(publicKey: Data, number: Data) { (self.publicKey, self.number) = (publicKey, number) }
+    }
+
+    /// Never before the answer is there.
+    public mutating func reveal(answer: Data) throws -> (shown: Shown, digits: String) {
+        guard self.answer.isEmpty, answer.count == 32 else { throw SyncError.notTheDevice }
+        self.answer = answer
+        let shown = Shown(publicKey: own.publicKey.rawRepresentation, number: number)
+        return (shown, Self.digits(shown, answer, about))
+    }
+
+    public func receive(_ sealed: Data) throws -> AccountKey {
+        guard sealed.count > 32 else { throw SyncError.unknownFormat }
+        let from = Data(sealed.prefix(32)), to = own.publicKey.rawRepresentation
+        let key = Self.key(try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: from)), from + to + number + answer)
+        return try AccountKey(bytes: SyncCipher.open(Data(sealed.dropFirst(32)), with: key, about: "key-request/\(about)"))
+    }
+
+    fileprivate static func newNumber() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
+
+    fileprivate static func commitment(_ publicKey: Data, _ number: Data, _ about: String) -> Data {
+        Data(SHA256.hash(data: Data("\(SyncCipher.label)key-request/commitment/\(about)\0".utf8) + publicKey + number))
+    }
+
+    fileprivate static func digits(_ shown: Shown, _ answer: Data, _ about: String) -> String {
+        let bytes = SyncCipher.derive(shown.publicKey, "key-request/digits/\(about)", length: 8, salt: shown.number + answer).withUnsafeBytes { Data($0) }
+        let digits = String(bytes.reduce(UInt64(0)) { $0 << 8 | UInt64($1) } % 1_000_000)
+        return String(repeating: "0", count: 6 - digits.count) + digits
+    }
+
+    fileprivate static func key(_ shared: SharedSecret, _ salt: Data) -> SymmetricKey {
+        SyncCipher.derive(shared.withUnsafeBytes { Data($0) }, "key-request/key", salt: salt)
+    }
+
+    /// On the device that has the key.
+    public struct Grant: Sendable {
+        public let answer: Data
+        private let commitment: Data, about: String
+
+        public init(accountID: String, deviceID: String, commitment: Data) {
+            (answer, self.commitment, about) = (KeyRequest.newNumber(), commitment, "\(accountID)/\(deviceID)")
+        }
+
+        public func digits(_ shown: Shown) throws -> String {
+            guard KeyRequest.commitment(shown.publicKey, shown.number, about) == commitment else { throw SyncError.notTheDevice }
+            return KeyRequest.digits(shown, answer, about)
+        }
+
+        /// Once the owner saw the same digits on both.
+        public func seal(_ key: AccountKey, for shown: Shown) throws -> Data {
+            _ = try digits(shown)
+            let own = Curve25519.KeyAgreement.PrivateKey(), from = own.publicKey.rawRepresentation
+            let shared = try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: shown.publicKey))
+            return try from + SyncCipher.seal(key.bytes, with: KeyRequest.key(shared, from + shown.publicKey + shown.number + answer), about: "key-request/\(about)")
+        }
     }
 }
 
-/// A device on its way in. It shows `code`, as a QR code and as 12 characters. The server only sees a number made from it.
-/// The code proves to either side that the other one saw it, so the server cannot put itself between them.
-public struct PairingOffer: Sendable {
-    public let code: String
-    public let device: SyncDevice
-    private let own: Curve25519.KeyAgreement.PrivateKey
+/// Signing in with the browser (RFC 7636). The code that comes back is only good together with `verifier`, which stays here.
+public struct WebSignIn: Sendable {
+    public enum Provider: String, Codable, CaseIterable, Sendable { case apple, google }
+    public enum Failure: Error, Equatable { case cancelled, failed }
 
-    public init(device: SyncDevice) { self.init(device: device, code: SyncCipher.newCode(12), own: .init()) }
+    public let provider: Provider
+    public let redirect: String
+    public let verifier = KeyRequest.newNumber().base64URL
+    private let state = KeyRequest.newNumber().base64URL
 
-    init(device: SyncDevice, code: String, own: Curve25519.KeyAgreement.PrivateKey) {
-        (self.device, self.code, self.own) = (device, code, own)
+    public init(provider: Provider, redirect: String) { (self.provider, self.redirect) = (provider, redirect) }
+
+    public func page(at base: URL) -> URL {
+        var page = URLComponents(url: base.appendingPathComponent("v1/login"), resolvingAgainstBaseURL: true)!
+        page.queryItems = [.init(name: "provider", value: provider.rawValue), .init(name: "redirect", value: redirect),
+                           .init(name: "challenge", value: Data(SHA256.hash(data: Data(verifier.utf8))).base64URL), .init(name: "state", value: state)]
+        return page.url!
     }
 
-    /// What the phone scans.
-    public var link: String { "tarovoice://pair/" + code.filter { $0 != "-" } }
-
-    public struct Request: Codable, Equatable, Sendable {
-        public var lookup, publicKey, mac: String
-        public var device: SyncDevice
-    }
-
-    public func request() throws -> Request {
-        let secret = try SyncCipher.read(code), publicKey = own.publicKey.rawRepresentation
-        return Request(lookup: try Self.lookup(code), publicKey: publicKey.base64URL, mac: device.mark(secret, publicKey).base64URL, device: device)
-    }
-
-    public static func lookup(_ typedCode: String) throws -> String {
-        SyncCipher.derive(try SyncCipher.read(typedCode), "pairing/lookup", length: 16).withUnsafeBytes { Data($0) }.base64URL
-    }
-
-    private static func key(_ shared: SharedSecret, _ secret: Data, from: Data, to: Data) -> SymmetricKey {
-        SyncCipher.derive(shared.withUnsafeBytes { Data($0) } + secret, "pairing/key", salt: from + to)
-    }
-
-    public func receive(_ sealed: Data, accountID: String) throws -> AccountKey {
-        guard sealed.count > 32 else { throw SyncError.unknownFormat }
-        let from = Data(sealed.prefix(32))
-        let shared = try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: from))
-        let key = try Self.key(shared, SyncCipher.read(code), from: from, to: own.publicKey.rawRepresentation)
-        return try AccountKey(bytes: SyncCipher.open(Data(sealed.dropFirst(32)), with: key, about: "pairing/\(accountID)"))
-    }
-
-    /// On a device that is already in, once the owner typed or scanned the code and agreed.
-    public static func letIn(_ found: Request, typedCode: String, key: AccountKey, accountID: String) throws -> Data {
-        let secret = try SyncCipher.read(typedCode)
-        guard let publicKey = Data(base64URL: found.publicKey), let mac = Data(base64URL: found.mac),
-              HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: publicKey + Data("\(found.device.platform.rawValue)\0\(found.device.name)".utf8),
-                                                     using: SyncCipher.derive(secret, "pairing/mark")) else { throw SyncError.notTheDevice }
-        let own = Curve25519.KeyAgreement.PrivateKey(), from = own.publicKey.rawRepresentation
-        let shared = try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: publicKey))
-        return try from + SyncCipher.seal(key.bytes, with: Self.key(shared, secret, from: from, to: publicKey), about: "pairing/\(accountID)")
+    /// What the browser brought back.
+    public func code(from address: URL) throws -> String {
+        let items = URLComponents(url: address, resolvingAgainstBaseURL: true)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        guard address.absoluteString.hasPrefix(redirect + "?"), value("state") == state else { throw Failure.failed }
+        guard let code = value("code") else { throw value("error") == "cancelled" ? Failure.cancelled : Failure.failed }
+        return code
     }
 }

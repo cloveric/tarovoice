@@ -183,11 +183,13 @@ final class TextInjector {
         }
     }
 
+    /// - Parameter byOwner: the owner pressed a button for it, so it may go to the other devices like anything else that is copied.
     @discardableResult
-    func copyToClipboard(_ text: String) -> Bool {
+    func copyToClipboard(_ text: String, byOwner: Bool = false) -> Bool {
         let pb = NSPasteboard.general
         pendingRestore = nil
-        pb.clearContents()
+        let count = pb.clearContents()
+        if !byOwner { Self.ownChange = count }
         return pb.setString(text, forType: .string)
     }
 

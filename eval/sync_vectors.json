@@ -14,14 +14,14 @@
     ]
   },
   "blob": "AVwnxU6ESmds3DRi-pJ_Up9a9g_FS3E0t75J9YajBFels3dSUTFHdIwKYm_MHJYiTbDUR-30Uf3f0MHjJYfYfFZWHbxhR3A0RyRnlEqaOf68EPsth8jnuHievLwmXCYJMdBVW32Uc_e1-0rn6zBp1xvhrKIjKRx3iQOTdNHaYNtBUfR4049Zo7OoRXtsXu5Oh8akhly8L7RGP8dGlw",
-  "received": "hWcwGsEKye1BMtp45Xk15w",
-  "sealed": "m4iYLZf7-VU-kQDNbBHggRRer9cLp1YhkzQcL1JSXXwBgg0L8lOoFP7h4b4xprkTJ6CFSE4FbmnKyQnDDRbxQvsY6XfllN5vk85L6_EByAKRSqz0tyZ12LCZdL4u",
   "accountId": "0b7f4f0e-1111-4222-8333-444455556666",
-  "lookup": "cX8R68kU0QN6Aem3erxOoA",
+  "deviceId": "1c8a5b1f-1111-4222-8333-444455556666",
+  "privateKey": "JjpNvkFIj7hyFLADIznbufDI2hTBbfzxMIS_PCVS7KU",
+  "number": "EohvnQAFWt8kxAV54i0xsrRfICP4kpVP_VVnvrYIJfg",
+  "answer": "DbUvQHbAglGEEq_T3TV24ssMY3A_1_7V4jreYO_vMdk",
   "publicKey": "XT5TDJNu0zqEinVzKcw92XFCD6OVDXVYV4FTRAzYfSA",
-  "mark": "9JAkjTmDGF1RkqNAPtGJfLgW_uu1EeQ9u3u5LaaI2Uw",
-  "about": {
-    "name": "书房的 Mac",
-    "platform": "macos"
-  }
+  "commitment": "9SctUgh643iLjNPm9DxMg2a6J5V7SIHRQfTtYKPVr_g",
+  "digits": "241257",
+  "received": "hWcwGsEKye1BMtp45Xk15w",
+  "sealed": "n0v03DshZjRPYo4g0jywhapSXN8fLCYI00N2ttwXt2YBocBw8_5Qh3C1YlLrs5x9jV91qTwpHkfmoh1CEc69FFTDfa6aZd-LAJyMxM751Np5YuYZCHPf7-KYWco9"
 }

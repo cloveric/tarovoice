@@ -5,9 +5,8 @@ import XCTest
 @MainActor final class SyncTests: XCTestCase {
     private struct Vectors: Decodable {
         struct Value: Decodable { let term: String; let aliases: [String] }
-        let accountKey, keyId, recordId, recovered, wrapped, blob, received, sealed, accountId, lookup, publicKey, mark: String
+        let accountKey, keyId, recordId, recovered, wrapped, blob, received, sealed, accountId, deviceId, privateKey, number, answer, publicKey, commitment, digits: String
         let decrypted: Value
-        let about: SyncDevice
     }
     private let key = AccountKey.new()
     private var folders: [URL] = []
@@ -29,25 +28,44 @@ import XCTest
         XCTAssertEqual([value.term] + value.aliases, [v.decrypted.term] + v.decrypted.aliases)
         XCTAssertThrowsError(try key.decrypt(XCTUnwrap(Data(base64URL: v.blob)), .clipboard, id: v.recordId))
         XCTAssertEqual(try AccountKey(wrapped: XCTUnwrap(Data(base64URL: v.wrapped)), recoveryCode: "abcd efgh jkmn pqrs tvwx yzoi 2345").id, v.recovered)
-        let offer = PairingOffer(device: v.about, code: "ABCD-EFGH-JKMN", own: try .init(rawRepresentation: Data(SHA256.hash(data: Data("device".utf8)))))
-        XCTAssertEqual(try offer.request(), .init(lookup: v.lookup, publicKey: v.publicKey, mac: v.mark, device: v.about))
-        XCTAssertEqual(try offer.receive(XCTUnwrap(Data(base64URL: v.sealed)), accountID: v.accountId).id, v.received)
-        XCTAssertThrowsError(try offer.receive(XCTUnwrap(Data(base64URL: v.sealed)), accountID: UUID().uuidString))
+        func data(_ text: String) throws -> Data { try XCTUnwrap(Data(base64URL: text)) }
+        var request = KeyRequest(accountID: v.accountId, deviceID: v.deviceId, own: try .init(rawRepresentation: data(v.privateKey)), number: try data(v.number))
+        XCTAssertEqual(request.commitment.base64URL, v.commitment)
+        let (shown, digits) = try request.reveal(answer: data(v.answer))
+        XCTAssertEqual([shown.publicKey.base64URL, shown.number.base64URL, digits], [v.publicKey, v.number, v.digits])
+        XCTAssertEqual(try request.receive(data(v.sealed)).id, v.received)
+        XCTAssertThrowsError(try request.reveal(answer: data(v.answer)), "only once")
     }
 
-    func testAPhoneLetsAComputerInAndNobodyElse() throws {
-        let offer = PairingOffer(device: SyncDevice(name: "书房的 Mac", platform: .macos))
-        XCTAssertEqual(offer.code.count, 14)
-        XCTAssertEqual(try AccountKey(bytes: offer.receive(PairingOffer.letIn(offer.request(), typedCode: offer.code.lowercased(), key: key, accountID: "a"), accountID: "a").bytes), key)
-        var swapped = try offer.request()
-        swapped.publicKey = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation.base64URL
-        XCTAssertThrowsError(try PairingOffer.letIn(swapped, typedCode: offer.code, key: key, accountID: "a")) { XCTAssertEqual($0 as? SyncError, .notTheDevice) }
-        var renamed = try offer.request()
-        renamed.device.name = "iPhone"
-        XCTAssertThrowsError(try PairingOffer.letIn(renamed, typedCode: offer.code, key: key, accountID: "a"))
-        XCTAssertThrowsError(try PairingOffer.lookup("清语"))
+    func testThePhoneHandsTheKeyOverAndNobodyComesBetween() throws {
+        var mac = KeyRequest(accountID: "a", deviceID: "d")
+        let phone = KeyRequest.Grant(accountID: "a", deviceID: "d", commitment: mac.commitment)
+        let (shown, digits) = try mac.reveal(answer: phone.answer)
+        XCTAssertEqual(digits.count, 6)
+        XCTAssertEqual(try phone.digits(shown), digits)
+        XCTAssertEqual(try mac.receive(phone.seal(key, for: shown)), key)
+        // Another public key than the one it bound itself to.
+        var other = KeyRequest(accountID: "a", deviceID: "d")
+        let theirs = try other.reveal(answer: phone.answer).shown
+        XCTAssertThrowsError(try phone.seal(key, for: theirs)) { XCTAssertEqual($0 as? SyncError, .notTheDevice) }
+        // Somebody in between answers the Mac himself: the digits differ.
+        var fooled = KeyRequest(accountID: "a", deviceID: "d")
+        XCTAssertNotEqual(try fooled.reveal(answer: Data(repeating: 1, count: 32)).digits, digits)
         XCTAssertEqual(SyncDevice(name: String(repeating: "长👩‍👩‍👧", count: 20), platform: .macos).name.utf16.count, 55)
         XCTAssertEqual(SyncDevice(name: " \n", platform: .macos).name, "macos")
+    }
+
+    func testTheBrowserBringsTheCodeBack() throws {
+        let web = WebSignIn(provider: .google, redirect: "tarovoice://signed-in")
+        let items = Dictionary(uniqueKeysWithValues: URLComponents(url: web.page(at: FakeCloud.base), resolvingAgainstBaseURL: true)!.queryItems!.map { ($0.name, $0.value!) })
+        XCTAssertEqual([items["provider"], items["redirect"], items["challenge"]], ["google", "tarovoice://signed-in", Data(SHA256.hash(data: Data(web.verifier.utf8))).base64URL])
+        XCTAssertFalse(web.page(at: FakeCloud.base).absoluteString.contains(web.verifier))
+        let state = items["state"]!
+        XCTAssertEqual(try web.code(from: URL(string: "tarovoice://signed-in?code=abc&state=\(state)")!), "abc")
+        for (address, failure) in [("tarovoice://signed-in?code=abc&state=other", WebSignIn.Failure.failed), ("https://example.com/?code=abc&state=\(state)", .failed),
+                                   ("tarovoice://signed-in?error=cancelled&state=\(state)", .cancelled), ("tarovoice://signed-in?error=expired&state=\(state)", .failed)] {
+            XCTAssertThrowsError(try web.code(from: URL(string: address)!)) { XCTAssertEqual($0 as? WebSignIn.Failure, failure) }
+        }
     }
 
     // MARK: Several devices

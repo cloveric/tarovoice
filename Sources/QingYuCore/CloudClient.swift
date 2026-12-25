@@ -118,8 +118,7 @@ public struct CloudClient: Sendable {
 
     private struct Refusal: Decodable { var error: String }
 
-    /// The answer, or nil when the server says to wait.
-    private func send(_ request: URLRequest) async throws -> Data? {
+    private func send(_ request: URLRequest) async throws -> Data {
         let (data, response): (Data, URLResponse)
         do { (data, response) = try await session.data(for: request) } catch {
             if Task.isCancelled { throw CancellationError() }
@@ -130,26 +129,43 @@ public struct CloudClient: Sendable {
             // A page from somebody in between, such as a hotel's sign-in page, has no code.
             throw CloudFailure(status: status, code: (try? JSONDecoder().decode(Refusal.self, from: data))?.error ?? "unknown")
         }
-        return status == 202 ? nil : data
+        return data
     }
 
-    private func read<T: Decodable>(_ data: Data?) throws -> T {
-        do { return try Self.decoder.decode(T.self, from: data ?? Data()) } catch { throw CloudFailure(status: 0, code: "unknown") }
+    private func read<T: Decodable>(_ data: Data) throws -> T {
+        do { return try Self.decoder.decode(T.self, from: data) } catch { throw CloudFailure(status: 0, code: "unknown") }
     }
 
     // MARK: Signing in
 
-    public struct Pairing: Decodable, Sendable { public var id, pollToken: String; public var expiresAt: Date }
-    public struct Claim: Decodable, Sendable { public var accountId, deviceId, deviceToken, sealed: String }
+    public struct Session: Decodable, Sendable { public var accountId, deviceId, deviceToken: String; public var keyId: String? }
+    private struct SignIn: Encodable { var code, verifier: String; var device: SyncDevice }
 
-    public func startPairing(_ offer: PairingOffer) async throws -> Pairing {
-        try read(await send(request("POST", "/v1/pairings", token: nil, body: offer.request())))
+    public func signIn(_ web: WebSignIn, code: String, device: SyncDevice) async throws -> Session {
+        try read(await send(request("POST", "/v1/session/web", token: nil, body: SignIn(code: code, verifier: web.verifier, device: device))))
     }
 
-    /// nil: nobody agreed yet.
-    public func claim(_ pairing: Pairing) async throws -> Claim? {
-        guard let data = try await send(request("POST", "/v1/pairings/\(pairing.id)/claim", token: pairing.pollToken)) else { return nil }
-        return try read(data) as Claim
+    // MARK: Getting the key
+
+    public struct KeyAnswer: Decodable, Sendable { public var answer, sealed, keyId: String? }
+
+    public func requestKey(_ commitment: Data, token: String) async throws {
+        _ = try await send(request("PUT", "/v1/key/request", token: token, body: ["commitment": commitment.base64URL]))
+    }
+    /// nil: it took too long, or somebody ended it.
+    public func keyAnswer(token: String) async throws -> KeyAnswer? {
+        do { return try read(await send(request("GET", "/v1/key/request", token: token))) as KeyAnswer } catch let failure as CloudFailure where failure.code == "no_request" { return nil }
+    }
+    public func reveal(_ shown: KeyRequest.Shown, token: String) async throws {
+        _ = try await send(request("PUT", "/v1/key/request/reveal", token: token, body: ["publicKey": shown.publicKey.base64URL, "number": shown.number.base64URL]))
+    }
+    public func endKeyRequest(token: String) async throws { _ = try await send(request("DELETE", "/v1/key/request", token: token)) }
+
+    private struct Recovery: Decodable { var recovery: String }
+    public func key(recoveryCode: String, token: String) async throws -> AccountKey {
+        let found: Recovery = try read(await send(request("GET", "/v1/key/recovery", token: token)))
+        guard let wrapped = Data(base64URL: found.recovery) else { throw SyncError.unknownFormat }
+        return try AccountKey(wrapped: wrapped, recoveryCode: recoveryCode)
     }
 
     // MARK: Signed in
@@ -164,8 +180,9 @@ public struct CloudClient: Sendable {
         public var seq: Int
         public var more: Bool
     }
-    public func pull(since: Int, only collection: SyncCollection? = nil, token: String) async throws -> Page {
-        try read(await send(request("GET", "/v1/sync?since=\(since)" + (collection.map { "&collection=\($0.rawValue)" } ?? ""), token: token)))
+    /// - Parameter full: this is a later page of everything there is.
+    public func pull(since: Int, only collection: SyncCollection? = nil, full: Bool = false, token: String) async throws -> Page {
+        try read(await send(request("GET", "/v1/sync?since=\(since)" + (full ? "&full=true" : "") + (collection.map { "&collection=\($0.rawValue)" } ?? ""), token: token)))
     }
 
     public struct Pushed: Decodable, Sendable {

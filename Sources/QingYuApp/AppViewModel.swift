@@ -3005,7 +3005,7 @@ final class AppViewModel: ObservableObject {
             let target = action == .returnToExpected ? prompt.expected : prompt.actual
             activateAndPaste(text: prompt.text, session: prompt.session, style: prompt.style, target: target)
         case .copyOnly:
-            guard injector.copyToClipboard(prompt.text) else {
+            guard injector.copyToClipboard(prompt.text, byOwner: true) else {
                 showBanner(uiText("剪贴板写入失败，请重试"))
                 return
             }
@@ -3169,7 +3169,7 @@ final class AppViewModel: ObservableObject {
 
     func copyCommittedText(id: UUID) {
         guard case .committed(var toast) = hudMode, toast.id == id, toast.isPasteRequest else { return }
-        let copied = injector.copyToClipboard(toast.text)
+        let copied = injector.copyToClipboard(toast.text, byOwner: true)
         toast.outcomeNote = copied ? uiText("已复制到剪贴板") : uiText("剪贴板写入失败，请重试")
         updateCommittedToast(toast)
     }
@@ -3563,7 +3563,7 @@ final class AppViewModel: ObservableObject {
 
     @discardableResult
     func copyText(_ text: String) -> Bool {
-        let copied = injector.copyToClipboard(text)
+        let copied = injector.copyToClipboard(text, byOwner: true)
         showBanner(copied ? uiText("已复制到剪贴板") : uiText("剪贴板写入失败，请重试"))
         return copied
     }
