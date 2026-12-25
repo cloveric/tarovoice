@@ -304,6 +304,9 @@ pub struct LexiconEntry {
     /// Words the owner changed back. Never corrected to this term again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_aliases: Vec<String>,
+    /// Ordinary words the owner has changed into this term. Only the polish model may do the same, where it fits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heard_as: Vec<String>,
     #[serde(default = "default_one")]
     pub frequency: i64,
     #[serde(default, with = "iso8601_utc_opt", skip_serializing_if = "Option::is_none")]
@@ -360,6 +363,7 @@ impl LexiconEntry {
             aliases: dedup_aliases,
             history_aliases: Vec::new(),
             rejected_aliases: Vec::new(),
+            heard_as: Vec::new(),
             frequency: frequency.max(0),
             last_used_at,
             pinned,

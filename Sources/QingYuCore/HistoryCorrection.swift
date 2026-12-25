@@ -66,6 +66,11 @@ public struct HistoryCorrection: Hashable, Sendable {
                     if !pairs.contains(pair) { pairs.append(pair) }
                     return
                 }
+                if let phrase = EditLearning.phrase(old, new, left: left, right: right) {
+                    let pair = Self(from: phrase.from, to: phrase.to)
+                    if !pairs.contains(pair) { pairs.append(pair) }
+                    return
+                }
                 // Prefer a shared suffix (时→实 + 机测试). For a change inside a
                 // phrase, take the remaining characters on the left (时 + 机 + 测试).
                 let room = max(0, 4 - min(old.count, new.count))

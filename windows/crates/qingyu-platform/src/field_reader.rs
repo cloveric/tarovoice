@@ -83,12 +83,14 @@ impl Field {
             if value.as_ref().is_some_and(|v| v.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())) {
                 return None;
             }
-            let source = if let Ok(pattern) = element.GetCurrentPatternAs(UIA_TextPatternId) {
+            let source = if let Some(edit) = draft::legacy_edit(&element).filter(|_| field) {
+                // Ask the control itself. UI Automation keeps a copy of its text, and goes on returning the old one
+                // after a correction of the same length, such as one Chinese name for another.
+                Source::Edit(edit)
+            } else if let Ok(pattern) = element.GetCurrentPatternAs(UIA_TextPatternId) {
                 Source::Text(pattern)
             } else if !field {
                 return None; // A group is an editable part of a web page when its text can be read, otherwise just a group.
-            } else if let Some(edit) = draft::legacy_edit(&element) {
-                Source::Edit(edit)
             } else {
                 Source::Value(value?)
             };

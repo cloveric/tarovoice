@@ -33,7 +33,7 @@
 ## 4. 隐私与防误插机制
 
 - **隐私应用强制本机**：`DictationPipeline.makeASRClient(for:)` 优先检查 `privateAppBundleIDs`（密码管理器、钥匙串、终端等），命中时强制返回 `LocalQwenASRClient`，禁用外部润色，跳过历史记录与自动学习。
-- **词库不外发**：个人词库热词仅在本机回环识别时传入，云端请求一律不附带个人词库。
+- **词库不整份外发**：个人词库热词仅在本机回环识别时传入，云端识别请求一律不附带。AI 润色请求只带正文里已出现的词条（最多 10 个）和读音与正文相近的词条（最多 8 个）；判断一次修改要不要记住时，只发送改动的那几个词。
 - **密钥零落盘**：`SecretStore` 支持 macOS 钥匙串（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`）、内存会话、环境变量三种方式；`settings.json` 仅保存非敏感配置。
 - **焦点守卫（`FocusGuard`）**：录音开始记录 PID + Bundle ID；上屏前再次核对，切窗时暂停粘贴并提供「切回原 App / 插入当前 App / 仅复制」三选一；不匹配确认前不触碰剪贴板。
 

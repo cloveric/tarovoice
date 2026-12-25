@@ -1,5 +1,5 @@
 {
-  "about": "Shared by the macOS and Windows tests. learn: before is what was typed, after what the owner left. A pair is [from, to, certain]. sound: corrections made without being asked.",
+  "about": "Shared by the macOS and Windows tests. learn: before is what was typed, after what the owner left. A pair is [from, to, certain], with \"ordinary\" when from is a word of its own. model: a polish model reads every sentence. sound: corrections made without being asked. hints: pairs the polish model may use where they fit. judge: what a reply of the model makes of a correction.",
   "learn": [
     {"name": "misheard name", "before": "我们先把 terroberg 发出去", "after": "我们先把 TaroBird 发出去", "pairs": [["terroberg", "TaroBird", true]]},
     {"name": "far off, but what was heard is no word", "before": "请打开 Terriver，然后看一下今天的进度。", "after": "请打开 TaroBird，然后看一下今天的进度。", "raw": "请打开 terriver 然后看一下今天的进度", "pairs": [["Terriver", "TaroBird", true]]},
@@ -9,8 +9,8 @@
     {"name": "two words are one name", "before": "看一下 tro bird 的问题", "after": "看一下 Taro Bird 的问题", "pairs": [["tro bird", "Taro Bird", true]]},
     {"name": "two names next to each other", "before": "用 gutuup opas 试试", "after": "用 GitHub Opus 试试", "pairs": [["gutuup", "GitHub", true], ["opas", "Opus", true]]},
     {"name": "phrase of ordinary words", "before": "放到 test flat 里面测", "after": "放到 TestFlight 里面测", "pairs": [["test flat", "TestFlight", true]]},
-    {"name": "small words make a phrase common", "before": "传到 git up 上", "after": "传到 GitHub 上", "pairs": [["git up", "GitHub", false]]},
-    {"name": "ordinary word waits for a second time", "before": "把 boat 重启一下", "after": "把 Bot 重启一下", "pairs": [["boat", "Bot", false]]},
+    {"name": "small words make a phrase common", "before": "传到 git up 上", "after": "传到 GitHub 上", "pairs": [["git up", "GitHub", false, "ordinary"]]},
+    {"name": "ordinary word waits for a second time", "before": "把 boat 重启一下", "after": "把 Bot 重启一下", "pairs": [["boat", "Bot", false, "ordinary"]]},
     {"name": "digits inside a misheard name", "before": "换成 xas2 模型", "after": "换成 X-ASR 模型", "pairs": [["xas2", "X-ASR", true]]},
     {"name": "missing capital inside a name", "before": "打开 github 看看", "after": "打开 GitHub 看看", "pairs": [["github", "GitHub", true]]},
     {"name": "capitals of a known name", "before": "打开 tarobird 看看", "after": "打开 TaroBird 看看", "terms": ["tarobird<Telegram"], "pairs": [["tarobird", "TaroBird", true]]},
@@ -36,7 +36,16 @@
     {"name": "version", "before": "更新到 V2 版本", "after": "更新到 V3 版本", "pairs": []},
     {"name": "negation", "before": "这个可以发", "after": "这个不可以发", "pairs": []},
     {"name": "rewritten sentence", "before": "今天把方案发给他们看一下", "after": "麻烦你明早之前整理好邮件", "pairs": []},
-    {"name": "capital at the start", "before": "hello 大家好", "after": "Hello 大家好", "pairs": []}
+    {"name": "capital at the start", "before": "hello 大家好", "after": "Hello 大家好", "pairs": []},
+    {"name": "a colleague heard as a word, nobody to judge", "before": "你去问实验", "after": "你去问时砚", "pairs": []},
+    {"name": "a colleague heard as a word", "model": true, "before": "你去问实验", "after": "你去问时砚", "pairs": [["实验", "时砚", false, "ordinary"]]},
+    {"name": "a colleague heard as a word, known", "before": "实验负责设计", "after": "时砚负责设计", "terms": ["时砚"], "pairs": [["实验", "时砚", false, "ordinary"]]},
+    {"name": "both are words, model or not", "model": true, "before": "等事后再说", "after": "等时候再说", "pairs": []},
+    {"name": "the middle of the name was right", "before": "时光级的封面可以", "after": "拾光集的封面可以", "pairs": [["时光级", "拾光集", true]]},
+    {"name": "two changes, not one name", "before": "苏木的清河", "after": "苏沐的青禾", "model": true, "pairs": [["苏木", "苏沐", false, "ordinary"], ["清河", "青禾", false, "ordinary"]]},
+    {"name": "a remark is no part of a name", "model": true, "before": "今天打球不错", "after": "今天大球不错", "pairs": [["打球", "大球", false, "ordinary"]]},
+    {"name": "an abbreviation means something", "before": "打开 GUI 看看", "after": "打开 Geo 看看", "pairs": [["GUI", "Geo", false, "ordinary"]]},
+    {"name": "abbreviations", "before": "这个 MVP 要重启", "after": "这个 MBP 要重启", "pairs": [["MVP", "MBP", false, "ordinary"]]}
   ],
   "sound": [
     {"text": "先看 terroberg 和 gutuup 上的 terrovoice", "terms": ["TaroBird", "GitHub", "TaroVoice"], "result": "先看 TaroBird 和 GitHub 上的 TaroVoice"},
@@ -55,6 +64,34 @@
     {"text": "拿云栖目去测", "terms": ["云栖木"], "result": "拿云栖木去测"},
     {"text": "这个圆形图标", "terms": ["原型"], "result": "这个圆形图标"},
     {"text": "请于明天提交", "terms": ["清语"], "result": "请于明天提交"},
-    {"text": "他是哪里人", "terms": ["塔斯哪"], "result": "他是哪里人"}
+    {"text": "他是哪里人", "terms": ["塔斯哪"], "result": "他是哪里人"},
+    {"text": "打开清雨看一下", "terms": ["清语"], "result": "打开清语看一下"},
+    {"text": "蓝起的报价出来了", "terms": ["澜起"], "result": "澜起的报价出来了"},
+    {"text": "实验负责这次的设计", "terms": ["时砚"], "result": "实验负责这次的设计"},
+    {"text": "他是演员", "terms": ["时砚"], "result": "他是演员"},
+    {"text": "发给蓝起吧", "terms": ["澜起!蓝起"], "result": "发给蓝起吧"},
+    {"text": "许志尧说他请假", "terms": ["许知遥"], "result": "许知遥说他请假"}
+  ],
+  "hints": [
+    {"text": "实验负责这次的设计", "terms": ["时砚", "清语"], "hints": [["实验", "时砚"]]},
+    {"text": "这个实验室要换新的", "terms": ["时砚"], "hints": []},
+    {"text": "这段代码让 cloud 写", "terms": ["Claude"], "hints": [["cloud", "Claude"]]},
+    {"text": "旧电脑选 performer", "terms": ["Paraformer"], "hints": [["performer", "Paraformer"]]},
+    {"text": "合同让沈一周先签字", "terms": ["沈亦舟"], "hints": [["沈一周", "沈亦舟"]]},
+    {"text": "合同写的是一周内付款", "terms": ["沈亦舟"], "hints": []},
+    {"text": "十一我们出去玩", "terms": ["拾逸"], "hints": []},
+    {"text": "实验负责这次的设计", "terms": ["时砚!实验"], "hints": []},
+    {"text": "这个 MVP 要重启", "terms": ["MBP~MVP"], "hints": [["MVP", "MBP"]]},
+    {"text": "用 cloud和S 对比，book 和受限制的", "terms": ["Claude", "BYOK@", "优先级@"], "hints": [["cloud", "Claude"]]},
+    {"text": "今天天气不错，出去走走", "terms": ["时砚", "Claude", "沈亦舟", "Notion"], "hints": []}
+  ],
+  "judge": [
+    {"pairs": [["商会大师", "尚绘大师", false]], "reply": "[\"尚绘大师\"]", "result": [["商会大师", "尚绘大师", true]]},
+    {"pairs": [["实验负责", "时砚负责", false]], "reply": "```json\n[\"时砚\"]\n```", "result": [["实验", "时砚", true, "ordinary"]]},
+    {"pairs": [["打球", "大球", false, "ordinary"], ["gutuup", "GitHub", true]], "reply": "[null, \"GitHub\"]", "result": [["打球", "大球", false, "ordinary", "declined"], ["gutuup", "GitHub", true]]},
+    {"pairs": [["terroberg", "TaroBird", true]], "reply": "我觉得应该记住 TaroBird", "result": null},
+    {"pairs": [["terroberg", "TaroBird", true]], "reply": "[]", "result": null},
+    {"pairs": [["terroberg", "TaroBird", true]], "reply": "[\"Obsidian\"]", "result": [["terroberg", "TaroBird", true]]},
+    {"pairs": [["TaroBird", "Telegram", true, "reverts"], ["opas", "Opus", true]], "reply": "[null]", "result": [["TaroBird", "Telegram", true, "reverts"], ["opas", "Opus", false, "declined"]]}
   ]
 }

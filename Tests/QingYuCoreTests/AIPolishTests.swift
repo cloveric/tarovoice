@@ -384,6 +384,47 @@ final class AIPolishTests: XCTestCase {
         XCTAssertTrue(bodies.first?.contains("EFT") == true)
     }
 
+    /// The model that reads the dictations says which corrections are names. Only the corrected words are sent.
+    func testPolishModelJudgesCorrections() async throws {
+        CommonWords.install(AutoLearnTests.words)
+        defer { CommonWords.install(nil) }
+        let bodies = RecordedBodies()
+        let server = try LocalMockServer { body, fd in
+            bodies.append(body)
+            let verdict = body.contains("gutuup → GitHub") ? "sorry" : #"[\"时砚\", null]"#
+            let msg = #"{"choices":[{"finish_reason":"stop","message":{"content":"\#(verdict)"}}]}"#
+            LocalMockServer.write(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(msg.utf8.count)\r\nConnection: close\r\n\r\n\(msg)")
+        }
+        defer { server.stop() }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = LexiconStore(dataDirectory: dir)
+        store.settings.selectRewritePreset("custom")
+        var config = store.settings.rewriteConfig(for: "custom")
+        config.endpoint = server.url + "/v1/chat/completions"
+        config.model = "local-test"
+        store.settings.setRewriteConfig(config, for: "custom")
+        let pipeline = await DictationPipeline(store: store)
+        let phrase = EditPair(from: "实验负责", to: "时砚负责", certain: true)
+        let remark = EditPair(from: "打球", to: "大球", certain: false, ordinary: true)
+        store.settings.aiPolishEnabled = false
+        let unasked = await pipeline.judge([phrase])
+        XCTAssertEqual(unasked, [phrase])
+        XCTAssertEqual(bodies.count, 0, "nothing is sent while polishing is off")
+        store.settings.aiPolishEnabled = true
+        store.settings.rewriteTriggerMode = .chars
+        let readsAll = await pipeline.modelReadsDictations
+        XCTAssertFalse(readsAll, "short sentences would never reach the model")
+        store.settings.rewriteTriggerMode = .always
+        let judged = await pipeline.judge([phrase, remark])
+        XCTAssertEqual(judged.map(\.to), ["时砚", "大球"])
+        XCTAssertEqual(judged.map(\.from), ["实验", "打球"])
+        XCTAssertEqual(judged.map(\.declined), [false, true])
+        let unclear = EditPair(from: "gutuup", to: "GitHub", certain: true)
+        let kept = await pipeline.judge([unclear])
+        XCTAssertEqual(kept, [unclear], "the rules decide when the model does not")
+    }
+
     func testProgressive400RetryAndWallClockTimeout() async throws {
         let cache = ThinkingPatchDropCache()
         let bodies = RecordedBodies()

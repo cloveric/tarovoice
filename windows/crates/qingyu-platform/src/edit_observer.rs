@@ -128,7 +128,8 @@ impl<R: FieldReader> Follower<R> {
             limit: now + 180.0,
             misses: 0,
         });
-        session.deadline = now + 60.0;
+        // Every dictation gets its own time, also the tenth one in the same document.
+        (session.deadline, session.limit) = (now + 60.0, now + 180.0);
         session.pending.push(Pending { text, raw, since: now });
     }
 
@@ -328,6 +329,24 @@ mod tests {
             desk.show(&format!("看 terroberg{i}"));
         }
         assert!(!desk.following());
+    }
+
+    #[test]
+    fn the_last_of_many_dictations_is_followed_as_long_as_the_first() {
+        let mut desk = Desk::new();
+        let mut text = String::new();
+        for i in 0..8 {
+            let next = format!("第{i}段。");
+            text += &next;
+            desk.paste(&next, 1);
+            assert!(desk.show(&text).is_empty());
+            desk.wait(24.0);
+        }
+        desk.paste("看 terroberg", 1);
+        assert!(desk.show(&format!("{text}看 terroberg")).is_empty());
+        desk.wait(20.0);
+        desk.show(&format!("{text}看 TaroBird"));
+        assert_eq!(desk.show(""), ["看 TaroBird"]);
     }
 
     #[test]

@@ -248,6 +248,7 @@ extension RewritePromptBuilder {
         preparedText: String,
         scene: SceneMode,
         matchedTerms: [String],
+        soundHints: [SoundAlike.Hint] = [],
         target: TranslationLanguage,
         tone: RewriteToneStyle? = nil
     ) -> [[String: String]] {
@@ -290,6 +291,7 @@ extension RewritePromptBuilder {
             .filter { !$0.isEmpty && (keepsHan || !$0.unicodeScalars.contains(where: PinyinHelper.isCJKScalar)) }
             .prefix(10)
         if !terms.isEmpty { lines.append("优先保留以下专有名词拼写：\(terms.joined(separator: "、"))。") }
+        if let line = hintLine(soundHints) { lines.append(line) }
         lines.append(ask)
         lines.append("<transcript>\(preparedText)</transcript>")
         messages.append(["role": "user", "content": lines.joined(separator: "\n")])

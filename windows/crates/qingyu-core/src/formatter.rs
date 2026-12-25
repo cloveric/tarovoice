@@ -14,6 +14,7 @@ use crate::models::{
     CandidateItem, CandidateStyle, CorrectionHint, CorrectionReason, EditKind, EditRisk,
     HistoryRecord, LexiconCategory, LexiconEntry, PunctuationStyle, SceneMode, TextEditItem,
 };
+use crate::sound_alike::SoundHint;
 use crate::pinyin::{MatchQuality, PinyinHelper};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -448,6 +449,29 @@ impl ChineseFormatter {
         Self::format_with_words(raw_text, scene, settings, entries, external_polished_text, action, words)
     }
 
+    /// Near misses of a known name ("terroberg"). Ordinary words are never among them.
+    pub(crate) fn sound_edits(
+        text: &str, entries: &[LexiconEntry], settings: &AppSettings, aliases: &[TextEditItem], words: Option<&CommonWords>,
+    ) -> Vec<TextEditItem> {
+        let Some(words) = words.filter(|_| settings.fix_sound_alikes) else { return Vec::new() };
+        let mut taken = protected_ranges(text);
+        taken.extend(name_byte_ranges(text, &HashSet::new()));
+        taken.extend(aliases.iter().flat_map(|e| e.alias_ranges.iter().flatten()));
+        crate::sound_alike::edits(text, entries, words, &taken)
+    }
+
+    /// Words in the prepared text that may be a misheard name. The model decides, the rules never replace these.
+    pub fn sound_hints(prepared: &str, entries: &[LexiconEntry], settings: &AppSettings) -> Vec<SoundHint> {
+        Self::sound_hints_with(prepared, entries, settings, CommonWords::shared())
+    }
+
+    pub(crate) fn sound_hints_with(
+        prepared: &str, entries: &[LexiconEntry], settings: &AppSettings, words: Option<&CommonWords>,
+    ) -> Vec<SoundHint> {
+        words.filter(|_| settings.fix_sound_alikes)
+            .map_or_else(Vec::new, |w| crate::sound_alike::hints(prepared, entries, w, &protected_ranges(prepared)))
+    }
+
     pub(crate) fn format_with_words(
         raw_text: &str,
         scene: SceneMode,
@@ -497,15 +521,9 @@ impl ChineseFormatter {
                 || (coding_mode && is_case_only_ascii));
             edits.push(e);
         }
-        // Near misses of a known name ("terroberg") are corrected too. Ordinary words never are.
-        if let Some(words) = words.filter(|_| settings.fix_sound_alikes) {
-            let mut taken = protected_ranges(&working);
-            taken.extend(name_byte_ranges(&working, &HashSet::new()));
-            taken.extend(edits.iter().flat_map(|e| e.alias_ranges.iter().flatten()));
-            for mut item in crate::sound_alike::edits(&working, entries, words, &taken) {
-                item.id = next_id("sound");
-                edits.push(item);
-            }
+        for mut item in Self::sound_edits(&working, entries, settings, &edits, words) {
+            item.id = next_id("sound");
+            edits.push(item);
         }
         working = applying_aliases(&edits, &working);
         let after_safe_aliases = working.clone();
@@ -673,21 +691,25 @@ impl ChineseFormatter {
                 let quality_note = if let Some(language) = language {
                     // Length, numerals and negation words all change between languages, so only the language is checked.
                     Self::translation_review_note(ext_norm, language)
-                } else if let Some(note) = Self::language_review_note(
-                    &after_safe_aliases, ext_norm, &settings.rewrite_custom_instruction,
-                ) {
-                    Some(note)
-                } else if settings.rewrite_strict_guard {
-                    Self::llm_rewrite_quality_note_with_options(
-                        &after_safe_aliases,
-                        ext_norm,
-                        settings.rewrite_intensity,
-                        action.and_then(DictationAction::tone).unwrap_or(settings.rewrite_tone_style),
-                    )
-                } else if Self::effective_char_count(ext_norm) == 0 {
-                    Some(ui_text("润色结果为空"))
                 } else {
-                    None
+                    // Read as the model read it, so that a name it took from a hint is not counted as a changed number.
+                    let hints = Self::sound_hints_with(&after_safe_aliases, entries, settings, words);
+                    let read = hints.iter().fold(after_safe_aliases.clone(), |text, hint| {
+                        let adopted = ext_norm.contains(&hint.meant) && !text.contains(&hint.meant);
+                        if adopted { text.replace(&hint.heard, &hint.meant) } else { text }
+                    });
+                    if let Some(note) = Self::language_review_note(&read, ext_norm, &settings.rewrite_custom_instruction) {
+                        Some(note)
+                    } else if settings.rewrite_strict_guard {
+                        Self::llm_rewrite_quality_note_with_options(
+                            &read,
+                            ext_norm,
+                            settings.rewrite_intensity,
+                            action.and_then(DictationAction::tone).unwrap_or(settings.rewrite_tone_style),
+                        )
+                    } else {
+                        (Self::effective_char_count(ext_norm) == 0).then(|| ui_text("润色结果为空"))
+                    }
                 };
                 let is_acceptable = quality_note.is_none();
                 let reason = match (language, quality_note.as_deref()) {

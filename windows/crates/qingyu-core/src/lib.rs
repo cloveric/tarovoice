@@ -27,6 +27,7 @@ pub mod store;
 pub mod sync_engine;
 pub mod sync_keys;
 pub mod update_check;
+mod word_judge;
 
 pub use asr::{ASRClient, ASRClientFactory, ASRProvider, BoxFuture, LocalQwenASRClient};
 pub use cloud_asr::{
@@ -98,6 +99,7 @@ pub use sync_keys::{
     from_base64_url, seal_for, to_base64_url, AccountKey, KeyRequest, SignInProvider, SyncCollection, SyncDevice, SyncError,
     SyncPlatform, WebSignIn, WebSignInFailure,
 };
+pub use sound_alike::SoundHint;
 pub use dictation_action::{DictationAction, DictationShortcut, TranslationLanguage};
 pub use update_check::{
     check_latest_release, download_and_verify_asset, env_update_api_base, format_byte_size,

@@ -15,6 +15,7 @@ use crate::models::{
     redact_secrets, AppSettings, CredentialStorageMode, EngineEndpoint, SceneMode,
 };
 use crate::formatter::ChineseFormatter;
+use crate::sound_alike::SoundHint;
 use crate::rewrite_presets::{
     LocalLLMProbeResult, RewritePreset, RewritePresetCatalog, RewriteProviderConfig,
     RewriteTestOutcome,
@@ -235,6 +236,19 @@ pub(crate) fn visible_terms(text: &str, candidates: &[String]) -> Vec<String> {
     }).cloned().collect()
 }
 
+/// The same check for the pairs. Only words that are in the outgoing text leave with it.
+pub(crate) fn visible_hints(text: &str, candidates: &[SoundHint]) -> Vec<SoundHint> {
+    candidates.iter().filter(|h| !h.heard.is_empty() && text.contains(&h.heard)).cloned().collect()
+}
+
+pub(crate) fn hint_line(hints: &[SoundHint]) -> Option<String> {
+    let pairs: Vec<_> = hints.iter().take(8).map(|h| format!("「{}」→「{}」", h.heard, h.meant)).collect();
+    (!pairs.is_empty()).then(|| format!(
+        "用户常说的专有名词，听写容易写成别的词：{}。左边的词在这句话里若是指某个人、产品、项目、公司或工具，就改写成右边；若用的是它本来的意思，就保留左边。",
+        pairs.join("、")
+    ))
+}
+
 pub fn build_rewrite_messages(
     prepared_text: &str,
     scene: SceneMode,
@@ -274,6 +288,18 @@ pub fn build_rewrite_messages_full(
     tone_style: crate::rewrite_presets::RewriteToneStyle,
     custom_instruction: &str,
 ) -> Value {
+    build_messages(prepared_text, scene, matched_terms, &[], intensity, tone_style, custom_instruction)
+}
+
+pub(crate) fn build_messages(
+    prepared_text: &str,
+    scene: SceneMode,
+    matched_terms: &[String],
+    hints: &[SoundHint],
+    intensity: crate::rewrite_presets::RewriteIntensity,
+    tone_style: crate::rewrite_presets::RewriteToneStyle,
+    custom_instruction: &str,
+) -> Value {
     let mut user_lines = vec![format!(
         "场景：{}（{}）",
         scene.prompt_title(),
@@ -288,6 +314,7 @@ pub fn build_rewrite_messages_full(
     if !terms.is_empty() {
         user_lines.push(format!("优先保留以下专有名词拼写：{}。", terms.join("、")));
     }
+    user_lines.extend(hint_line(hints));
     if let Some(guidance) = tone_style.prompt_guidance() {
         user_lines.push(guidance.to_string());
     }
@@ -416,6 +443,8 @@ pub struct OpenAICompatibleLLMRewriteProvider {
     pub translation: Option<crate::dictation_action::TranslationLanguage>,
     /// Only for a translation. `tone_style` is for text that stays in its language.
     pub translation_tone: Option<crate::rewrite_presets::RewriteToneStyle>,
+    /// Words of this dictation that may be a misheard name. Only those in the outgoing text are sent.
+    pub sound_hints: Vec<SoundHint>,
     pub formatting_settings: AppSettings,
     legacy_missing_env_name: Option<String>,
 }
@@ -460,6 +489,7 @@ impl OpenAICompatibleLLMRewriteProvider {
             custom_instruction,
             translation: None,
             translation_tone: None,
+            sound_hints: Vec::new(),
             formatting_settings: settings,
             legacy_missing_env_name: if uses_legacy { Some(env_name) } else { None },
         }
@@ -487,6 +517,7 @@ impl OpenAICompatibleLLMRewriteProvider {
             custom_instruction: String::new(),
             translation: None,
             translation_tone: None,
+            sound_hints: Vec::new(),
             formatting_settings: AppSettings::default(),
             legacy_missing_env_name: None,
         }
@@ -540,6 +571,28 @@ impl OpenAICompatibleLLMRewriteProvider {
         include_thinking_patch: bool,
         include_temperature: bool,
     ) -> Result<(Value, bool, bool), RewriteError> {
+        let hints = visible_hints(prepared_text, &self.sound_hints);
+        let messages = match self.translation {
+            Some(translation) => translation.messages(prepared_text, scene, matched_terms, &hints, self.translation_tone),
+            None => build_messages(
+                prepared_text,
+                scene,
+                matched_terms,
+                &hints,
+                self.intensity,
+                self.tone_style,
+                &self.custom_instruction,
+            ),
+        };
+        self.request_body(messages, include_thinking_patch, include_temperature)
+    }
+
+    fn request_body(
+        &self,
+        messages: Value,
+        include_thinking_patch: bool,
+        include_temperature: bool,
+    ) -> Result<(Value, bool, bool), RewriteError> {
         let model = self.config.model.trim();
         if model.is_empty() {
             return Err(RewriteError::MissingModel);
@@ -549,20 +602,7 @@ impl OpenAICompatibleLLMRewriteProvider {
         if include_temperature {
             obj.insert("temperature".to_string(), json!(0.1));
         }
-        obj.insert(
-            "messages".to_string(),
-            match self.translation {
-                Some(translation) => translation.messages(prepared_text, scene, matched_terms, self.translation_tone),
-                None => build_rewrite_messages_full(
-                    prepared_text,
-                    scene,
-                    matched_terms,
-                    self.intensity,
-                    self.tone_style,
-                    &self.custom_instruction,
-                ),
-            },
-        );
+        obj.insert("messages".to_string(), messages);
 
         let mut applied_patch = false;
         if include_thinking_patch && self.config.disable_thinking {
@@ -613,16 +653,30 @@ impl OpenAICompatibleLLMRewriteProvider {
             )));
         }
 
+        let build = |is_loopback: bool, thinking: bool, temperature: bool| {
+            let visible = if is_loopback { matched_terms.to_vec() } else { visible_terms(prepared_text, matched_terms) };
+            self.build_request_body_opts(prepared_text, scene, &visible, thinking, temperature)
+        };
+        self.send(timeout_override, build).await.map(Some)
+    }
+
+    /// A question that is not a dictation, answered by the same model under the same rules.
+    pub async fn answer(&self, messages: Value, timeout: Duration) -> Result<String, RewriteError> {
+        let build = |_: bool, thinking: bool, temperature: bool| self.request_body(messages.clone(), thinking, temperature);
+        self.send(Some(timeout), build).await.map(|r| r.text)
+    }
+
+    /// `build` is told whether the request stays on this computer, and which optional fields to include.
+    async fn send(
+        &self,
+        timeout_override: Option<Duration>,
+        build: impl Fn(bool, bool, bool) -> Result<(Value, bool, bool), RewriteError>,
+    ) -> Result<RewriteResult, RewriteError> {
         let endpoint = self.effective_endpoint();
         let Some(url) = EngineEndpoint::parse_allowed(endpoint) else {
             return Err(RewriteError::InvalidEndpoint(endpoint.to_string()));
         };
         let is_loopback = EngineEndpoint::loopback(&url);
-        let visible;
-        let matched_terms = if is_loopback { matched_terms } else {
-            visible = visible_terms(prepared_text, matched_terms);
-            &visible
-        };
         if !is_loopback && !self.allow_external {
             return Err(RewriteError::ExternalPolishDisabled);
         }
@@ -667,13 +721,7 @@ impl OpenAICompatibleLLMRewriteProvider {
             if remaining <= Duration::from_millis(50) {
                 return Err(RewriteError::Timeout);
             }
-            let (body, applied_patch, applied_temp) = self.build_request_body_opts(
-                prepared_text,
-                scene,
-                matched_terms,
-                include_thinking,
-                include_temp,
-            )?;
+            let (body, applied_patch, applied_temp) = build(is_loopback, include_thinking, include_temp)?;
             match self
                 .perform_request(
                     &url,
@@ -695,7 +743,7 @@ impl OpenAICompatibleLLMRewriteProvider {
                     if newly_dropped_temp {
                         mark_drop_temperature(endpoint, model);
                     }
-                    return Ok(Some(res));
+                    return Ok(res);
                 }
                 Err((RewriteError::ServerError(400, msg), mentions_temp)) => {
                     if mentions_temp && applied_temp {

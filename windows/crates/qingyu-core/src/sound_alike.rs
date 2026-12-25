@@ -1,9 +1,10 @@
 //! Finds words that were heard almost right: "terroberg" for TaroBird, "gutuup" for GitHub.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::common_words::{CommonWords, WordKind};
 use crate::diff::TextDiff;
+use crate::edit_learning::PARTICLES;
 use crate::formatter::ChineseFormatter;
 use crate::i18n::ui_text_fmt;
 use crate::models::{EditKind, EditRisk, LexiconCategory, LexiconEntry, TextEditItem};
@@ -202,7 +203,7 @@ fn best_match<'t, 'a>(
         }
         // "type less" is English. A name the owner added or taught is not.
         // And an entry typed in lower case must not flatten a well written name.
-        let owned = known.entry.category == LexiconCategory::Custom || !known.entry.history_aliases.is_empty();
+        let owned = owned(known.entry);
         let english = parts.iter().all(|p| words.kind(p) == Some(WordKind::Word));
         return (has_upper(term) && (owned || !english)).then_some(known);
     }
@@ -252,45 +253,102 @@ fn differs_in_suffix(a: &str, b: &str) -> bool {
     !x.0.is_empty() && same(x.0, y.0) && x.1.len() > 1 && y.1.len() > 1 && x.1 != y.1
 }
 
-/// Chinese names of three or more characters that sound the same. Two characters are too easily another word.
-fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
-    let mut terms: Vec<(&LexiconEntry, Vec<char>)> = entries
-        .iter()
+/// How a character is read. Empty for anything that is not Chinese.
+struct Reading {
+    full: String,
+    fuzzy: String,
+    rhyme: String,
+}
+
+fn readings(chars: impl IntoIterator<Item = char>) -> Vec<Reading> {
+    let read = |c: char| {
+        let full = if PinyinHelper::is_cjk_char(c) { PinyinHelper::compact(c.encode_utf8(&mut [0; 4])) } else { String::new() };
+        let fuzzy = if full.is_empty() { String::new() } else { PinyinHelper::fuzzy_normalize(&full) };
+        Reading { fuzzy, rhyme: full.trim_start_matches(|c| !"aeiouv".contains(c)).to_owned(), full }
+    };
+    chars.into_iter().map(read).collect()
+}
+
+/// Chinese text with the sound of every character.
+struct Spoken<'a> {
+    text: &'a str,
+    sounds: Vec<Reading>,
+    offsets: Vec<usize>,
+    /// Characters that belong to no longer word and are not grammar either.
+    loose: Vec<bool>,
+    starts: HashSet<usize>,
+}
+
+impl<'a> Spoken<'a> {
+    fn new(text: &'a str, words: &CommonWords) -> Self {
+        let chars: Vec<char> = text.chars().collect();
+        let segments = words.segments(&chars);
+        let mut loose = vec![false; chars.len()];
+        for s in segments.iter().filter(|s| s.len() == 1) {
+            loose[s.start] = !PARTICLES.contains(chars[s.start]);
+        }
+        Self {
+            text,
+            offsets: text.char_indices().map(|(i, _)| i).chain([text.len()]).collect(),
+            loose,
+            starts: segments.iter().map(|s| s.start).chain([chars.len()]).collect(),
+            sounds: readings(chars),
+        }
+    }
+
+    fn range(&self, start: usize, len: usize) -> Span {
+        (self.offsets[start], self.offsets[start + len])
+    }
+
+    fn heard(&self, start: usize, len: usize) -> &'a str {
+        &self.text[self.offsets[start]..self.offsets[start + len]]
+    }
+
+    /// Every character is left over, so together they are a word nobody knows.
+    fn leftover(&self, start: usize, len: usize) -> bool {
+        self.loose[start..start + len].iter().all(|&l| l)
+    }
+
+    /// Starts and ends where other words do.
+    fn whole(&self, start: usize, len: usize) -> bool {
+        self.starts.contains(&start) && self.starts.contains(&(start + len))
+    }
+}
+
+/// Names of two to eight characters, longest first.
+fn chinese_terms<'a>(entries: impl Iterator<Item = &'a LexiconEntry>) -> Vec<(&'a LexiconEntry, usize)> {
+    let mut terms: Vec<_> = entries
         .filter(|e| e.enabled && PinyinHelper::is_pure_cjk(&e.term))
-        .map(|e| (e, e.term.chars().collect::<Vec<_>>()))
-        .filter(|(_, term)| (3..=8).contains(&term.len()))
+        .map(|e| (e, e.term.chars().count()))
+        .filter(|(_, size)| (2..=8).contains(size))
         .collect();
-    let chars: Vec<char> = text.chars().collect();
-    if terms.is_empty() || chars.len() < 3 {
+    terms.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    terms
+}
+
+/// Chinese names that sound the same. Two characters are easily another word,
+/// so they must also be left over when the sentence is split into words.
+fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
+    let terms = chinese_terms(entries.iter());
+    if terms.is_empty() || !PinyinHelper::contains_cjk(text) {
         return Vec::new();
     }
-    terms.sort_by_key(|(_, term)| std::cmp::Reverse(term.len()));
-
-    let mut cache: HashMap<char, String> = HashMap::new();
-    let mut syllable = |c: char| {
-        let sound = || if PinyinHelper::is_cjk_char(c) { PinyinHelper::compact(c.encode_utf8(&mut [0; 4])) } else { String::new() };
-        cache.entry(c).or_insert_with(sound).clone()
-    };
-    let spoken: Vec<String> = chars.iter().map(|&c| syllable(c)).collect();
-    let mut offsets: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
-    offsets.push(text.len());
-
+    let spoken = Spoken::new(text, words);
     let known: HashSet<&str> = entries.iter().map(|e| e.term.as_str()).collect();
     let mut taken = blocked.to_vec();
     let mut results = Vec::new();
-    for (entry, term) in terms {
-        let want: Vec<String> = term.iter().map(|&c| syllable(c)).collect();
-        for (start, sounds) in spoken.windows(want.len()).enumerate() {
-            let differs = |(a, b): (&String, &String)| a != b;
-            let fuzzy = sounds.iter().zip(&want).filter(|&p| differs(p)).count();
-            let near = |(a, b): (&String, &String)| {
-                a == b || !a.is_empty() && PinyinHelper::fuzzy_normalize(a) == PinyinHelper::fuzzy_normalize(b)
-            };
-            if sounds[0].is_empty() || fuzzy > usize::from(want.len() >= 4) || !sounds.iter().zip(&want).all(near) {
+    for (entry, size) in terms {
+        let want = readings(entry.term.chars());
+        for (start, sounds) in spoken.sounds.windows(size).enumerate() {
+            let fuzzy = sounds.iter().zip(&want).filter(|(a, b)| a.full != b.full).count();
+            if sounds[0].full.is_empty()
+                || fuzzy > usize::from(size >= 3)
+                || !sounds.iter().zip(&want).all(|(a, b)| a.fuzzy == b.fuzzy)
+                || !(size > 3 || size == 3 && fuzzy == 0 || spoken.leftover(start, size))
+            {
                 continue;
             }
-            let range = (offsets[start], offsets[start + want.len()]);
-            let heard = &text[range.0..range.1];
+            let (heard, range) = (spoken.heard(start, size), spoken.range(start, size));
             if heard == entry.term || words.contains(heard) || known.contains(heard) || rejects(entry, heard)
                 || ChineseFormatter::number_or_negation_risk(heard, &entry.term).is_some()
                 || taken.iter().any(|t| t.0 < range.1 && range.0 < t.1)
@@ -304,14 +362,122 @@ fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, bloc
     results
 }
 
+// MARK: - Left for the polish model to decide
+
+/// A word in the text that the owner may have meant differently. 实验 is a word, but so is their colleague 时砚,
+/// and only the rest of the sentence tells which one was said.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SoundHint {
+    pub heard: String,
+    pub meant: String,
+}
+
+const MOST_HINTS: usize = 8;
+
+pub(crate) fn hints(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<SoundHint> {
+    // Ordinary words that ship with the app need no help, unless the owner added them.
+    let terms = || entries.iter().filter(|e| e.enabled && (owned(e) || words.kind(&e.term) != Some(WordKind::Word)));
+    let known: HashSet<&str> = entries.iter().map(|e| e.term.as_str()).collect();
+    let mut found: Vec<(f64, usize, SoundHint)> = Vec::new();
+    let mut add = |entry: &LexiconEntry, score: f64, range: Span| {
+        let heard = &text[range.0..range.1];
+        if heard != entry.term && !known.contains(heard) && !rejects(entry, heard)
+            && !blocked.iter().any(|b| b.0 < range.1 && range.0 < b.1)
+        {
+            found.push((score, range.0, SoundHint { heard: heard.into(), meant: entry.term.clone() }));
+        }
+    };
+
+    // The owner has made this very change before.
+    for entry in entries.iter().filter(|e| e.enabled) {
+        for heard in &entry.heard_as {
+            if let Some(&range) = crate::formatter::find_alias_matches(text, heard, &[]).first() {
+                add(entry, -1.0, range);
+            }
+        }
+    }
+
+    let chinese = chinese_terms(terms());
+    if !chinese.is_empty() && PinyinHelper::contains_cjk(text) {
+        let spoken = Spoken::new(text, words);
+        for (entry, size) in chinese {
+            let want = readings(entry.term.chars());
+            let most = if size == 2 || !owned(entry) { 0.15 } else { 0.34 };
+            for (start, sounds) in spoken.sounds.windows(size).enumerate() {
+                let total: f64 = sounds.iter().zip(&want).map(|(a, b)| syllable_distance(a, b)).sum();
+                if total > most * size as f64 || !spoken.whole(start, size) {
+                    continue;
+                }
+                let heard = spoken.heard(start, size);
+                // 十一 and 不是 carry the facts of the sentence.
+                if size == 2 && ChineseFormatter::number_or_negation_risk(heard, &entry.term).is_some() {
+                    continue;
+                }
+                // 是一周 is a verb and a time, not one word.
+                let grammar = |c: Option<char>| c.is_some_and(|c| PARTICLES.contains(c));
+                if !words.contains(heard) && (grammar(heard.chars().next()) || grammar(heard.chars().next_back())) {
+                    continue;
+                }
+                add(entry, total / size as f64, spoken.range(start, size));
+            }
+        }
+    }
+
+    let latin: Vec<Term> = terms()
+        .filter(|e| e.term.bytes().all(|b| b.is_ascii_alphabetic() || b == b' '))
+        // Half the short words in English sound like some abbreviation.
+        .filter(|e| owned(e) || e.term != e.term.to_uppercase())
+        .map(|entry| {
+            let key = letters(&entry.term);
+            Term { entry, sound: fold(&key), key }
+        })
+        .filter(|t| (4..=32).contains(&t.key.len()))
+        .collect();
+    let tokens = if latin.is_empty() { Vec::new() } else { latin_words(text) };
+    for i in 0..tokens.len() {
+        for size in 1..=3.min(tokens.len() - i) {
+            let parts = &tokens[i..i + size];
+            let span = (parts[0].0, parts[size - 1].1);
+            let key = letters(&text[span.0..span.1]);
+            if key.len() < 3 || !parts.windows(2).all(|w| &text[w[0].1..w[1].0] == " ") {
+                continue;
+            }
+            let ordinary = parts.iter().all(|&(s, e)| words.contains(&text[s..e]));
+            let sound = fold(&key);
+            for term in latin.iter().filter(|t| t.key != key && t.key.len().abs_diff(key.len()) <= 4) {
+                let score = folded_distance(&key, &sound, &term.key, &term.sound);
+                let most = if term.key.len() == 4 { 0.2 } else { 0.3 };
+                if score <= if ordinary { most } else { most + 0.1 } {
+                    add(term.entry, score, span);
+                }
+            }
+        }
+    }
+
+    found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut best: Vec<(usize, SoundHint)> = Vec::new();
+    for (_, at, hint) in found {
+        let same_word = best.iter().filter(|(_, h)| h.heard == hint.heard).count();
+        if best.len() < MOST_HINTS && same_word < 2 && !best.iter().any(|(_, h)| *h == hint) {
+            best.push((at, hint));
+        }
+    }
+    best.sort_by_key(|(at, _)| *at);
+    best.into_iter().map(|(_, hint)| hint).collect()
+}
+
+/// Typed in or taught by the owner, not shipped with the app.
+pub(crate) fn owned(entry: &LexiconEntry) -> bool {
+    entry.category == LexiconCategory::Custom || !entry.history_aliases.is_empty() || !entry.heard_as.is_empty()
+}
+
 // MARK: - Would a listener confuse these two?
 
 /// Looser than the automatic correction, because here the owner has already replaced one with the other.
 /// `nonsense`: what was heard is not a word at all, so the owner had no other reason to replace it.
 pub(crate) fn plausible(heard: &str, meant: &str, nonsense: bool) -> bool {
     if PinyinHelper::is_pure_cjk(heard) && PinyinHelper::is_pure_cjk(meant) {
-        let sounds = |s: &str| s.chars().map(|c| PinyinHelper::compact(c.encode_utf8(&mut [0; 4]))).collect::<Vec<_>>();
-        let (x, y) = (sounds(heard), sounds(meant));
+        let (x, y) = (readings(heard.chars()), readings(meant.chars()));
         let total: f64 = x.iter().zip(&y).map(|(a, b)| syllable_distance(a, b)).sum();
         return x.len() == y.len() && total / x.len() as f64 <= 0.34;
     }
@@ -333,13 +499,14 @@ pub(crate) fn plausible(heard: &str, meant: &str, nonsense: bool) -> bool {
     distance(&spoken(heard), &spoken(meant)) <= 0.5
 }
 
-fn syllable_distance(a: &str, b: &str) -> f64 {
-    let vowels = |s: &str| s.trim_start_matches(|c| !"aeiouv".contains(c)).to_owned();
-    if a == b {
+fn syllable_distance(a: &Reading, b: &Reading) -> f64 {
+    if a.full.is_empty() || b.full.is_empty() {
+        9.0
+    } else if a.full == b.full {
         0.0
-    } else if PinyinHelper::fuzzy_normalize(a) == PinyinHelper::fuzzy_normalize(b) {
+    } else if a.fuzzy == b.fuzzy {
         0.15
-    } else if vowels(a) == vowels(b) || a.starts_with(b) || b.starts_with(a) {
+    } else if a.rhyme == b.rhyme || a.full.starts_with(&b.full) || b.full.starts_with(&a.full) {
         0.5
     } else {
         1.0

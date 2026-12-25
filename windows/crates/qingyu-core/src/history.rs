@@ -125,6 +125,9 @@ impl Correction {
             let name: String = stem.chars().rev().collect();
             return Some(Self { from: format!("{name} {old}"), to: format!("{name} {new}") });
         }
+        if let Some((from, to)) = crate::edit_learning::whole_words(old, new, left, right) {
+            return Some(Self { from, to });
+        }
         // Match a short phrase around a changed character, with preference for the following word.
         let room = 4 - a.min(b);
         let following: String = right

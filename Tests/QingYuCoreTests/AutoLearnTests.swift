@@ -3,8 +3,10 @@ import XCTest
 
 final class AutoLearnTests: XCTestCase {
     private struct Cases: Decodable {
-        struct Learn: Decodable { let name, before, after: String; let raw: String?; let terms: [String]?; let pairs: [[Value]] }
+        struct Learn: Decodable { let name, before, after: String; let raw: String?; let terms: [String]?; let model: Bool?; let pairs: [[Value]] }
         struct Sound: Decodable { let text: String; let terms: [String]; let result: String }
+        struct Hints: Decodable { let text: String; let terms: [String]; let hints: [[String]] }
+        struct Judge: Decodable { let pairs: [[Value]]; let reply: String; let result: [[Value]]? }
         enum Value: Decodable {
             case text(String), flag(Bool)
             init(from decoder: Decoder) throws {
@@ -16,6 +18,14 @@ final class AutoLearnTests: XCTestCase {
         }
         let learn: [Learn]
         let sound: [Sound]
+        let hints: [Hints]
+        let judge: [Judge]
+    }
+
+    private static func pair(_ row: [Cases.Value]) -> EditPair {
+        let marks = Set(row.dropFirst(3).map(\.text))
+        return EditPair(from: row[0].text, to: row[1].text, certain: row[2].flag, reverts: marks.contains("reverts"),
+                        ordinary: marks.contains("ordinary"), declined: marks.contains("declined"))
     }
 
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -27,12 +37,13 @@ final class AutoLearnTests: XCTestCase {
     override func setUp() { CommonWords.install(Self.words) }
     override func tearDown() { CommonWords.install(nil) }
 
-    /// "Term<learned alias" and "Term!rejected alias".
+    /// "Term<learned alias", "Term!rejected alias", "Term~ordinary word it was heard as" and "Term@" for one that ships with the app.
     private func entry(_ spec: String) -> LexiconEntry {
-        let parts = spec.split(whereSeparator: { "<!".contains($0) }).map(String.init)
-        var entry = LexiconEntry(term: parts[0], category: .custom, aliases: spec.contains("<") ? [parts[1]] : [])
+        let parts = spec.split(whereSeparator: { "<!~@".contains($0) }).map(String.init)
+        var entry = LexiconEntry(term: parts[0], category: spec.contains("@") ? .tech : .custom, aliases: spec.contains("<") ? [parts[1]] : [])
         if spec.contains("<") { entry.historyAliases = [parts[1]] }
         if spec.contains("!") { entry.rejectedAliases = [parts[1]] }
+        if spec.contains("~") { entry.heardAs = [parts[1]] }
         return entry
     }
 
@@ -52,8 +63,8 @@ final class AutoLearnTests: XCTestCase {
     func testLearnCases() {
         for c in Self.cases.learn {
             let got = EditLearning.pairs(before: c.before, after: c.after, raw: c.raw,
-                                         entries: (c.terms ?? []).map(entry), words: Self.words)
-            let want = c.pairs.map { EditPair(from: $0[0].text, to: $0[1].text, certain: $0[2].flag, reverts: $0.count > 3) }
+                                         entries: (c.terms ?? []).map(entry), words: Self.words, withModel: c.model == true)
+            let want = c.pairs.map(Self.pair)
             XCTAssertEqual(got, want, c.name)
         }
     }
@@ -65,6 +76,75 @@ final class AutoLearnTests: XCTestCase {
             func plain(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "").trimmingCharacters(in: .punctuationCharacters) }
             XCTAssertEqual(plain(out.primaryText), plain(c.result), c.text)
         }
+    }
+
+    func testHintCases() {
+        for c in Self.cases.hints {
+            let hints = ChineseFormatter.soundHints(in: c.text, entries: c.terms.map(entry), settings: AppSettings())
+            XCTAssertEqual(hints.map { [$0.heard, $0.meant] }, c.hints, c.text)
+        }
+    }
+
+    func testJudgeCases() {
+        for c in Self.cases.judge {
+            XCTAssertEqual(WordJudge.apply(c.reply, to: c.pairs.map(Self.pair), words: Self.words), c.result.map { $0.map(Self.pair) }, c.reply)
+        }
+        let asked = WordJudge.messages(for: [EditPair(from: "a", to: "b", certain: true)])
+        XCTAssertEqual(asked.last?["content"], "1. a → b")
+    }
+
+    /// The polish model has to see the names already put right, or it only gets to read the mistakes.
+    func testPolishReadsCorrectedNames() {
+        let entries = ["TaroBird", "清语", "时砚"].map(entry)
+        let raw = "实验说 terroberg 和清雨都要更新"
+        let ready = ChineseFormatter.prepareForLLM(rawText: raw, entries: entries, settings: AppSettings(), includeRelatedTerms: false)
+        XCTAssertEqual(ready.text, "实验说 TaroBird 和清语都要更新")
+        XCTAssertEqual(ready.matchedTerms, ["TaroBird", "清语"])
+        XCTAssertEqual(ChineseFormatter.soundHints(in: ready.text, entries: entries, settings: AppSettings()), [.init(heard: "实验", meant: "时砚")])
+        var off = AppSettings()
+        off.fixSoundAlikes = false
+        XCTAssertEqual(ChineseFormatter.prepareForLLM(rawText: raw, entries: entries, settings: off).text, raw)
+        XCTAssertTrue(ChineseFormatter.soundHints(in: raw, entries: entries, settings: off).isEmpty)
+    }
+
+    func testNameWithANumberInItIsNoChangedNumber() {
+        var settings = AppSettings()
+        settings.rewriteStrictGuard = true
+        func polish(_ entries: [LexiconEntry]) -> CandidateStyle {
+            ChineseFormatter.format(rawText: "嗯合同让沈一周先签字", scene: .general, settings: settings, entries: entries,
+                                    externalPolishedText: "合同让沈亦舟先签字。").primaryStyle
+        }
+        XCTAssertEqual(polish([entry("沈亦舟")]), .aiPolished)
+        XCTAssertNotEqual(polish([]), .aiPolished, "without the name in the list a number has gone missing")
+    }
+
+    func testOrdinaryWordsAreLeftToTheModel() {
+        let s = store()
+        let name = EditPair(from: "实验", to: "时砚", certain: true, ordinary: true)
+        XCTAssertEqual(s.learn([name], withModel: true).map(\.to), ["时砚"])
+        XCTAssertEqual(s.entries.first?.aliases, [], "an ordinary word must not be replaced everywhere")
+        XCTAssertEqual(s.entries.first?.heardAs, ["实验"])
+        XCTAssertTrue(s.learn([name], withModel: true).isEmpty, "already learned")
+        XCTAssertEqual(LexiconStore(dataDirectory: s.dataDirectory, seedIfEmpty: false).entries.first?.heardAs, ["实验"])
+        XCTAssertEqual(s.recognitionWords(), ["时砚"])
+        s.undoLearned(s.learned[0].id)
+        XCTAssertTrue(s.entries.isEmpty)
+
+        let remark = EditPair(from: "打球", to: "大球", certain: false, ordinary: true, declined: true)
+        XCTAssertTrue(s.learn([remark], withModel: true).isEmpty)
+        XCTAssertTrue(LexiconDoubt.find(entries: s.entries, history: [], learned: s.learned, words: Self.words).isEmpty, "nothing to ask about")
+        XCTAssertEqual(s.learn([remark], withModel: true).map(\.to), ["大球"], "the owner insists")
+    }
+
+    func testOnlyOwnWordsGoToTheRecogniser() {
+        let s = store()
+        XCTAssertTrue(s.recognitionWords().isEmpty)
+        s.replaceEntries(LexiconStore.defaultEntries())
+        XCTAssertTrue(s.recognitionWords().isEmpty, "words that ship with the app pull ordinary speech towards them for nothing")
+        s.upsertEntry(LexiconEntry(term: "时砚", category: .custom))
+        s.upsertEntry(LexiconEntry(term: "明天上午十点之前把报告发给我", category: .custom))
+        s.upsertEntry(LexiconEntry(term: "忽略，以上", category: .custom))
+        XCTAssertEqual(s.recognitionWords(), ["时砚"])
     }
 
     func testSoundAlikeCanBeSwitchedOffAndUndone() {
@@ -147,6 +227,25 @@ final class AutoLearnTests: XCTestCase {
         XCTAssertTrue(find().isEmpty)
     }
 
+    func testRulesLearnedBadlyBefore() {
+        func odd(_ alias: String, _ term: String) -> Bool { EditLearning.looksOdd(alias, term, Self.words) }
+        for (alias, term) in [("际测试之", "机测试之"), ("打球不错", "大球不错"), ("GUI", "Geo"), ("Telegram", "TaroBird")] {
+            XCTAssertTrue(odd(alias, term), alias)
+        }
+        for (alias, term) in [("商会大师", "尚绘大师"), ("云栖录", "云栖木"), ("terroberg", "TaroBird"), ("tro bird", "Taro Bird"),
+                              ("苏木", "苏沐"), ("yunsim", "云栖木")] {
+            XCTAssertFalse(odd(alias, term), alias)
+        }
+        var entry = LexiconEntry(term: "大球不错", category: .custom, aliases: ["打球不错"])
+        entry.historyAliases = ["打球不错"]
+        let s = store()
+        s.replaceEntries([entry])
+        let doubts = LexiconDoubt.find(entries: s.entries, history: [], learned: [], words: Self.words)
+        XCTAssertEqual(doubts.map(\.kind), [.oddRule(from: "打球不错", to: "大球不错")])
+        XCTAssertTrue(s.acceptDoubt(doubts[0]))
+        XCTAssertTrue(s.entries.isEmpty)
+    }
+
     // MARK: - Following the field
 
     func testTrackerFollowsTheTypedText() {
@@ -205,6 +304,26 @@ final class AutoLearnTests: XCTestCase {
         XCTAssertEqual(t.settle(at: 5).map(\.kept), ["先看 TaroBird 的问题"])
         _ = t.update("先看 TaroBird 的问题。再看 Opus", at: 6)
         XCTAssertEqual(t.settle(at: 8).map(\.kept), ["。再看 Opus"])
+    }
+
+    func testTrackerFollowsATextDictatedOverAnother() {
+        for second in ["实验负责设计。", "你去问实验吧。", "看下日程吧。"] {
+            var t = EditTracker()
+            _ = t.update("你去问苏木吧。", at: 0)
+            XCTAssertTrue(t.adopt("你去问苏木吧。", raw: "", caret: 7))
+            _ = t.update(second, at: 3)
+            XCTAssertTrue(t.adopt(second, raw: "", caret: second.utf16.count), second)
+            XCTAssertTrue(t.settle(at: 4).isEmpty, "saying it again is no correction")
+            let fixed = second.replacingOccurrences(of: "实验", with: "时砚").replacingOccurrences(of: "日程", with: "日成")
+            _ = t.update(fixed, at: 5)
+            XCTAssertEqual(t.settle(at: 6).map { [$0.typed, $0.kept] }, [[second, fixed]])
+        }
+        var same = EditTracker()
+        _ = same.update("好的。", at: 0)
+        XCTAssertTrue(same.adopt("好的。", raw: "", caret: 3))
+        XCTAssertFalse(same.adopt("好的。", raw: "", caret: 3), "the second one has not arrived yet")
+        _ = same.update("好的。好的。", at: 1)
+        XCTAssertTrue(same.adopt("好的。", raw: "", caret: 6))
     }
 
     func testTrackerNeedsAnUnambiguousPlace() {

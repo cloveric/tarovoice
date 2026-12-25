@@ -11,6 +11,7 @@ use crate::i18n::{ui_text, ui_text_fmt};
 use crate::models::{AppSettings, CustomHotkey, SceneMode};
 use crate::pinyin::PinyinHelper;
 use crate::rewrite_presets::RewriteToneStyle;
+use crate::sound_alike::SoundHint;
 
 /// Languages a translation shortcut can produce.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,7 +296,7 @@ fn tone_words() -> &'static Value {
 }
 
 impl TranslationLanguage {
-    pub(crate) fn messages(self, prepared_text: &str, scene: SceneMode, matched_terms: &[String], tone: Option<RewriteToneStyle>) -> Value {
+    pub(crate) fn messages(self, prepared_text: &str, scene: SceneMode, matched_terms: &[String], hints: &[SoundHint], tone: Option<RewriteToneStyle>) -> Value {
         let language = self.prompt_name();
         let mut system = format!(
             "你是听写翻译助手。把 <transcript> 内的听写翻译成{language}，得到可以直接发送的{language}文本。
@@ -340,6 +341,7 @@ impl TranslationLanguage {
         if !terms.is_empty() {
             lines.push(format!("优先保留以下专有名词拼写：{}。", terms.join("、")));
         }
+        lines.extend(crate::rewrite::hint_line(hints));
         lines.push(ask);
         lines.push(format!("<transcript>{prepared_text}</transcript>"));
         messages.push(json!({ "role": "user", "content": lines.join("\n") }));

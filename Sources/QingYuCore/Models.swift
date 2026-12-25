@@ -164,6 +164,8 @@ public struct LexiconEntry: Codable, Identifiable, Equatable, Sendable {
     public var historyAliases: [String]?
     /// Words the owner changed back. Never corrected to this term again.
     public var rejectedAliases: [String]?
+    /// Ordinary words the owner has changed into this term. Only the polish model may do the same, where it fits.
+    public var heardAs: [String]?
     public var aliases: [String]
     public var frequency: Int
     public var lastUsedAt: Date?

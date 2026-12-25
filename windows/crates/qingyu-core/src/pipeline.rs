@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 use crate::asr::{ASRClient, ASRClientFactory};
 use crate::cloud_asr::CloudASRSupport;
+use crate::common_words::CommonWords;
 use crate::dictation_action::DictationAction;
+use crate::edit_learning::EditPair;
 use crate::focus_guard::FocusTarget;
 use crate::formatter::ChineseFormatter;
 use crate::i18n::{ui_text, ui_text_fmt};
@@ -25,6 +27,7 @@ use crate::rewrite_presets::{
 };
 use crate::scene::AppSceneDetector;
 use crate::store::LexiconStore;
+use crate::word_judge;
 
 /// Scheme, host and port of an online service. None for this computer.
 pub(crate) fn online_origin(endpoint: &str) -> Option<Url> {
@@ -627,9 +630,13 @@ impl DictationPipeline {
             .unwrap_or(active_bundle_id)
             .to_string();
         let client = self.make_asr_client(Some(&effective_bundle_id), None, false);
-        // Local Qwen accepts only a path, never a context list.
-        let initial_settings = self.store.lock().expect("store lock").settings.clone();
-        let asr = client.transcribe(audio_file, &[], None).await?;
+        // The word list stays on this computer. A cloud engine gets the recording and nothing else.
+        let (initial_settings, words) = {
+            let guard = self.store.lock().expect("store lock");
+            let local = matches!(client, ASRClient::LocalQwen(_));
+            (guard.settings.clone(), if local { guard.recognition_words() } else { Vec::new() })
+        };
+        let asr = client.transcribe(audio_file, &words, None).await?;
         let asr_changed = {
             let guard = self.store.lock().expect("store lock");
             Self::asr_destination_changed(&initial_settings, &guard.settings)
@@ -684,10 +691,13 @@ impl DictationPipeline {
             (guard.settings.clone(), guard.entries.clone())
         };
         let raw_owned = raw_text.to_string();
-        let (prepared, matched_terms) = tokio::task::spawn_blocking(move || {
+        let (prepared, matched_terms, sound_hints) = tokio::task::spawn_blocking(move || {
             let endpoint = settings.effective_rewrite_endpoint(None, None);
             let local = EngineEndpoint::parse_allowed(&endpoint).is_some_and(|u| EngineEndpoint::loopback(&u));
-            ChineseFormatter::prepare_for_destination(&raw_owned, &entries, &settings, scene, 10, local)
+            let (text, terms) = ChineseFormatter::prepare_for_destination(&raw_owned, &entries, &settings, scene, 10, local);
+            // Code names a model may not second-guess.
+            let hints = if scene == SceneMode::Coding { Vec::new() } else { ChineseFormatter::sound_hints(&text, &entries, &settings) };
+            (text, terms, hints)
         })
         .await
         .expect("prepare_for_llm task");
@@ -695,6 +705,7 @@ impl DictationPipeline {
             return Ok(None);
         }
         let mut rewriter = self.make_openai_rewriter(None, None, timeout);
+        rewriter.sound_hints = sound_hints;
         rewriter.translation = action.and_then(DictationAction::language);
         rewriter.translation_tone = action.and_then(DictationAction::tone);
         if let Some(tone) = action.and_then(DictationAction::tone) {
@@ -703,6 +714,27 @@ impl DictationPipeline {
         rewriter
             .rewrite_with_timeout(&prepared, scene, &matched_terms, active_bundle_id, Some(timeout))
             .await
+    }
+
+    /// Every sentence goes to the polish model, short ones too, so words can be left to it.
+    pub fn model_reads_dictations(&self) -> bool {
+        let polishes = {
+            let s = &self.store.lock().expect("store lock").settings;
+            (s.ai_polish_enabled || s.rewrite_mode == RewriteEngineMode::OpenAICompatibleLLM)
+                && s.rewrite_trigger_mode == RewriteTriggerMode::Always
+        };
+        polishes && self.is_rewrite_configured(None, None)
+    }
+
+    /// Sends the corrected words and nothing around them. Unchanged when the model does not answer.
+    pub async fn judge(&self, pairs: Vec<EditPair>) -> Vec<EditPair> {
+        let open: Vec<EditPair> = pairs.iter().filter(|p| !p.reverts).cloned().collect();
+        let Some(words) = CommonWords::shared().filter(|_| !open.is_empty() && self.model_reads_dictations()) else {
+            return pairs;
+        };
+        let timeout = Duration::from_secs(10);
+        let reply = self.make_openai_rewriter(None, None, timeout).answer(word_judge::messages(&open), timeout).await;
+        reply.ok().and_then(|r| word_judge::apply(&r, &pairs, words)).unwrap_or(pairs)
     }
 
     pub async fn build_rule_session(

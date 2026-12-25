@@ -494,18 +494,21 @@ public final class LocalQwenASRClient: ASRTranscribing {
 
         var base = try validatedBaseURL()
         var label = displayName
+        var words: [String] = []
         if localAgentEnabled || Self.isDefaultAddress(baseURLString) || Self.dedicatedName(baseURLString) != nil {
             let (endpoint, status) = await resolve(base)
             try Task.checkCancellation()
             guard status.isHealthy else { throw ASRError.serviceUnavailable(status.detail) }
             base = endpoint
             label = status.modelLabel ?? displayName
+            // Only the Qwen model reads a word list.
+            if !status.isSenseVoice && !status.isXASR && !status.isParaformer { words = contextHints }
         }
         if shouldUseMultipartUpload(for: base) {
             return try await postMultipartWAV(audioFileURL: audioFileURL, to: base, label: label)
         }
         do {
-            return try await post(path: path, to: base, label: label)
+            return try await post(path: path, words: words, to: base, label: label)
         } catch ASRError.serverError(503, "model not ready")
                     where localAgentEnabled && base.absoluteString == Self.residentAddress {
             // The worker can yield between its health reply and accepting this POST.
@@ -515,7 +518,7 @@ public final class LocalQwenASRClient: ASRTranscribing {
             let status = await probe(shared, expectAgent: false)
             try Task.checkCancellation()
             guard status.localState == .shared else { throw ASRError.serviceUnavailable(status.detail) }
-            return try await post(path: path, to: shared, label: status.modelLabel ?? displayName)
+            return try await post(path: path, words: words, to: shared, label: status.modelLabel ?? displayName)
         }
     }
 
@@ -584,14 +587,15 @@ public final class LocalQwenASRClient: ASRTranscribing {
         throw ASRError.serverError(http.statusCode, raw.isEmpty ? "HTTP \(http.statusCode)" : raw)
     }
 
-    private func post(path: String, to base: URL, label: String) async throws -> ASRResult {
+    private func post(path: String, words: [String], to base: URL, label: String) async throws -> ASRResult {
         let url = base.appendingPathComponent("transcribe")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = timeoutSeconds
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let payload: [String: String] = ["path": path]
+        var payload: [String: Any] = ["path": path]
+        if !words.isEmpty { payload["words"] = words }
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
         let start = Date()

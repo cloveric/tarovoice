@@ -690,6 +690,22 @@ extension CloudASRProviderTests {
         XCTAssertEqual(StubURLProtocol.captured.map { $0.0.url?.port }, [18413])
     }
 
+    func testOnlyQwenIsSentTheWordList() async throws {
+        func sent(_ client: LocalQwenASRClient) async throws -> [String]? {
+            _ = try await client.transcribe(audioFileURL: wavURL, contextHints: ["时砚"], language: nil)
+            let body = try XCTUnwrap(StubURLProtocol.captured.last { $0.0.url?.path == "/transcribe" }?.1)
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertNotNil(fields["path"])
+            return fields["words"] as? [String]
+        }
+        let qwen = try await sent(localClient(backup: agentReply))
+        XCTAssertEqual(qwen, ["时砚"])
+        for model in ["SenseVoiceSmall", "Paraformer-zh-small-int8"] {
+            let other = try await sent(localClient(primary: #"{"ok":true,"model":"\#(model)"}"#))
+            XCTAssertNil(other, model)
+        }
+    }
+
     func testParaformerIsSharedOnTheCommonPortAndAloneOnItsOwn() async throws {
         let ready = #"{"ok":true,"model":"Paraformer-zh-small-int8"}"#
         for address in [LocalQwenASRClient.sharedAddress, LocalQwenASRClient.paraformerAddress + "/"] {

@@ -31,11 +31,11 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             changed |= switch_row(ui, theme, id, icon, &ui_text(name), &ui_text(note), on);
         };
         row(ui, "learn_from_edits", Icon::Wand, "我改过的词自动记住",
-            "上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。", &mut settings.learn_from_edits);
+            "上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。", &mut settings.learn_from_edits);
         let undone = lately(ui, theme, &recent);
         row_divider(ui, theme);
         row(ui, "fix_sound_alikes", Icon::Waveform, "读音很像的词直接改对",
-            "对照词库里的词。常见的词不动，每处都能撤销。", &mut settings.fix_sound_alikes);
+            "对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。", &mut settings.fix_sound_alikes);
         row_divider(ui, theme);
         row(ui, "fuzzy_pinyin", Icon::Swap, "模糊音匹配",
             "z 和 zh、in 和 ing、n 和 l 当成同一个音。", &mut settings.enable_fuzzy_pinyin);

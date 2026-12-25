@@ -15,7 +15,7 @@ use qingyu_core::{
     set_interface_language, should_auto_check, ui_text,
     ui_text_fmt, ASREngineMode, ASRError, AppPalette, AppSettings, AppearanceMode, AssociationItem,
     AssociationRule, CandidateItem, CandidateSession, CandidateStyle, ChineseFormatter,
-    CloudASRConfig, CommitStyle, CredentialStorageMode, DictationAction, DictationPipeline, EditKind, EditResult,
+    CloudASRConfig, CommitStyle, CredentialStorageMode, DictationAction, DictationPipeline, EditKind, EditPair, EditResult,
     EngineEndpoint, EngineHealth, EngineLocation, FocusGuard, FocusTarget, FormatOutput, HUDPosition,
     HistoryRecord, CustomHotkey, HotkeyPreset, ImportPreviewResult, InsertionDecision, InterfaceLanguage,
     LearnedCorrection, LexiconCategory, LexiconDoubt, LexiconEntry, LexiconStore, LocalASRInstallation, LocalLLMProbeResult,
@@ -560,6 +560,8 @@ pub enum AppMsg {
     },
     /// What became of the text we typed, reported by the edit observer.
     Corrected(Vec<EditResult>),
+    /// The polish model has looked at these corrections. The flag is `EditResult::hasty`.
+    Judged(Vec<EditPair>, bool),
     DoubtsFound {
         request: u64,
         doubts: Vec<LexiconDoubt>,
@@ -2603,6 +2605,7 @@ impl AppState {
                     }
                 }
                 AppMsg::Corrected(results) => self.learn_from(results),
+                AppMsg::Judged(pairs, hasty) => self.learn_pairs(&pairs, hasty, true),
                 AppMsg::DoubtsFound { request, doubts } => self.doubts_found(request, doubts),
                 AppMsg::Hotkey(ev) => match ev {
                     HotkeyEvent::CancelCapture => self.end_hotkey_capture(),

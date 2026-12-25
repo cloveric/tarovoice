@@ -1,16 +1,16 @@
 # 清语 · QingYu for Windows（TaroVoice）
 
-> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.10.1`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
+> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.10.2`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
 
 ## 为什么选纯 Rust + `egui`
 
 - **单一原生可执行文件**：无需打包 Chromium / WebView2 运行时，启动快、常驻内存占用低。
-- **跨平台数据互通**：与 macOS 版共用 `v0.10.1` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1474 条 `en` / `ja` 本地化词条。
+- **跨平台数据互通**：与 macOS 版共用 `v0.10.2` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1473 条 `en` / `ja` 本地化词条。
 - **本机优先 + 按需 AI 润色**：默认本机离线识别与规则整理，可按需一键开启轻量 AI 后端润色（3 档整理程度 + 7 种可选语气风格（含心理咨询） + 3 档标点风格），隐私应用强制退回本机。
 
 在「识别与润色 → 本机识别」选择 X-ASR 后可开启「在输入框实时预览」。默认关闭。直接上屏模式下会将草稿写入支持的输入框，定稿原位替换。输入框不支持时仍在结束后上屏。旧版服务更新 [X-ASR 脚本](../docs/LOCAL_ASR.md#x-asr) 并重启后即可预览，无需重新下载模型。
 
-## 功能对齐清单（对照 macOS `v0.10.1`）
+## 功能对齐清单（对照 macOS `v0.10.2`）
 
 | 能力模块 | Windows 实现 |
 | --- | --- |
@@ -31,7 +31,7 @@
 和 macOS 版是同一套规则，服务器端的约定见 `eval/sync_vectors.json`（各端逐字节一致）。不登录时不连接服务器。
 
 - **登录**：在默认浏览器里用 Apple 或 Google 登录（OAuth + PKCE）。清语只在登录期间监听 `127.0.0.1` 的一个临时端口，收到答复、取消或满 5 分钟就关闭。
-- **密钥**：登录后先看得到会员和设备。要同步，还得在手机上核对 6 位数字并点「允许」，或者输入恢复码。
+- **密钥**：登录就行，不用输码。同一个账号里已经有密钥的设备会自动把它加密交过来，那台设备要在线；都不在身边时可以输入恢复码。
 - **保存在哪里**：登录信息和密钥一起存在 Windows 凭据管理器，目标名 `QingYuIME:member`。同步进度在数据目录的 `sync.json`，里面没有词。
 - **剪贴板**：默认关闭。标为保密或不进剪贴板历史的内容、隐私应用里复制的内容，以及听写自己写进剪贴板的文字都不传。收到的文字不进云剪贴板。
 - **测试**：`QINGYU_CLOUD_URL` 可以换成别的服务器。设了 `QINGYU_CLOUD_TEST` 才跑连真服务器的测试。
@@ -76,13 +76,13 @@ windows/
 python windows/scripts/sync-assets.py --check
 
 # 2. 运行全部测试并打 Release 包（生成 ZIP、setup.exe 与 SHA256SUMS.txt）
-./windows/scripts/build-windows.ps1 -Version "0.10.1"
+./windows/scripts/build-windows.ps1 -Version "0.10.2"
 ```
 
 产物输出到 `windows/dist/`：
 
-- `QingYu-v0.10.1-win-x64.zip`（免安装便携版）
-- `QingYu-v0.10.1-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
+- `QingYu-v0.10.2-win-x64.zip`（免安装便携版）
+- `QingYu-v0.10.2-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
 - `SHA256SUMS.txt`
 
 ### 从源码直接运行
@@ -124,6 +124,6 @@ cargo run -p qingyu-cli -- health --local-agent
 ## 隐私与安全说明
 
 - 所有 HTTP 客户端禁用重定向（`redirect::Policy::none()`），非本机回环地址强制要求 `https://`。
-- 个人词库热词（`context_hints`）**仅**发送给本机千问服务，绝不随外部云端请求发送。
+- 个人词库热词（`words`）**仅**发送给本机千问服务，绝不随云端识别请求发送。AI 润色时只附上和这段话读音相近的词条，最多 8 个。
 - 所有错误日志与界面提示在展示前均对已知密钥执行最长优先脱敏（`[REDACTED]`）。
 - CI 见 `.github/workflows/windows-ci.yml`，在 `windows-latest` 上自动执行资源一致性校验、单元测试、Release 构建与产物上传。

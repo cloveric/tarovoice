@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use qingyu_core::{
-    edit_pairs, ui_text, ui_text_fmt, CommonWords, EditResult, LearnedCorrection, LearnedState, LexiconDoubt,
+    edit_pairs, ui_text, ui_text_fmt, CommonWords, EditPair, EditResult, LearnedCorrection, LearnedState, LexiconDoubt,
 };
 use qingyu_platform::{EditObserver, FocusSnapshot};
 
@@ -117,13 +117,27 @@ impl AppState {
 
     pub(crate) fn learn_from(&mut self, results: Vec<EditResult>) {
         let Some(words) = CommonWords::shared().filter(|_| self.settings.learn_from_edits) else { return };
-        let mut news = Vec::new();
-        if let Ok(mut store) = self.store.lock() {
-            for result in results {
-                let pairs = edit_pairs(&result.typed, &result.kept, &result.raw, &store.entries, words);
-                news.extend(store.learn(&pairs, result.hasty));
+        let asks = self.pipeline.model_reads_dictations();
+        for result in results {
+            let pairs = {
+                let Ok(store) = self.store.lock() else { return };
+                edit_pairs(&result.typed, &result.kept, &result.raw, &store.entries, words, asks)
+            };
+            if !asks || pairs.iter().all(|p| p.reverts) {
+                self.learn_pairs(&pairs, result.hasty, false);
+                continue;
             }
+            let (pipeline, send) = (self.pipeline.clone(), self.background_sender());
+            self.runtime.spawn(async move { send(AppMsg::Judged(pipeline.judge(pairs).await, result.hasty)) });
         }
+    }
+
+    /// `with_model`: the polish model has seen these pairs, and will see the sentences they matter in.
+    pub(crate) fn learn_pairs(&mut self, pairs: &[EditPair], hasty: bool, with_model: bool) {
+        if !self.settings.learn_from_edits {
+            return;
+        }
+        let news = self.store.lock().map(|mut s| s.learn(pairs, hasty, with_model)).unwrap_or_default();
         if news.is_empty() {
             return;
         }
@@ -239,9 +253,6 @@ impl AppState {
 impl AppState {
     pub(crate) fn seed_learning_preview(&mut self) {
         CommonWords::install(COMMON_WORDS);
-        let pair = |from: &str, to: &str, certain| qingyu_core::EditPair {
-            from: from.into(), to: to.into(), certain, reverts: false,
-        };
         if let Ok(mut store) = self.store.lock() {
             if !store.learned.is_empty() {
                 return;
@@ -252,9 +263,9 @@ impl AppState {
             odd.history_aliases = odd.aliases.clone();
             store.entries.insert(0, odd);
             store.learn(&[
-                pair("terroberg", "TaroBird", true), pair("gutuup", "GitHub", true),
-                pair("云栖录", "云栖木", true), pair("boat", "Bot", false),
-            ], false);
+                EditPair::new("terroberg", "TaroBird", true), EditPair::new("gutuup", "GitHub", true),
+                EditPair::new("云栖录", "云栖木", true), EditPair::new("boat", "Bot", false),
+            ], false, false);
         }
         self.sync_from_store();
         if let Some(words) = CommonWords::shared() {
@@ -312,6 +323,57 @@ mod tests {
         assert!(state.hud_mode.is_hidden() && !state.is_floating_panel_visible);
         corrected(&mut state, "打开 terroberg 看看", "打开 TaroBird 看看");
         assert!(!knows(&state, "terroberg", "TaroBird") && news(&state).is_none(), "undone once means never again");
+    }
+
+    /// With polishing on, the model that reads the dictations says which corrections are names.
+    #[test]
+    fn the_polish_model_decides_what_is_worth_remembering() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (tx, seen) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (stream, verdict) in listener.incoming().zip(["[\"时砚\"]", "[null]", "sorry"]) {
+                let (mut stream, mut body, mut chunk) = (stream.unwrap(), String::new(), [0u8; 8192]);
+                while !body.contains("]}") && !body.ends_with("}") {
+                    let n = stream.read(&mut chunk).unwrap();
+                    body.push_str(&String::from_utf8_lossy(&chunk[..n]));
+                }
+                let reply = serde_json::json!({"choices": [{"finish_reason": "stop", "message": {"content": verdict}}]}).to_string();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
+                tx.send(body).unwrap();
+            }
+        });
+        let mut state = app();
+        state.settings.select_rewrite_preset("custom");
+        let mut config = state.settings.rewrite_config(Some("custom"));
+        config.endpoint = format!("http://{address}/v1/chat/completions");
+        config.model = "test".into();
+        state.settings.set_rewrite_config(config, Some("custom"));
+        state.settings.ai_polish_enabled = true;
+        state.persist_settings();
+        let correct = |state: &mut AppState, typed: &str, kept: &str| {
+            corrected(state, typed, kept);
+            let body = seen.recv_timeout(Duration::from_secs(10)).expect("the model is asked");
+            assert!(!body.contains("上午"), "only the corrected words are sent: {body}");
+            for _ in 0..200 {
+                std::thread::sleep(Duration::from_millis(10));
+                let before = state.learned.len();
+                state.tick(&egui::Context::default());
+                if state.store.lock().unwrap().learned.len() > before {
+                    break;
+                }
+            }
+        };
+        correct(&mut state, "实验负责上午的会", "时砚负责上午的会");
+        let entry = state.entries.iter().find(|e| e.term == "时砚").expect("learned");
+        assert!(entry.aliases.is_empty() && entry.heard_as == ["实验"]);
+        correct(&mut state, "上午一起打球吧", "上午一起大球吧");
+        assert!(!state.entries.iter().any(|e| e.term.contains("大球")));
+        let log = state.store.lock().unwrap().learned.clone();
+        assert!(log.iter().any(|i| i.to.contains("大球") && i.declined && i.state == LearnedState::Waiting), "{log:?}");
+        correct(&mut state, "上午看 gutuup 吧", "上午看 GitHub 吧");
+        assert!(knows(&state, "gutuup", "GitHub"), "the rules decide when the model does not");
     }
 
     #[test]

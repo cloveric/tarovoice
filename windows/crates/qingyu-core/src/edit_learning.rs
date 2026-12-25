@@ -22,15 +22,19 @@ pub struct EditPair {
     pub certain: bool,
     /// The owner changed a lexicon word back: `from` is the term, `to` what they had really said.
     pub reverts: bool,
+    /// `from` is a word of its own, so it can only be corrected where the sentence calls for it.
+    pub ordinary: bool,
+    /// The model saw nothing worth remembering.
+    pub declined: bool,
 }
 
 impl EditPair {
     pub fn new(from: impl Into<String>, to: impl Into<String>, certain: bool) -> Self {
-        Self { from: from.into(), to: to.into(), certain, reverts: false }
+        Self { from: from.into(), to: to.into(), certain, reverts: false, ordinary: false, declined: false }
     }
 
     fn back(from: impl Into<String>, to: impl Into<String>) -> Self {
-        Self { from: from.into(), to: to.into(), certain: true, reverts: true }
+        Self { reverts: true, ..Self::new(from, to, true) }
     }
 }
 
@@ -42,8 +46,14 @@ struct Hunk {
     right: String,
 }
 
-pub fn edit_pairs(before: &str, after: &str, raw: &str, entries: &[LexiconEntry], words: &CommonWords) -> Vec<EditPair> {
+/// `with_model`: a polish model reads every sentence, so ordinary words that were meant as a name are worth knowing.
+pub fn edit_pairs(
+    before: &str, after: &str, raw: &str, entries: &[LexiconEntry], words: &CommonWords, with_model: bool,
+) -> Vec<EditPair> {
     let mut found = extract(before, after, entries, words);
+    found.retain(|p| {
+        with_model || !p.ordinary || !PinyinHelper::is_pure_cjk(&p.from) || entries.iter().any(|e| e.term == p.to)
+    });
     if raw.is_empty() || raw == before || found.is_empty() {
         return found;
     }
@@ -96,6 +106,43 @@ fn extract(typed: &str, kept: &str, entries: &[LexiconEntry], words: &CommonWord
     if out.len() <= 4 { out } else { Vec::new() }
 }
 
+fn is_abbreviation(text: &str) -> bool {
+    (2..=5).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_uppercase())
+}
+
+/// Real words, and abbreviations: GUI and MVP mean something even though no dictionary lists them.
+pub(crate) fn ordinary(text: &str, words: &CommonWords) -> bool {
+    const GLUE: [&str; 18] = [
+        "a", "an", "the", "or", "and", "to", "of", "in", "on", "up", "at", "is", "it", "i", "my", "we", "for", "with",
+    ];
+    let parts: Vec<&str> = text.split(' ').filter(|p| !p.is_empty()).collect();
+    words.contains(text)
+        || is_abbreviation(text)
+        || parts.len() > 1
+            && parts.iter().all(|p| p.is_ascii() && words.contains(p))
+            && parts.iter().any(|p| GLUE.contains(&p.to_lowercase().as_str()))
+}
+
+/// Whether a rule from earlier would not be learned like this today: 际测试之 was cut out of the middle of a sentence,
+/// 大球不错 took a remark along, and GUI means something else to most people.
+pub(crate) fn looks_odd(alias: &str, term: &str, words: &CommonWords) -> bool {
+    let size = alias.chars().count();
+    let sounds = || plausible(alias, term, false);
+    if !PinyinHelper::is_pure_cjk(alias) || !PinyinHelper::is_pure_cjk(term) || size != term.chars().count() {
+        return is_abbreviation(alias) || words.contains(alias) && !sounds();
+    }
+    if words.contains(alias) {
+        return !sounds();
+    }
+    size > 2 && !extract(alias, term, &[], words).iter().any(|p| p.from == alias)
+}
+
+/// The whole words around a change that the owner made in the history. None when it is no misheard word.
+pub(crate) fn whole_words(old: &str, new: &str, left: &str, right: &str) -> Option<(String, String)> {
+    let pair = chinese_pair(old, new, left, right, &[], CommonWords::shared()?).filter(|p| !p.ordinary)?;
+    Some((pair.from, pair.to))
+}
+
 fn is_latin_word(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric())
 }
@@ -129,6 +176,12 @@ fn split(before: &str, after: &str, words: &CommonWords) -> Vec<Hunk> {
                     new.push(' ');
                     continue;
                 }
+                // 时光级 became 拾光集: one name, though its middle was heard right.
+                if changed && single_name(&old, &new, &part.text, &parts[i + 1..]) {
+                    old += &part.text;
+                    new += &part.text;
+                    continue;
+                }
                 if changed {
                     hunks.push(Hunk {
                         old: std::mem::take(&mut old),
@@ -147,7 +200,8 @@ fn split(before: &str, after: &str, words: &CommonWords) -> Vec<Hunk> {
     hunks
 }
 
-fn joins(old: &str, new: &str, rest: &[DiffSegment], words: &CommonWords) -> bool {
+/// What the next change removed and what it put there.
+fn next_change(rest: &[DiffSegment]) -> (String, String) {
     let next = |kind: DiffSegmentKind| -> String {
         rest.iter()
             .take_while(|p| p.kind != DiffSegmentKind::Unchanged)
@@ -155,7 +209,19 @@ fn joins(old: &str, new: &str, rest: &[DiffSegment], words: &CommonWords) -> boo
             .map(|p| p.text.as_str())
             .collect()
     };
-    let (next_old, next_new) = (next(DiffSegmentKind::Deleted), next(DiffSegmentKind::Inserted));
+    (next(DiffSegmentKind::Deleted), next(DiffSegmentKind::Inserted))
+}
+
+fn single_name(old: &str, new: &str, middle: &str, rest: &[DiffSegment]) -> bool {
+    let size = |s: &str| s.chars().count();
+    let even = |a: &str, b: &str| size(a) == size(b) && PinyinHelper::is_pure_cjk(a) && PinyinHelper::is_pure_cjk(b);
+    let (next_old, next_new) = next_change(rest);
+    size(middle) == 1 && PinyinHelper::is_pure_cjk(middle) && !PARTICLES.contains(middle)
+        && even(old, new) && even(&next_old, &next_new) && size(old) + size(&next_old) < 6
+}
+
+fn joins(old: &str, new: &str, rest: &[DiffSegment], words: &CommonWords) -> bool {
+    let (next_old, next_new) = next_change(rest);
     let latin = |s: &str| s.chars().next_back().is_none_or(|c| c.is_ascii_alphanumeric());
     if !latin(old) || !latin(new) || !next_old.chars().chain(next_new.chars()).any(|c| c.is_ascii_alphanumeric()) {
         return false;
@@ -268,7 +334,8 @@ fn latin_pair(old: &str, new: &str, hunk: &Hunk, entries: &[LexiconEntry], words
     }
     if !familiar {
         let short = PinyinHelper::contains_cjk(&old) && old.chars().count() < 3;
-        return Some(EditPair::new(old.as_str(), new.as_str(), named && !short));
+        let ordinary = !short && ordinary(&old, words);
+        return Some(EditPair { ordinary, ..EditPair::new(old.as_str(), new.as_str(), named && !short && !ordinary) });
     }
     // "skills" and "skill", "Linux" and "LinuxDo": longer, not misheard.
     if !named || a.starts_with(&b) || b.starts_with(&a) {
@@ -277,11 +344,9 @@ fn latin_pair(old: &str, new: &str, hunk: &Hunk, entries: &[LexiconEntry], words
     if old_parts.len() == 1 && all_words(&new_parts) && !is_camel(&new) && !crosses {
         return None;
     }
-    const GLUE: [&str; 18] = [
-        "a", "an", "the", "or", "and", "to", "of", "in", "on", "up", "at", "is", "it", "i", "my", "we", "for", "with",
-    ];
-    let phrase = old_parts.len() > 1 && !old_parts.iter().any(|p| GLUE.contains(&p.to_lowercase().as_str()));
-    Some(EditPair::new(old.as_str(), new.as_str(), phrase && !crosses))
+    let ordinary = ordinary(&old, words);
+    let certain = old_parts.len() > 1 && !ordinary && !crosses;
+    Some(EditPair { ordinary, ..EditPair::new(old.as_str(), new.as_str(), certain) })
 }
 
 /// V2 to V3 is a new version, not a correction.
@@ -296,10 +361,12 @@ fn risky(a: &str, b: &str) -> bool {
 
 // MARK: - Chinese
 
-const PARTICLES: &str = "的了在是我你他她它这那有个到和跟与就都也还要会能可把被给用对从里去来说看做想让很太不没又再吧吗呢啊呀哦嗯么拿叫找问请将向为以所而且或";
-const CONNECTORS: [&str; 31] = [
+pub(crate) const PARTICLES: &str = "的了在是我你他她它这那有个到和跟与就都也还要会能可把被给用对从里去来说看做想让很太不没又再吧吗呢啊呀哦嗯么拿叫找问请将向为以所而且或";
+const CONNECTORS: [&str; 58] = [
     "那个", "这个", "我们", "你们", "他们", "一个", "一下", "什么", "怎么", "这样", "那样", "然后", "就是", "可以", "没有", "不是",
     "因为", "所以", "如果", "但是", "或者", "以及", "现在", "已经", "还是", "时候", "里面", "上面", "下面", "之后", "之前",
+    "不错", "不好", "不行", "不能", "不要", "一样", "一点", "有点", "还好", "挺好", "很好", "需要", "应该", "可能", "觉得", "知道", "开始",
+    "今天", "明天", "昨天", "后天", "上午", "下午", "晚上", "早上", "刚才", "刚刚",
 ];
 
 fn chinese_pair(old: &str, new: &str, left: &str, right: &str, entries: &[LexiconEntry], words: &CommonWords) -> Option<EditPair> {
@@ -340,8 +407,8 @@ fn chinese_pair(old: &str, new: &str, left: &str, right: &str, entries: &[Lexico
             if !plausible(&heard, &entry.term, false) || risky(&heard, &entry.term) {
                 return None;
             }
-            let certain = range.len() >= 3 && !words.contains(&heard);
-            return Some(EditPair::new(heard, entry.term.as_str(), certain));
+            let ordinary = words.contains(&heard);
+            return Some(EditPair { ordinary, ..EditPair::new(heard, entry.term.as_str(), range.len() >= 3 && !ordinary) });
         }
         (None, None) => {}
     }
@@ -375,11 +442,11 @@ fn chinese_pair(old: &str, new: &str, left: &str, right: &str, entries: &[Lexico
     let (from, to) = (text(&before[span.clone()]), text(&after[span.clone()]));
     let known = |part: &[char]| words.segments(part).iter().all(|s| s.len() > 1);
     // Both are ordinary words: a homophone chosen wrongly here, right somewhere else.
-    if span.len() < 2 || words.contains(&from) || known(&after[span.clone()]) || !plausible(&from, &to, false) || risky(&from, &to) {
+    if span.len() < 2 || known(&after[span.clone()]) || !plausible(&from, &to, false) || risky(&from, &to) {
         return None;
     }
     let certain = span.len() >= 3 && !known(&before[span]);
-    Some(EditPair::new(from, to, certain))
+    Some(EditPair { ordinary: words.contains(&from), ..EditPair::new(from, to, certain) })
 }
 
 // MARK: - Following the typed text inside a field
@@ -443,6 +510,9 @@ impl EditTracker {
         // A correction and this text may have arrived between two looks. What sits right before the caret is ours,
         // so an earlier stretch that seems to reach into it ends where it begins.
         if let Some(start) = caret.and_then(|c| c.checked_sub(want.len())).filter(|&s| here(&self.value, s)) {
+            // Dictated again over an earlier text. That was no correction, and the stretch is this text now.
+            let ours = start..start + want.len();
+            self.regions.retain(|r| !ours.contains(&r.range.start) || self.value[r.range.clone()] == r.settled[..]);
             for region in self.regions.iter_mut().filter(|r| r.range.start < start && start < r.range.end) {
                 region.range.end = start;
             }

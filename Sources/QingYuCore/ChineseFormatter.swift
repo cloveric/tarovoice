@@ -232,13 +232,9 @@ public enum ChineseFormatter {
             }
             edits.append(e)
         }
-        // Near misses of a known name (“terroberg”) are corrected too. Ordinary words never are.
-        if settings.fixSoundAlikes, let words = CommonWords.shared {
-            let taken = protectedRanges(working) + nameRanges(in: working) + aliasPlan.flatMap { $0.aliasRanges ?? [] }
-            for var item in SoundAlike.edits(in: working, entries: entries, words: words, excluding: taken) {
-                item.id = nextID("sound")
-                edits.append(item)
-            }
+        for var item in soundEdits(in: working, entries: entries, settings: settings, aliases: aliasPlan) {
+            item.id = nextID("sound")
+            edits.append(item)
         }
 
         working = applyingAliases(edits, to: working)
@@ -381,11 +377,13 @@ public enum ChineseFormatter {
                 // Length, numerals and negation words all change between languages, so only the language is checked.
                 qualityNote = translationReviewNote(extNorm, language: language)
             } else {
+                let read = adoptingHints(soundHints(in: afterSafeAliases, entries: entries, settings: settings),
+                                         in: afterSafeAliases, from: extNorm)
                 qualityNote = languageReviewNote(
-                    from: afterSafeAliases, to: extNorm, instruction: settings.rewriteCustomInstruction
+                    from: read, to: extNorm, instruction: settings.rewriteCustomInstruction
                 ) ?? (settings.rewriteStrictGuard
                     ? llmRewriteQualityNote(
-                        from: afterSafeAliases,
+                        from: read,
                         to: extNorm,
                         intensity: settings.rewriteIntensity,
                         toneStyle: settings.rewriteToneStyle
@@ -704,7 +702,7 @@ public enum ChineseFormatter {
         #"[A-Za-z0-9]+_[A-Za-z0-9_]+"#
     ].joined(separator: "|"), options: [.caseInsensitive])
 
-    private static func protectedRanges(_ text: String) -> [NSRange] {
+    static func protectedRanges(_ text: String) -> [NSRange] {
         let ns = text as NSString
         var out: [NSRange] = [], from = 0
         while from < ns.length, let m = protectedPattern.firstMatch(in: text, range: NSRange(location: from, length: ns.length - from))?.range {
@@ -742,7 +740,7 @@ public enum ChineseFormatter {
         }
     }
 
-    private static func nameRanges(in text: String, people: Set<String> = []) -> [NSRange] {
+    static func nameRanges(in text: String, people: Set<String> = []) -> [NSRange] {
         let chars = Array(text)
         let indices = Array(text.indices) + [text.endIndex]
         return likelyPersonNameRanges(in: chars, peopleTerms: people).map {

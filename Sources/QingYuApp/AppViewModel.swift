@@ -3399,12 +3399,24 @@ final class AppViewModel: ObservableObject {
 
     func learn(from results: [EditTracker.Result]) {
         guard settings.learnFromEdits, let words = CommonWords.shared else { return }
-        var news: [LearnedCorrection] = []
+        let asks = pipeline.modelReadsDictations
         for result in results {
             let pairs = EditLearning.pairs(before: result.typed, after: result.kept, raw: result.raw,
-                                           entries: store.entries, words: words)
-            news += store.learn(pairs, hasty: result.hasty)
+                                           entries: store.entries, words: words, withModel: asks)
+            guard !pairs.isEmpty else { continue }
+            guard asks, pairs.contains(where: { !$0.reverts }) else {
+                apply(store.learn(pairs, hasty: result.hasty))
+                continue
+            }
+            Task { [weak self, pipeline] in
+                let judged = await pipeline.judge(pairs)
+                guard let self, self.settings.learnFromEdits else { return }
+                self.apply(self.store.learn(judged, hasty: result.hasty, withModel: true))
+            }
         }
+    }
+
+    private func apply(_ news: [LearnedCorrection]) {
         guard !news.isEmpty else { return }
         syncFromStore()
         let learned = news.filter { $0.state == .learned }

@@ -1073,7 +1073,7 @@ async fn paraformer_is_shared_on_the_common_port_and_named_by_the_service() {
     let wav = dir.path().join("sample.wav");
     fs::write(&wav, make_pcm16_wav(16_000, 1, &[0u8; 320])).unwrap();
     let (backup, requests) = spawn_mock_server(|_| MockResponse::text(503, "not ready")).await;
-    let (shared, _) = spawn_mock_server(|req| match req.target.as_str() {
+    let (shared, seen) = spawn_mock_server(|req| match req.target.as_str() {
         "/health" => MockResponse::json(200, json!({"ok": true, "model": "Paraformer-zh-small-int8"})),
         "/transcribe" => MockResponse::text(200, "语音测试"),
         _ => MockResponse::text(404, "nope"),
@@ -1082,8 +1082,9 @@ async fn paraformer_is_shared_on_the_common_port_and_named_by_the_service() {
     let status = c.check_health().await;
     assert_eq!(status.local_state, Some(LocalServiceState::Shared));
     assert!(status.is_healthy && status.is_paraformer && !status.is_sense_voice && !status.is_xasr);
-    assert_eq!(c.transcribe(&wav, &[], None).await.unwrap().engine_label, "Paraformer");
+    assert_eq!(c.transcribe(&wav, &["时砚".into()], None).await.unwrap().engine_label, "Paraformer");
     assert!(requests.lock().unwrap().is_empty());
+    assert!(!String::from_utf8_lossy(&seen.lock().unwrap().last().unwrap().body).contains("words"), "only Qwen reads a word list");
     for (address, name) in [
         (LocalQwenASRClient::PARAFORMER_ADDRESS, Some("Paraformer")),
         (LocalQwenASRClient::SENSE_VOICE_ADDRESS, Some("SenseVoice")),
@@ -1182,8 +1183,12 @@ async fn test_local_qwen_503_replay_422_redirect_and_size_limit() {
     .await;
 
     let client = LocalQwenASRClient::with_test_resident(&shared_url, &resident_url, 5.0, true, true);
-    let res = client.transcribe(&wav_path, &[], Some("zh")).await.unwrap();
+    let res = client.transcribe(&wav_path, &["时砚".into()], Some("zh")).await.unwrap();
     assert_eq!(res.text, "已切换成功");
+    for reqs in [&resident_reqs, &shared_reqs] {
+        let sent = reqs.lock().unwrap().iter().find(|r| r.method == "POST").unwrap().body.clone();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&sent).unwrap()["words"], json!(["时砚"]));
+    }
     assert_eq!(resident_reqs.lock().unwrap().iter().filter(|r| r.method == "POST").count(), 1);
     assert_eq!(shared_reqs.lock().unwrap().iter().filter(|r| r.method == "POST").count(), 1);
 
@@ -3140,7 +3145,7 @@ fn translation_requests_and_checks_match_the_shared_cases() {
 #[test]
 fn every_language_can_be_written_in_every_tone() {
     for action in DictationAction::all().filter(|a| a.language().is_some() && a.tone().is_some()) {
-        let messages = action.language().unwrap().messages("明天三点开会", SceneMode::Chat, &[], action.tone());
+        let messages = action.language().unwrap().messages("明天三点开会", SceneMode::Chat, &[], &[], action.tone());
         assert_eq!(messages.as_array().unwrap().len(), 6, "{action:?}");
         let text = messages.as_array().unwrap().iter().map(|m| m["content"].as_str().unwrap()).collect::<String>();
         assert!(text.contains(&action.tone().unwrap().title()) && text.contains("明天三点开会") && !text.contains('{'), "{action:?}");

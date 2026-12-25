@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Finds words that were heard almost right: “terroberg” for TaroBird, “gutuup” for GitHub.
 public enum SoundAlike {
@@ -136,8 +137,7 @@ public enum SoundAlike {
             // “type less” is English. A name the owner added or taught is not.
             // And an entry typed in lower case must not flatten a well written name.
             guard same.entry.term.contains(where: \.isUppercase) else { return nil }
-            let owned = same.entry.category == .custom || same.entry.historyAliases?.isEmpty == false
-            return owned || !parts.allSatisfy({ words.kind(of: $0) == .word }) ? same : nil
+            return owned(same.entry) || !parts.allSatisfy({ words.kind(of: $0) == .word }) ? same : nil
         }
         guard !parts.allSatisfy({ words.contains($0) }) else { return nil }
         if parts.count > 1 {
@@ -171,40 +171,87 @@ public enum SoundAlike {
         return x.0 == y.0 && !x.0.isEmpty && x.1.count > 1 && y.1.count > 1 && x.1 != y.1
     }
 
-    /// Chinese names of three or more characters that sound the same. Two characters are too easily another word.
+    /// How a character is read. Empty for anything that is not Chinese.
+    private struct Reading: Sendable {
+        let full: String
+        let fuzzy: String
+        let rhyme: String
+        init(_ c: Character) {
+            full = PinyinHelper.isPureCJK(String(c)) ? PinyinHelper.compact(String(c)) : ""
+            fuzzy = PinyinHelper.fuzzyNormalize(full)
+            rhyme = String(full.drop { !"aeiouv".contains($0) })
+        }
+    }
+
+    /// The system needs a while to read a character, and the word list asks for the same ones every time.
+    private static let readings = OSAllocatedUnfairLock<[Character: Reading]>(initialState: [:])
+
+    private static func readings(_ chars: [Character]) -> [Reading] {
+        readings.withLock { known in
+            chars.map { c in
+                if let value = known[c] { return value }
+                let value = Reading(c)
+                known[c] = value
+                return value
+            }
+        }
+    }
+
+    /// Chinese text with the sound of every character.
+    private struct Spoken {
+        let chars: [Character]
+        let sounds: [Reading]
+        private let offsets: [Int]
+        /// Characters that belong to no longer word and are not grammar either.
+        private let loose: [Bool]
+        private let starts: Set<Int>
+
+        init(_ text: String, words: CommonWords) {
+            chars = Array(text)
+            sounds = SoundAlike.readings(chars)
+            var offsets = [0]
+            for c in chars { offsets.append(offsets.last! + c.utf16.count) }
+            self.offsets = offsets
+            let segments = words.segments(chars)
+            starts = Set(segments.map(\.lowerBound) + [chars.count])
+            var loose = Array(repeating: false, count: chars.count)
+            for s in segments where s.count == 1 { loose[s.lowerBound] = !EditLearning.particles.contains(chars[s.lowerBound]) }
+            self.loose = loose
+        }
+
+        func text(_ r: Range<Int>) -> String { String(chars[r]) }
+        func range(_ r: Range<Int>) -> NSRange { NSRange(location: offsets[r.lowerBound], length: offsets[r.upperBound] - offsets[r.lowerBound]) }
+        /// Every character is left over, so together they are a word nobody knows.
+        func leftover(_ r: Range<Int>) -> Bool { loose[r].allSatisfy { $0 } }
+        /// Starts and ends where other words do.
+        func whole(_ r: Range<Int>) -> Bool { starts.contains(r.lowerBound) && starts.contains(r.upperBound) }
+    }
+
+    /// Chinese names that sound the same. Two characters are easily another word,
+    /// so they must also be left over when the sentence is split into words.
     private static func chineseEdits(in text: String, entries: [LexiconEntry], words: CommonWords,
                                      blocked: [NSRange]) -> [TextEditItem] {
-        let terms = entries.filter { $0.enabled && (3...8).contains($0.term.count) && PinyinHelper.isPureCJK($0.term) }
+        let terms = entries.filter { $0.enabled && (2...8).contains($0.term.count) && PinyinHelper.isPureCJK($0.term) }
         guard !terms.isEmpty else { return [] }
-        let chars = Array(text)
-        guard chars.count >= 3 else { return [] }
-        var cache: [Character: String] = [:]
-        func syllable(_ c: Character) -> String {
-            if let known = cache[c] { return known }
-            let value = PinyinHelper.isPureCJK(String(c)) ? PinyinHelper.compact(String(c)) : ""
-            cache[c] = value
-            return value
-        }
-        let spoken = chars.map(syllable)
-        var offsets = [0]
-        for c in chars { offsets.append(offsets.last! + c.utf16.count) }
+        let spoken = Spoken(text, words: words)
+        guard spoken.chars.count >= 2 else { return [] }
         var taken = blocked
         var results: [TextEditItem] = []
         let known = Set(entries.map(\.term))
         for entry in terms.sorted(by: { $0.term.count > $1.term.count }) {
-            let want = entry.term.map(syllable)
-            guard chars.count >= want.count else { continue }
-            for start in 0...(chars.count - want.count) where !spoken[start].isEmpty {
+            let want = readings(Array(entry.term))
+            guard spoken.chars.count >= want.count else { continue }
+            for start in 0...(spoken.chars.count - want.count) where !spoken.sounds[start].full.isEmpty {
                 var fuzzy = 0
                 var same = true
-                for i in want.indices where spoken[start + i] != want[i] {
+                for i in want.indices where spoken.sounds[start + i].full != want[i].full {
                     fuzzy += 1
-                    if want.count < 4 || fuzzy > 1 || spoken[start + i].isEmpty
-                        || PinyinHelper.fuzzyNormalize(spoken[start + i]) != PinyinHelper.fuzzyNormalize(want[i]) { same = false; break }
+                    if want.count < 3 || fuzzy > 1 || spoken.sounds[start + i].fuzzy != want[i].fuzzy { same = false; break }
                 }
-                guard same else { continue }
-                let heard = String(chars[start..<start + want.count])
-                let range = NSRange(location: offsets[start], length: offsets[start + want.count] - offsets[start])
+                let span = start..<start + want.count
+                guard same, want.count > 3 || (want.count == 3 && fuzzy == 0) || spoken.leftover(span) else { continue }
+                let heard = spoken.text(span)
+                let range = spoken.range(span)
                 guard heard != entry.term, !words.contains(heard), !known.contains(heard), !rejects(entry, heard),
                       ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil,
                       !taken.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { continue }
@@ -215,6 +262,108 @@ public enum SoundAlike {
         return results
     }
 
+    // MARK: - Left for the polish model to decide
+
+    /// A word in the text that the owner may have meant differently. “实验” is a word, but so is their colleague 时砚,
+    /// and only the rest of the sentence tells which one was said.
+    public struct Hint: Hashable, Sendable {
+        public let heard: String
+        public let meant: String
+        public init(heard: String, meant: String) { (self.heard, self.meant) = (heard, meant) }
+    }
+
+    static func hints(in text: String, entries: [LexiconEntry], words: CommonWords,
+                      excluding blocked: [NSRange], limit: Int = 8) -> [Hint] {
+        // Ordinary words that ship with the app need no help, unless the owner added them.
+        let terms = entries.filter { $0.enabled && (owned($0) || words.kind(of: $0.term) != .word) }
+        let known = Set(entries.map(\.term))
+        var found: [(score: Double, at: Int, hint: Hint)] = []
+        func add(_ heard: String, _ entry: LexiconEntry, _ score: Double, _ range: NSRange) {
+            guard heard != entry.term, !known.contains(heard), !rejects(entry, heard),
+                  !blocked.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { return }
+            found.append((score, range.location, Hint(heard: heard, meant: entry.term)))
+        }
+
+        // The owner has made this very change before.
+        for entry in entries where entry.enabled {
+            for heard in entry.heardAs ?? [] {
+                guard let regex = ChineseFormatter.makeAliasRegex(heard),
+                      let hit = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                      let range = Range(hit.range, in: text) else { continue }
+                add(String(text[range]), entry, -1, hit.range)
+            }
+        }
+
+        let chinese = terms.filter { (2...8).contains($0.term.count) && PinyinHelper.isPureCJK($0.term) }
+        if !chinese.isEmpty, PinyinHelper.containsCJK(text) {
+            let spoken = Spoken(text, words: words)
+            for entry in chinese {
+                let want = readings(Array(entry.term))
+                guard spoken.chars.count >= want.count else { continue }
+                let most = want.count == 2 || !owned(entry) ? 0.15 : 0.34
+                for start in 0...(spoken.chars.count - want.count) {
+                    let span = start..<start + want.count
+                    var total = 0.0
+                    for i in want.indices {
+                        total += syllableDistance(spoken.sounds[start + i], want[i])
+                        if total > most * Double(want.count) { break }
+                    }
+                    guard total <= most * Double(want.count), spoken.whole(span) else { continue }
+                    let heard = spoken.text(span)
+                    // “十一” and “不是” carry the facts of the sentence.
+                    if want.count == 2, ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) != nil { continue }
+                    // “是一周” is a verb and a time, not one word.
+                    if !words.contains(heard), let first = heard.first, let last = heard.last,
+                       EditLearning.particles.contains(first) || EditLearning.particles.contains(last) { continue }
+                    add(heard, entry, total / Double(want.count), spoken.range(span))
+                }
+            }
+        }
+
+        let latin = terms.compactMap { entry -> Term? in
+            guard entry.term.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }) else { return nil }
+            let key = letters(entry.term)
+            // Half the short words in English sound like some abbreviation.
+            guard (4...32).contains(key.count), owned(entry) || entry.term != entry.term.uppercased() else { return nil }
+            return Term(entry: entry, key: key, sound: fold(key))
+        }
+        if !latin.isEmpty {
+            let ns = text as NSString
+            let tokens = word.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
+            for i in tokens.indices {
+                for size in 1...min(3, tokens.count - i) {
+                    let span = NSUnionRange(tokens[i], tokens[i + size - 1])
+                    let heard = ns.substring(with: span)
+                    let key = letters(heard)
+                    // One space between the words, nothing else.
+                    guard key.count >= 3, key.count == heard.count - size + 1,
+                          heard.filter({ $0 == " " }).count == size - 1 else { continue }
+                    let ordinary = (0..<size).allSatisfy { words.contains(ns.substring(with: tokens[i + $0])) }
+                    let sound = fold(key)
+                    for term in latin where term.key != key && abs(term.key.count - key.count) <= 4 {
+                        let score = distance(key, term.key, sounds: (sound, term.sound))
+                        let most = term.key.count == 4 ? 0.2 : 0.3
+                        if score <= (ordinary ? most : most + 0.1) { add(heard, term.entry, score, span) }
+                    }
+                }
+            }
+        }
+
+        var seen: Set<Hint> = []
+        var perWord: [String: Int] = [:]
+        let best = found.sorted { ($0.score, $0.at) < ($1.score, $1.at) }.filter { item in
+            guard seen.insert(item.hint).inserted, perWord[item.hint.heard, default: 0] < 2 else { return false }
+            perWord[item.hint.heard, default: 0] += 1
+            return true
+        }
+        return best.prefix(limit).sorted { $0.at < $1.at }.map(\.hint)
+    }
+
+    /// Typed in or taught by the owner, not shipped with the app.
+    static func owned(_ entry: LexiconEntry) -> Bool {
+        entry.category == .custom || entry.historyAliases?.isEmpty == false || entry.heardAs?.isEmpty == false
+    }
+
     // MARK: - Would a listener confuse these two?
 
     /// Looser than the automatic correction, because here the owner has already replaced one with the other.
@@ -222,7 +371,7 @@ public enum SoundAlike {
     static func plausible(_ heard: String, _ meant: String, nonsense: Bool = false) -> Bool {
         let a = PinyinHelper.containsCJK(heard), b = PinyinHelper.containsCJK(meant)
         if a && b, PinyinHelper.isPureCJK(heard), PinyinHelper.isPureCJK(meant) {
-            let x = heard.map { PinyinHelper.compact(String($0)) }, y = meant.map { PinyinHelper.compact(String($0)) }
+            let x = readings(Array(heard)), y = readings(Array(meant))
             guard x.count == y.count else { return false }
             let total = zip(x, y).reduce(0.0) { $0 + syllableDistance($1.0, $1.1) }
             return total / Double(x.count) <= 0.34
@@ -241,11 +390,11 @@ public enum SoundAlike {
         return distance(spoken(heard), spoken(meant)) <= 0.5
     }
 
-    private static func syllableDistance(_ a: String, _ b: String) -> Double {
-        if a == b { return 0 }
-        if PinyinHelper.fuzzyNormalize(a) == PinyinHelper.fuzzyNormalize(b) { return 0.15 }
-        func final(_ s: String) -> Substring { s.drop { !"aeiouv".contains($0) } }
-        if final(a) == final(b) || a.hasPrefix(b) || b.hasPrefix(a) { return 0.5 }
+    private static func syllableDistance(_ a: Reading, _ b: Reading) -> Double {
+        if a.full.isEmpty || b.full.isEmpty { return 9 }
+        if a.full == b.full { return 0 }
+        if a.fuzzy == b.fuzzy { return 0.15 }
+        if a.rhyme == b.rhyme || a.full.hasPrefix(b.full) || b.full.hasPrefix(a.full) { return 0.5 }
         return 1
     }
 }

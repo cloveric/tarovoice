@@ -16,10 +16,10 @@ struct LearningCard: View {
                     doubtRow(doubt)
                     SettingRowDivider()
                 }
-                row(uiText("我改过的词自动记住"), "wand.and.stars", uiText("上屏后留意约一分钟，只在本机处理。密码框和隐私应用不读。"), \.learnFromEdits)
+                row(uiText("我改过的词自动记住"), "wand.and.stars", uiText("上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。"), \.learnFromEdits)
                 if !recent.isEmpty { lately }
                 SettingRowDivider()
-                row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库里的词。常见的词不动，每处都能撤销。"), \.fixSoundAlikes)
+                row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。"), \.fixSoundAlikes)
                 SettingRowDivider()
                 row(uiText("模糊音匹配"), "arrow.left.arrow.right", uiText("z 和 zh、in 和 ing、n 和 l 当成同一个音。"), \.enableFuzzyPinyin)
                 SettingRowDivider()

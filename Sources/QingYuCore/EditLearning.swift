@@ -8,9 +8,14 @@ public struct EditPair: Hashable, Sendable {
     public let certain: Bool
     /// The owner changed a lexicon word back: `from` is the term, `to` what they had really said.
     public let reverts: Bool
+    /// `from` is a word of its own, so it can only be corrected where the sentence calls for it.
+    public let ordinary: Bool
+    /// The model saw nothing worth remembering.
+    public let declined: Bool
 
-    public init(from: String, to: String, certain: Bool, reverts: Bool = false) {
+    public init(from: String, to: String, certain: Bool, reverts: Bool = false, ordinary: Bool = false, declined: Bool = false) {
         (self.from, self.to, self.certain, self.reverts) = (from, to, certain, reverts)
+        (self.ordinary, self.declined) = (ordinary, declined)
     }
 }
 
@@ -24,9 +29,13 @@ public enum EditLearning {
         var right: String
     }
 
+    /// `withModel`: a polish model reads every sentence, so ordinary words that were meant as a name are worth knowing.
     public static func pairs(before: String, after: String, raw: String? = nil,
-                             entries: [LexiconEntry], words: CommonWords) -> [EditPair] {
+                             entries: [LexiconEntry], words: CommonWords, withModel: Bool = false) -> [EditPair] {
         let found = extract(before, after, entries, words)
+            .filter { pair in
+                withModel || !pair.ordinary || !PinyinHelper.isPureCJK(pair.from) || entries.contains { $0.term == pair.to }
+            }
         guard let raw, raw != before, !found.isEmpty else { return found }
         // Polishing may have respelled the same mistake. Remember what recognition itself wrote, too.
         let targets = Set(found.filter { !$0.reverts }.map(\.to))
@@ -59,6 +68,18 @@ public enum EditLearning {
         return out.count <= 4 ? out : []
     }
 
+    /// Real words, and abbreviations: GUI and MVP mean something even though no dictionary lists them.
+    static func ordinary(_ text: String, _ words: CommonWords) -> Bool {
+        if words.contains(text) || isAbbreviation(text) { return true }
+        let parts = text.split(separator: " ")
+        return parts.count > 1 && parts.allSatisfy { $0.allSatisfy(\.isASCII) && words.contains(String($0)) }
+            && parts.contains { glue.contains($0.lowercased()) }
+    }
+    private static func isAbbreviation(_ text: String) -> Bool {
+        (2...5).contains(text.count) && text.allSatisfy { $0.isASCII && $0.isUppercase }
+    }
+    private static let glue: Set<String> = ["a", "an", "the", "or", "and", "to", "of", "in", "on", "up", "at", "is", "it", "i", "my", "we", "for", "with"]
+
     private static func isLatinWord(_ s: String) -> Bool {
         !s.isEmpty && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
@@ -78,6 +99,18 @@ public enum EditLearning {
                     new += " "
                     continue
                 }
+                // 时光级 became 拾光集: one name, though its middle was heard right.
+                if part.text.count == 1, PinyinHelper.isPureCJK(part.text), !particles.contains(part.text.first!),
+                   sameLengthChinese(old, new) {
+                    let next = parts[(i + 1)...].prefix { $0.kind != .unchanged }
+                    let nextOld = next.filter { $0.kind == .deleted }.map(\.text).joined()
+                    let nextNew = next.filter { $0.kind == .inserted }.map(\.text).joined()
+                    if sameLengthChinese(nextOld, nextNew), old.count + nextOld.count < 6 {
+                        old += part.text
+                        new += part.text
+                        continue
+                    }
+                }
                 if !old.isEmpty || !new.isEmpty {
                     hunks.append(Hunk(old: old, new: new, left: left, right: part.text))
                 }
@@ -86,6 +119,10 @@ public enum EditLearning {
         }
         if !old.isEmpty || !new.isEmpty { hunks.append(Hunk(old: old, new: new, left: left, right: "")) }
         return hunks
+    }
+
+    private static func sameLengthChinese(_ a: String, _ b: String) -> Bool {
+        a.count == b.count && PinyinHelper.isPureCJK(a) && PinyinHelper.isPureCJK(b)
     }
 
     private static func joins(_ old: String, _ new: String, _ rest: ArraySlice<DiffSegment>, _ words: CommonWords) -> Bool {
@@ -184,14 +221,14 @@ public enum EditLearning {
         }
         guard familiar(oldParts) else {
             if PinyinHelper.containsCJK(old), old.count < 3 { return EditPair(from: old, to: new, certain: false) }
-            return EditPair(from: old, to: new, certain: named)
+            let ordinary = ordinary(old, words)
+            return EditPair(from: old, to: new, certain: named && !ordinary, ordinary: ordinary)
         }
         guard named, !isInflection(a, b) else { return nil }
         if oldParts.count == 1, newParts.allSatisfy({ words.kind(of: $0) == .word }),
            !new.dropFirst().contains(where: \.isUppercase), !crosses { return nil }
-        let glue: Set<String> = ["a", "an", "the", "or", "and", "to", "of", "in", "on", "up", "at", "is", "it", "i", "my", "we", "for", "with"]
-        let phrase = oldParts.count > 1 && !oldParts.contains { glue.contains($0.lowercased()) }
-        return EditPair(from: old, to: new, certain: phrase && !crosses)
+        let ordinary = ordinary(old, words)
+        return EditPair(from: old, to: new, certain: oldParts.count > 1 && !ordinary && !crosses, ordinary: ordinary)
     }
 
     /// “skills” and “skill”, “Linux” and “LinuxDo”: longer, not misheard.
@@ -207,11 +244,30 @@ public enum EditLearning {
 
     // MARK: - Chinese
 
-    private static let particles = Set("的了在是我你他她它这那有个到和跟与就都也还要会能可把被给用对从里去来说看做想让很太不没又再吧吗呢啊呀哦嗯么拿叫找问请将向为以所而且或")
+    static let particles = Set("的了在是我你他她它这那有个到和跟与就都也还要会能可把被给用对从里去来说看做想让很太不没又再吧吗呢啊呀哦嗯么拿叫找问请将向为以所而且或")
     private static let connectors: Set<String> = [
         "那个", "这个", "我们", "你们", "他们", "一个", "一下", "什么", "怎么", "这样", "那样", "然后", "就是", "可以",
-        "没有", "不是", "因为", "所以", "如果", "但是", "或者", "以及", "现在", "已经", "还是", "时候", "里面", "上面", "下面", "之后", "之前"
+        "没有", "不是", "因为", "所以", "如果", "但是", "或者", "以及", "现在", "已经", "还是", "时候", "里面", "上面", "下面", "之后", "之前",
+        "不错", "不好", "不行", "不能", "不要", "一样", "一点", "有点", "还好", "挺好", "很好", "需要", "应该", "可能", "觉得", "知道", "开始",
+        "今天", "明天", "昨天", "后天", "上午", "下午", "晚上", "早上", "刚才", "刚刚"
     ]
+
+    /// Whether a rule from earlier would not be learned like this today: 际测试之 was cut out of the middle of a sentence,
+    /// 大球不错 took a remark along, and GUI means something else to most people.
+    static func looksOdd(_ alias: String, _ term: String, _ words: CommonWords) -> Bool {
+        guard PinyinHelper.isPureCJK(alias), PinyinHelper.isPureCJK(term), alias.count == term.count else {
+            return isAbbreviation(alias) || words.contains(alias) && !SoundAlike.plausible(alias, term)
+        }
+        if words.contains(alias) { return !SoundAlike.plausible(alias, term) }
+        return alias.count > 2 && !extract(alias, term, [], words).contains { $0.from == alias }
+    }
+
+    /// The whole words around a change that the owner made in the history. Nil when it is no misheard word.
+    static func phrase(_ old: String, _ new: String, left: String, right: String) -> (from: String, to: String)? {
+        guard let words = CommonWords.shared,
+              let pair = chinesePair(old, new, left: left, right: right, [], words), !pair.ordinary else { return nil }
+        return (pair.from, pair.to)
+    }
 
     private static func chinesePair(_ old: String, _ new: String, left: String, right: String,
                                     _ entries: [LexiconEntry], _ words: CommonWords) -> EditPair? {
@@ -242,7 +298,8 @@ public enum EditLearning {
         if let (entry, range) = term(in: after) {
             let heard = String(before[range])
             guard SoundAlike.plausible(heard, entry.term), !risky(heard, entry.term) else { return nil }
-            return EditPair(from: heard, to: entry.term, certain: heard.count >= 3 && !words.contains(heard))
+            let ordinary = words.contains(heard)
+            return EditPair(from: heard, to: entry.term, certain: heard.count >= 3 && !ordinary, ordinary: ordinary)
         }
 
         let segments = words.segments(before)
@@ -275,9 +332,10 @@ public enum EditLearning {
         let from = String(before[span]), to = String(after[span])
         let fromParts = words.segments(Array(from)), toParts = words.segments(Array(to))
         // Both are ordinary words: a homophone chosen wrongly here, right somewhere else.
-        guard from.count >= 2, !words.contains(from), !toParts.allSatisfy({ $0.count > 1 }),
+        guard from.count >= 2, !toParts.allSatisfy({ $0.count > 1 }),
               SoundAlike.plausible(from, to), !risky(from, to) else { return nil }
-        return EditPair(from: from, to: to, certain: from.count >= 3 && !fromParts.allSatisfy { $0.count > 1 })
+        return EditPair(from: from, to: to, certain: from.count >= 3 && !fromParts.allSatisfy { $0.count > 1 },
+                        ordinary: words.contains(from))
     }
 
     private static func risky(_ a: String, _ b: String) -> Bool {
@@ -326,8 +384,11 @@ public struct EditTracker: Sendable {
         // A correction and this text may have arrived between two looks. What sits right before the caret is ours,
         // so an earlier stretch that seems to reach into it ends where it begins.
         if let caret, caret <= value.count, caret >= want.count, value[caret - want.count..<caret].elementsEqual(want) {
-            for i in regions.indices where regions[i].range.contains(caret - want.count) && regions[i].range.lowerBound < caret - want.count {
-                regions[i].range = regions[i].range.lowerBound..<caret - want.count
+            let start = caret - want.count
+            // Dictated again over an earlier text. That was no correction, and the stretch is this text now.
+            regions.removeAll { (start..<caret).contains($0.range.lowerBound) && !value[$0.range].elementsEqual($0.settled) }
+            for i in regions.indices where regions[i].range.contains(start) && regions[i].range.lowerBound < start {
+                regions[i].range = regions[i].range.lowerBound..<start
             }
         }
         func matches(_ start: Int) -> Bool {

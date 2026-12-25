@@ -69,6 +69,14 @@ final class SpellingTests: XCTestCase {
         XCTAssertEqual(terms,["LinuxDo"])
         let body = RewritePromptBuilder.buildMessages(preparedText: cloud.text, scene: .general, matchedTerms: terms)
         XCTAssertTrue(body.last?["content"]?.contains("优先保留以下专有名词拼写：LinuxDo。") == true)
+        // A pair may leave with a sentence that contains what was heard, never the rest of the list.
+        let pairs = [SoundAlike.Hint(heard: "清雨", meant: "晴宇"), SoundAlike.Hint(heard: "私人", meant: "私人专名")]
+        let hints = RewritePromptBuilder.visibleHints(in: cloud.text, candidates: pairs)
+        XCTAssertEqual(hints, [pairs[0]])
+        let asked = RewritePromptBuilder.buildMessages(preparedText: cloud.text, scene: .general, matchedTerms: [], soundHints: hints)
+        XCTAssertTrue(asked.last?["content"]?.contains("「清雨」→「晴宇」") == true)
+        XCTAssertFalse(asked.last?["content"]?.contains("私人专名") == true)
+        XCTAssertFalse(RewritePromptBuilder.buildMessages(preparedText: "好", scene: .general, matchedTerms: []).last?["content"]?.contains("专有名词") == true)
     }
 }
 

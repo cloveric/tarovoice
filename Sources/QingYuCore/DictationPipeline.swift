@@ -388,10 +388,10 @@ public final class DictationPipeline {
         let effectiveBundleID = target?.bundleID ?? activeBundleID
         let client = makeASRClient(for: effectiveBundleID, audioFile: url)
         let initialSettings = store.settings
-        // Local Qwen's /transcribe request uses only the audio path.
+        // The word list stays on this computer. A cloud engine gets the recording and nothing else.
         let asr = try await client.transcribe(
             audioFileURL: url,
-            contextHints: [],
+            contextHints: client is LocalQwenASRClient ? store.recognitionWords() : [],
             language: nil
         )
         try Task.checkCancellation()
@@ -437,9 +437,12 @@ public final class DictationPipeline {
         let endpoint = settings.effectiveRewriteEndpoint(for: settings.rewritePresetID)
         let local = URL(string: endpoint).map(EngineEndpoint.loopback) == true
         let prepTask = Task.detached(priority: .userInitiated) {
-            ChineseFormatter.prepareForLLM(rawText: rawText, entries: entries, settings: settings, scene: scene, maxTerms: 10, includeRelatedTerms: local)
+            let (text, terms) = ChineseFormatter.prepareForLLM(rawText: rawText, entries: entries, settings: settings, scene: scene, maxTerms: 10, includeRelatedTerms: local)
+            // Code names a model may not second-guess.
+            let hints = scene == .coding ? [] : ChineseFormatter.soundHints(in: text, entries: entries, settings: settings)
+            return (text, terms, hints)
         }
-        let (prepared, matchedTerms) = await withTaskCancellationHandler {
+        let (prepared, matchedTerms, soundHints) = await withTaskCancellationHandler {
             await prepTask.value
         } onCancel: {
             prepTask.cancel()
@@ -451,9 +454,24 @@ public final class DictationPipeline {
             preparedText: prepared,
             scene: scene,
             matchedTerms: matchedTerms,
+            soundHints: soundHints,
             activeBundleID: activeBundleID,
             timeoutOverride: timeoutSeconds
         )
+    }
+
+    /// Every sentence goes to the polish model, short ones too, so words can be left to it.
+    public var modelReadsDictations: Bool {
+        (store.settings.aiPolishEnabled || store.settings.rewriteMode == .openAICompatibleLLM)
+            && store.settings.rewriteTriggerMode == .always && isRewriteConfigured()
+    }
+
+    /// Sends the corrected words and nothing around them. Unchanged when the model does not answer.
+    public func judge(_ pairs: [EditPair]) async -> [EditPair] {
+        let open = pairs.filter { !$0.reverts }
+        guard modelReadsDictations, !open.isEmpty, let words = CommonWords.shared else { return pairs }
+        guard let reply = try? await makeOpenAIRewriter().answer(WordJudge.messages(for: open), timeout: 10) else { return pairs }
+        return WordJudge.apply(reply, to: pairs, words: words) ?? pairs
     }
 
     /// Builds a formatted session using only local rules (plus an optional precomputed LLM text).

@@ -95,7 +95,7 @@ extension ChineseFormatter {
                 && item.original.caseInsensitiveCompare(item.replacement) == .orderedSame
             copy.applied = !((item.risk == .high && !settings.autoApplyHighRiskEdits) || (codingMode && isCaseOnlyASCII))
             return copy
-        }
+        } + soundEdits(in: trimmed, entries: entries, settings: settings, aliases: aliasPlan)
         let prepared = applyingAliases(appliedAliases, to: trimmed)
 
         var terms: [String] = []
@@ -123,7 +123,7 @@ extension ChineseFormatter {
         }
 
         // 1. Terms produced by alias plan (including high-risk alias hits).
-        for edit in aliasPlan {
+        for edit in aliasPlan + appliedAliases {
             add(edit.replacement)
         }
         if terms.count >= maxTerms { return (prepared, terms) }
@@ -167,6 +167,27 @@ extension ChineseFormatter {
         }
 
         return (prepared, terms)
+    }
+
+    /// Near misses of a known name (“terroberg”). Ordinary words are never among them.
+    static func soundEdits(in text: String, entries: [LexiconEntry], settings: AppSettings, aliases: [TextEditItem]) -> [TextEditItem] {
+        guard settings.fixSoundAlikes, let words = CommonWords.shared else { return [] }
+        let taken = protectedRanges(text) + nameRanges(in: text) + aliases.flatMap { $0.aliasRanges ?? [] }
+        return SoundAlike.edits(in: text, entries: entries, words: words, excluding: taken)
+    }
+
+    /// Words in the prepared text that may be a misheard name. The model decides, the rules never replace these.
+    public static func soundHints(in prepared: String, entries: [LexiconEntry], settings: AppSettings) -> [SoundAlike.Hint] {
+        guard settings.fixSoundAlikes, let words = CommonWords.shared else { return [] }
+        return SoundAlike.hints(in: prepared, entries: entries, words: words, excluding: protectedRanges(prepared))
+    }
+
+    /// The original as the model read it, so that a name it took from a hint is not counted as a changed number.
+    static func adoptingHints(_ hints: [SoundAlike.Hint], in original: String, from result: String) -> String {
+        hints.reduce(original) { text, hint in
+            result.contains(hint.meant) && !text.contains(hint.meant)
+                ? text.replacingOccurrences(of: hint.heard, with: hint.meant) : text
+        }
     }
 
     private struct TemporalFeatures: Equatable {

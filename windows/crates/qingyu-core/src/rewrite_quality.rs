@@ -130,6 +130,19 @@ impl ChineseFormatter {
         max_terms: usize,
         include_related_terms: bool,
     ) -> (String, Vec<String>) {
+        let words = crate::common_words::CommonWords::shared();
+        Self::prepare_with_words(raw_text, entries, settings, scene, max_terms, include_related_terms, words)
+    }
+
+    pub(crate) fn prepare_with_words(
+        raw_text: &str,
+        entries: &[LexiconEntry],
+        settings: &AppSettings,
+        scene: SceneMode,
+        max_terms: usize,
+        include_related_terms: bool,
+        words: Option<&crate::common_words::CommonWords>,
+    ) -> (String, Vec<String>) {
         let trimmed = raw_text.trim();
         if trimmed.is_empty() {
             return (String::new(), Vec::new());
@@ -149,6 +162,7 @@ impl ChineseFormatter {
                     || (coding_mode && is_case_only_ascii));
                 item
             })
+            .chain(Self::sound_edits(trimmed, entries, settings, &alias_plan, words))
             .collect();
         let prepared = applying_aliases(&applied_aliases, trimmed);
 
@@ -168,7 +182,7 @@ impl ChineseFormatter {
             return (prepared, terms);
         }
 
-        for edit in &alias_plan {
+        for edit in alias_plan.iter().chain(&applied_aliases) {
             push_unique_term(&mut terms, &mut seen, &edit.replacement, max_terms);
         }
         if terms.len() >= max_terms {

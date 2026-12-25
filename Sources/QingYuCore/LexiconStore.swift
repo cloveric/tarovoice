@@ -635,8 +635,9 @@ public final class LexiconStore {
 
     /// Applies what the owner just corrected. Returns only what changed the lexicon.
     /// A word that is ordinary, or was cut off by sending, needs the same correction twice.
+    /// `withModel`: ordinary words are left to the polish model instead of being replaced everywhere.
     @discardableResult
-    public func learn(_ pairs: [EditPair], hasty: Bool = false, now: Date = Date()) -> [LearnedCorrection] {
+    public func learn(_ pairs: [EditPair], hasty: Bool = false, withModel: Bool = false, now: Date = Date()) -> [LearnedCorrection] {
         var next = entries
         var log = learned
         var news: [LearnedCorrection] = []
@@ -653,16 +654,17 @@ public final class LexiconStore {
             var item = i.map { log[$0] } ?? LearnedCorrection(from: pair.from, to: pair.to, state: .waiting, now: now)
             // The rule was deleted from the lexicon since. A new correction counts from the start.
             if item.state == .learned, !next.contains(where: { entry in
-                Self.same(entry.term, pair.to) && entry.aliases.contains { Self.same($0, pair.from) }
+                Self.same(entry.term, pair.to) && (entry.aliases + (entry.heardAs ?? [])).contains { Self.same($0, pair.from) }
             }) { (item.state, item.count) = (.waiting, 0) }
             // Undone once means never again. The owner can still add it by hand.
             guard item.state == .waiting else { continue }
             if i != nil { item.count += 1 }
             item.lastSeen = now
+            item.declined = pair.declined ? true : nil
             let known = next.contains { $0.term == pair.to }
             if item.count > 1 || (pair.certain && (!hasty || known)) {
                 item.addedEntry = !next.contains { Self.same($0.term, pair.to) }
-                if HistoryCorrection(from: pair.from, to: pair.to).teach(&next) {
+                if pair.ordinary && withModel ? Self.note(pair, in: &next) : HistoryCorrection(from: pair.from, to: pair.to).teach(&next) {
                     item.state = .learned
                     news.append(item)
                 }
@@ -674,8 +676,23 @@ public final class LexiconStore {
         return news
     }
 
+    /// Remembers the name and what it was heard as, without a rule that would replace the ordinary word.
+    private static func note(_ pair: EditPair, in entries: inout [LexiconEntry]) -> Bool {
+        if let i = entries.firstIndex(where: { same($0.term, pair.to) }) {
+            guard entries[i].enabled, entries[i].heardAs?.contains(where: { same($0, pair.from) }) != true else { return false }
+            entries[i].heardAs = (entries[i].heardAs ?? []) + [pair.from]
+        } else {
+            guard !entries.contains(where: { $0.aliases.contains { same($0, pair.to) } }) else { return false }
+            var entry = LexiconEntry(term: pair.to, category: .custom)
+            entry.heardAs = [pair.from]
+            entries.insert(entry, at: 0)
+        }
+        return true
+    }
+
     private static func reject(_ alias: String, for entry: inout LexiconEntry) {
         entry.aliases.removeAll { same($0, alias) }
+        entry.heardAs?.removeAll { same($0, alias) }
         entry.historyAliases?.removeAll { same($0, alias) }
         entry.rejectedAliases = (entry.rejectedAliases ?? []) + [alias]
     }
@@ -695,7 +712,7 @@ public final class LexiconStore {
         var log = learned, next = entries
         if log[i].state == .learned, let j = next.firstIndex(where: { Self.same($0.term, log[i].to) }) {
             Self.reject(log[i].from, for: &next[j])
-            if log[i].addedEntry && next[j].aliases.isEmpty { next.remove(at: j) }
+            if log[i].addedEntry && next[j].aliases.isEmpty && next[j].heardAs?.isEmpty != false { next.remove(at: j) }
         }
         log[i].state = .undone
         saveLearning(next, log)
@@ -708,7 +725,9 @@ public final class LexiconStore {
         guard case .misheard(let from, let to) = doubt.kind else {
             if case .oddRule(let from, let to) = doubt.kind, let j = next.firstIndex(where: { Self.same($0.term, to) }) {
                 Self.reject(from, for: &next[j])
-                // “Telegram” was the only reason the entry existed.
+                // 大球不错 was no word to begin with. A name like TaroBird stays without the bad rule.
+                if next[j].category == .custom, next[j].aliases.isEmpty, next[j].heardAs?.isEmpty != false,
+                   PinyinHelper.isPureCJK(to) { next.remove(at: j) }
                 saveLearning(next, log)
                 return true
             }
@@ -755,16 +774,19 @@ public final class LexiconStore {
         }
     }
 
-    /// Exports hotword prompt hints for engines that accept `context` biasing.
-    public func contextHints(limit: Int = 40) -> [String] {
-        entries
-            .filter(\.enabled)
-            .sorted { lhs, rhs in
-                if lhs.pinned != rhs.pinned { return lhs.pinned }
-                return lhs.frequency > rhs.frequency
-            }
-            .prefix(limit)
-            .map(\.term)
+    /// Names for a recogniser on this computer that takes a word list. Only what the owner added or taught:
+    /// every extra word also pulls ordinary speech towards it a little.
+    public func recognitionWords(limit: Int = 24) -> [String] {
+        Array(entries.filter { entry in
+            entry.enabled && SoundAlike.owned(entry) && entry.category != .phrase
+                && (2...(PinyinHelper.containsCJK(entry.term) ? 8 : 24)).contains(entry.term.count)
+                && entry.term.allSatisfy { $0.isLetter || $0.isNumber || " -.+".contains($0) }
+        }
+        .sorted { a, b in
+            func rank(_ e: LexiconEntry) -> (Int, Int, Date) { (e.pinned ? 1 : 0, e.frequency, e.lastUsedAt ?? .distantPast) }
+            return rank(a) > rank(b)
+        }
+        .prefix(limit).map(\.term))
     }
 
     public func exportJSONData() throws -> Data {

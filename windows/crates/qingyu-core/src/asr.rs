@@ -783,7 +783,7 @@ impl LocalQwenASRClient {
     pub async fn transcribe(
         &self,
         audio_file: &Path,
-        _context_hints: &[String],
+        context_hints: &[String],
         _language: Option<&str>,
     ) -> Result<ASRResult, ASRError> {
         let meta = fs::metadata(audio_file)
@@ -794,12 +794,17 @@ impl LocalQwenASRClient {
         let path_str = standardized_local_path(audio_file);
 
         let shared = self.validated_base_url()?;
+        // Only the Qwen model reads a word list.
+        let mut words: &[String] = &[];
         let (target, is_resident, label) = if self.local_agent_enabled
             || self.is_default_shared(&shared) || Self::dedicated_name(&self.base_url).is_some()
         {
             let (endpoint, is_res, status) = self.resolve(&shared).await;
             if !status.is_healthy {
                 return Err(ASRError::ServiceUnavailable(status.detail));
+            }
+            if !status.is_sense_voice && !status.is_xasr && !status.is_paraformer {
+                words = context_hints;
             }
             (endpoint, is_res, status.model_label())
         } else {
@@ -818,7 +823,7 @@ impl LocalQwenASRClient {
                 .post_multipart_wav(audio_file, &target, timeout_secs, label)
                 .await;
         }
-        match self.post(&path_str, &target, timeout_secs, label).await {
+        match self.post(&path_str, words, &target, timeout_secs, label).await {
             Ok(res) => Ok(res),
             Err(ASRError::ServerError(503, body))
                 if body == "model not ready" && self.local_agent_enabled && is_resident =>
@@ -827,7 +832,7 @@ impl LocalQwenASRClient {
                 if status.local_state != Some(LocalServiceState::Shared) {
                     return Err(ASRError::ServiceUnavailable(status.detail));
                 }
-                self.post(&path_str, &shared, timeout_secs, status.model_label()).await
+                self.post(&path_str, words, &shared, timeout_secs, status.model_label()).await
             }
             Err(err) => Err(err),
         }
@@ -937,15 +942,16 @@ impl LocalQwenASRClient {
         Err(ASRError::ServerError(i64::from(status), body_str))
     }
 
-    async fn post(&self, path: &str, base: &Url, timeout_secs: f64, label: Option<&'static str>) -> Result<ASRResult, ASRError> {
+    async fn post(&self, path: &str, words: &[String], base: &Url, timeout_secs: f64, label: Option<&'static str>) -> Result<ASRResult, ASRError> {
         let client = Self::shared_http_client(base)?;
         let url = join_route(base, "transcribe");
+        let request = if words.is_empty() { json!({ "path": path }) } else { json!({ "path": path, "words": words }) };
         let start = Instant::now();
         let resp = match client
             .post(url)
             .timeout(Duration::from_secs_f64(timeout_secs))
             .header("Content-Type", "application/json")
-            .json(&json!({ "path": path }))
+            .json(&request)
             .send()
             .await
         {

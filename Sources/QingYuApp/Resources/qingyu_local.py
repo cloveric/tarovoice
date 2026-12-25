@@ -93,6 +93,34 @@ def tarobird_starting():
         return False
 
 
+def read_with_words(transcribe, path, words):
+    """The owner's names help the model spell them. In a near silent recording it may just read the list back,
+    so a result that is mostly list is recognised again without it."""
+    if not words:
+        return transcribe(path)
+    try:
+        text = transcribe(path, context="、".join(words))
+    except TypeError:  # An older package without this option.
+        return transcribe(path)
+    rest, found = getattr(text, "text", text), 0
+    if not isinstance(rest, str):
+        return text
+    size = sum(map(str.isalnum, rest))
+    for word in sorted(words, key=len, reverse=True):
+        found += word in rest
+        rest = rest.replace(word, "")
+    if found > 2 and sum(map(str.isalnum, rest)) * 3 < size:
+        return transcribe(path)
+    return text
+
+
+def clean_words(value):
+    """Optional and never worth failing a dictation for."""
+    if not isinstance(value, list):
+        return []
+    return [w for w in value if isinstance(w, str) and 0 < len(w) <= 40][:60]
+
+
 class Worker:
     """Keep all MLX calls on one thread. GET /health stays responsive during inference."""
     def __init__(self, path, load=load_model, starting=None):
@@ -138,10 +166,10 @@ class Worker:
             self.state = "failed"
             self.retry_after = time.monotonic() + 60
 
-    def transcribe(self, path):
+    def transcribe(self, path, words=()):
         if self.session is None:
             return None
-        return self.session.transcribe(path).text.strip()
+        return read_with_words(self.session.transcribe, path, words).text.strip()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -171,7 +199,8 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if self.headers.get_content_type() != "application/json" or not 0 < length <= 65536:
                 raise ValueError
-            path = json.loads(self.rfile.read(length))["path"]
+            request = json.loads(self.rfile.read(length))
+            path, words = request["path"], clean_words(request.get("words"))
             if not isinstance(path, str) or not os.path.isabs(path) or not os.path.isfile(path):
                 raise ValueError
         except (ValueError, KeyError, TypeError, OSError):
@@ -179,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.worker.state != "ready":
             return self.send_result(503, "model not ready")
         try:
-            text = self.server.executor.submit(self.server.worker.transcribe, path).result()
+            text = self.server.executor.submit(self.server.worker.transcribe, path, words).result()
         except Exception:
             return self.send_result(500, "transcription failed")
         if text is None:

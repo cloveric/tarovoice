@@ -32,6 +32,24 @@ class WindowsWorkerTests(unittest.TestCase):
             self.assertEqual(service.state, "ready")
             self.assertEqual(service.load.call_count, 2)
 
+    def test_word_list_is_optional_for_the_model(self):
+        service = worker.Worker("model")
+        service.session = Mock()
+        service.session.transcribe.return_value = "时砚负责"
+        self.assertEqual(service.transcribe("a.wav", ["时砚"]), "时砚负责")
+        service.session.transcribe.assert_called_once_with("a.wav", context="时砚")
+        model = Mock()
+        model.transcribe.return_value = [Mock(text=" 好 ")]
+        session = worker._QwenASRSess.__new__(worker._QwenASRSess)
+        session._model = model
+        self.assertEqual((session.transcribe("a.wav"), session.transcribe("a.wav", context="时砚")), ("好", "好"))
+        self.assertEqual([c.kwargs for c in model.transcribe.call_args_list],
+                         [{"audio": "a.wav", "language": None}, {"audio": "a.wav", "language": None, "context": "时砚"}])
+        # The fallback model has no such option.
+        plain = Mock(spec=["transcribe"])
+        plain.transcribe = lambda path: "好"
+        self.assertEqual(worker.read_with_words(plain.transcribe, "a.wav", ["时砚"]), "好")
+
     def test_only_managed_worker_publishes_its_pid_after_binding(self):
         with tempfile.TemporaryDirectory() as folder:
             base = Path(folder)

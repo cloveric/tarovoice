@@ -22,6 +22,7 @@ use crate::models::{
     SceneMode, UiPreferences,
 };
 use crate::pinyin::PinyinHelper;
+use crate::sound_alike::owned;
 
 pub const HISTORY_CAP: usize = 300;
 const ENTRIES_FILE: &str = "lexicon.json";
@@ -845,6 +846,7 @@ impl LexiconStore {
                     .filter(|alias| normalized.aliases.contains(alias)).cloned().collect();
                 normalized.rejected_aliases = self.entries[idx].rejected_aliases.iter()
                     .filter(|alias| !normalized.aliases.contains(alias)).cloned().collect();
+                normalized.heard_as = self.entries[idx].heard_as.clone();
             }
             self.entries[idx] = normalized;
         } else if let Some(idx) = self
@@ -1080,8 +1082,9 @@ impl LexiconStore {
     }
 
     /// Applies what the owner just corrected. Returns only what changed the lexicon.
-    pub fn learn(&mut self, pairs: &[EditPair], hasty: bool) -> Vec<LearnedCorrection> {
-        self.change_learning(|l| l.learn(pairs, hasty))
+    /// `with_model`: ordinary words are left to the polish model instead of being replaced everywhere.
+    pub fn learn(&mut self, pairs: &[EditPair], hasty: bool, with_model: bool) -> Vec<LearnedCorrection> {
+        self.change_learning(|l| l.learn(pairs, hasty, with_model))
     }
 
     /// Takes learned words back, and remembers not to learn them again.
@@ -1171,20 +1174,21 @@ impl LexiconStore {
         out
     }
 
-    /// Exports hotword prompt hints for engines that accept `context` biasing.
-    pub fn context_hints(&self, limit: usize) -> Vec<String> {
-        let mut enabled: Vec<&LexiconEntry> =
-            self.entries.iter().filter(|e| e.enabled).collect();
-        enabled.sort_by(|a, b| {
-            b.pinned
-                .cmp(&a.pinned)
-                .then_with(|| b.frequency.cmp(&a.frequency))
-        });
-        enabled
-            .into_iter()
-            .take(limit)
-            .map(|e| e.term.clone())
-            .collect()
+    /// Names for a recogniser on this computer that takes a word list. Only what the owner added or taught:
+    /// every extra word also pulls ordinary speech towards it a little.
+    pub fn recognition_words(&self) -> Vec<String> {
+        let mut own: Vec<&LexiconEntry> = self
+            .entries
+            .iter()
+            .filter(|e| {
+                let longest = if PinyinHelper::contains_cjk(&e.term) { 8 } else { 24 };
+                e.enabled && owned(e) && e.category != LexiconCategory::Phrase
+                    && (2..=longest).contains(&e.term.chars().count())
+                    && e.term.chars().all(|c| c.is_alphanumeric() || " -.+".contains(c))
+            })
+            .collect();
+        own.sort_by_key(|e| std::cmp::Reverse((e.pinned, e.frequency, e.last_used_at)));
+        own.into_iter().take(24).map(|e| e.term.clone()).collect()
     }
 
     pub fn export_json(&self) -> Result<String, serde_json::Error> {

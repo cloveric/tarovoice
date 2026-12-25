@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import socket
 import sys
+import tempfile
 import types
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -36,6 +37,32 @@ def exchange(worker, path, payload=None, **headers):
 
 
 class ResidentTests(unittest.TestCase):
+    def test_word_list_reaches_the_model_but_never_the_text(self):
+        def session(*replies):
+            spoken = Mock(side_effect=[types.SimpleNamespace(text=t) for t in replies])
+            return types.SimpleNamespace(transcribe=spoken)
+        words = ["时砚", "青禾", "Skydive"]
+        with tempfile.NamedTemporaryFile(suffix=".wav") as audio:
+            def ask(session, **extra):
+                worker = local.Worker("fixture")
+                worker.session, worker.state = session, "ready"
+                return exchange(worker, "/transcribe", {"path": audio.name, **extra})
+            told = session("时砚负责 Skydive。")
+            self.assertEqual(ask(told, words=words), (200, "时砚负责 Skydive。"))
+            told.transcribe.assert_called_once_with(audio.name, context="时砚、青禾、Skydive")
+            # A near silent recording can come back as the list itself.
+            echo = session("时砚、青禾、Skydive", "嗯")
+            self.assertEqual(ask(echo, words=words), (200, "嗯"))
+            self.assertEqual(echo.transcribe.call_args, call(audio.name))
+            # Two names on their own are a perfectly good answer.
+            self.assertEqual(ask(session("时砚和青禾"), words=words), (200, "时砚和青禾"))
+            for bad in (None, "时砚", [], [1, "", "x" * 41]):
+                plain = session("好")
+                self.assertEqual(ask(plain, words=bad), (200, "好"))
+                plain.transcribe.assert_called_once_with(audio.name)
+            old = types.SimpleNamespace(transcribe=lambda path: types.SimpleNamespace(text="旧版也能用"))
+            self.assertEqual(ask(old, words=words), (200, "旧版也能用"))
+
     def test_release_error_does_not_end_service_or_prevent_reloading(self):
         mlx = Mock()
         mlx.clear_cache.side_effect = RuntimeError("fixture GPU failure")

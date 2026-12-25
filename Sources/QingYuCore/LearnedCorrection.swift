@@ -20,6 +20,8 @@ public struct LearnedCorrection: Codable, Identifiable, Equatable, Sendable {
     public var firstSeen: Date
     public var lastSeen: Date
     public var addedEntry = false
+    /// The model saw nothing worth remembering. Kept for a second correction, but no reason to ask.
+    public var declined: Bool?
 
     init(from: String, to: String, state: State, now: Date) {
         (self.from, self.to, self.state, firstSeen, lastSeen) = (from, to, state, now, now)
@@ -31,7 +33,7 @@ public struct LexiconDoubt: Identifiable, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// `from` looks like a misheard `to`.
         case misheard(from: String, to: String)
-        /// A learned rule replaces an ordinary word with something that sounds nothing like it.
+        /// A learned rule replaces an ordinary word, or half of one.
         case oddRule(from: String, to: String)
     }
     public let kind: Kind
@@ -50,12 +52,12 @@ public struct LexiconDoubt: Identifiable, Equatable, Sendable {
         let settled = Set(learned.filter { $0.state != .waiting }.map { key($0.from, $0.to) })
         var out: [LexiconDoubt] = []
         for entry in entries where entry.enabled {
-            for alias in entry.historyAliases ?? [] where words.contains(alias) && !settled.contains(key(alias, entry.term))
-                && !SoundAlike.plausible(alias, entry.term) {
+            for alias in entry.historyAliases ?? [] where !settled.contains(key(alias, entry.term))
+                && EditLearning.looksOdd(alias, entry.term, words) {
                 out.append(LexiconDoubt(kind: .oddRule(from: alias, to: entry.term), count: 1))
             }
         }
-        for item in learned where item.state == .waiting {
+        for item in learned where item.state == .waiting && item.declined != true {
             out.append(LexiconDoubt(kind: .misheard(from: item.from, to: item.to), count: item.count))
         }
         // Unknown words that keep coming back and resemble a term, but not closely enough to be changed unasked.
