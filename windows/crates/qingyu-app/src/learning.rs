@@ -7,10 +7,10 @@ use chrono::Utc;
 use qingyu_core::{
     edit_pairs, ui_text, ui_text_fmt, CommonWords, EditResult, LearnedCorrection, LearnedState, LexiconDoubt,
 };
-use qingyu_platform::{wake_window_paint, EditObserver, FocusSnapshot};
+use qingyu_platform::{EditObserver, FocusSnapshot};
 
 use crate::icons::Icon;
-use crate::state::{AppMsg, AppState, AppTab, HUDMode};
+use crate::state::{wake_interface, AppMsg, AppState, AppTab, HUDMode};
 
 /// Shared with the Mac app.
 static COMMON_WORDS: &[u8] = include_bytes!("../../../../Sources/QingYuApp/Resources/common-words.txt");
@@ -88,10 +88,7 @@ impl AppState {
         let hwnd = std::sync::Arc::clone(&self.main_hwnd_shared);
         move |msg| {
             let _ = tx.send(msg);
-            if let Some(ctx) = ctx.lock().ok().and_then(|g| g.clone()) {
-                ctx.request_repaint();
-            }
-            wake_window_paint(hwnd.load(std::sync::atomic::Ordering::SeqCst));
+            wake_interface(&ctx, &hwnd);
         }
     }
 

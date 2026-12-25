@@ -22,6 +22,7 @@ uuid.workspace = true
 rfd.workspace = true
 dirs.workspace = true
 raw-window-handle.workspace = true
+qrcode.workspace = true
 # Already in the tree through ab_glyph. Used to read vertical font metrics.
 ttf-parser = "0.25"
 
@@ -38,6 +39,9 @@ wgpu = { version = "24", default-features = false, features = ["dx12"] }
 
 [target.'cfg(not(windows))'.dependencies]
 eframe = { workspace = true, features = ["wgpu"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "io-util"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

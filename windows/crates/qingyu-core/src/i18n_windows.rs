@@ -178,4 +178,12 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("上一段录音识别失败，录音已保留", "The previous recording could not be transcribed. The audio is kept", "前の録音を認識できませんでした。録音は残してあります"),
     ("这段录音不会发送给当前的在线服务，请先切换到本机引擎再重试。", "This recording will not be sent to the current online service. Switch to an on-device engine, then retry.", "この録音は現在のオンラインサービスには送信しません。端末内のエンジンに切り替えてから再試行してください。"),
     ("忽略", "Dismiss", "閉じる"),
+
+    // Membership and sync
+    ("Windows 凭据管理器里的登录信息读不到或存不进去，请重新登录。", "Your sign-in could not be read from or saved to Windows Credential Manager. Please sign in again.", "Windows の資格情報マネージャーでログイン情報を読み取れない、または保存できません。もう一度ログインしてください。"),
+    ("刚刚", "just now", "たった今"),
+    ("{0} 分钟前", "{0} min ago", "{0} 分前"),
+    ("{0} 小时前", "{0} hr ago", "{0} 時間前"),
+    ("昨天", "yesterday", "昨日"),
+    ("{0} 天前", "{0} days ago", "{0} 日前"),
 ];

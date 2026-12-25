@@ -8,7 +8,7 @@ use crate::icons::{draw_icon, paint_icon, Icon};
 use crate::onboarding::render_onboarding_modal;
 use crate::state::{AppState, AppTab, LauncherState, UpdateDownloadState, APP_VERSION};
 use crate::theme::{with_alpha, Theme, TypeScale};
-use crate::views::{associations, engines, history, lexicon, modes, permissions, sandbox, shortcuts, theme as theme_view};
+use crate::views::{associations, engines, history, lexicon, member, modes, permissions, sandbox, shortcuts, theme as theme_view};
 use crate::widgets::{
     compact_switch, elided_galley, hairline_divider, icon_button, keyboard_focus_ring, language_menu_ui, logo_mark,
     modal_backdrop, primary_button, secondary_button, styled_button, text_width, window_buttons, window_drag_area,
@@ -137,6 +137,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                 AppTab::Engines => engines::title_bar(ui, theme, state),
                 AppTab::Theme => theme_view::title_bar(ui, theme, state),
                 AppTab::History => history::title_bar(ui, theme, state),
+                AppTab::Member => member::title_bar(ui, theme, state),
                 AppTab::Permissions => permissions::title_bar(ui, theme, state),
             }
             render_unfinished_strips(ui, theme, state);
@@ -149,6 +150,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                 AppTab::Engines => engines::render(ui, theme, state),
                 AppTab::Theme => theme_view::render(ui, theme, state),
                 AppTab::History => history::render(ui, theme, state),
+                AppTab::Member => member::render(ui, theme, state),
                 AppTab::Permissions => permissions::render(ui, theme, state),
             }
         });

@@ -50,22 +50,41 @@ struct Seen {
     copied_at: DateTime<Utc>,
     /// Text from another device that has to wait until the clipboard is free. True: the owner clicked on it.
     waiting: Option<(SharedClip, bool, Instant)>,
+}
+
+#[derive(Default)]
+struct Run {
+    on: bool,
     /// Counts the starts, so that a thread knows when it is not the current one.
-    run: Option<u64>,
-    runs: u64,
+    number: u64,
 }
 
 struct Inner {
     clipboard: Arc<dyn Clipboard>,
     skips: Box<dyn Fn(&str) -> bool + Send + Sync>,
     on_copy: Box<dyn Fn(String) + Send + Sync>,
+    /// Locked while another program hands over its text, which can take a moment.
     seen: Mutex<Seen>,
+    run: Mutex<Run>,
     stopped: Condvar,
 }
 
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 impl Inner {
-    fn seen(&self) -> MutexGuard<'_, Seen> {
-        self.seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn watch(&self, number: u64) {
+        // What is in the clipboard now was not copied for the other devices.
+        *lock(&self.seen) = Seen { sequence: Some(self.clipboard.sequence()), ..Seen::default() };
+        loop {
+            let going = |run: &mut Run| run.on && run.number == number;
+            let waited = self.stopped.wait_timeout_while(lock(&self.run), INTERVAL, going);
+            if !going(&mut waited.unwrap_or_else(|poisoned| poisoned.into_inner()).0) {
+                return;
+            }
+            self.turn();
+        }
     }
 
     /// What was copied since the last time.
@@ -106,7 +125,8 @@ impl Inner {
         }
     }
 
-    fn turn(&self, mut seen: MutexGuard<'_, Seen>) {
+    fn turn(&self) {
+        let mut seen = lock(&self.seen);
         let copied = self.look(&mut seen);
         self.place(&mut seen);
         drop(seen);
@@ -116,6 +136,7 @@ impl Inner {
     }
 }
 
+#[derive(Clone)]
 pub struct ClipboardWatch(Arc<Inner>);
 
 impl ClipboardWatch {
@@ -126,48 +147,28 @@ impl ClipboardWatch {
         on_copy: impl Fn(String) + Send + Sync + 'static,
     ) -> Self {
         let (skips, on_copy) = (Box::new(skips), Box::new(on_copy));
-        Self(Arc::new(Inner { clipboard, skips, on_copy, seen: Mutex::default(), stopped: Condvar::new() }))
+        Self(Arc::new(Inner { clipboard, skips, on_copy, seen: Mutex::default(), run: Mutex::default(), stopped: Condvar::new() }))
     }
 
-    /// What is in the clipboard now was not copied for the other devices.
     pub fn start(&self) {
-        let mut seen = self.0.seen();
-        if seen.run.is_some() {
+        let mut run = lock(&self.0.run);
+        if run.on {
             return;
         }
-        seen.runs += 1;
-        let run = Some(seen.runs);
-        (seen.run, seen.sequence) = (run, Some(self.0.clipboard.sequence()));
-        let inner = self.0.clone();
-        let _ = std::thread::Builder::new().name("qingyu-clipboard".into()).spawn(move || loop {
-            let (seen, _) = inner
-                .stopped
-                .wait_timeout_while(inner.seen(), INTERVAL, |seen| seen.run == run)
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if seen.run != run {
-                return;
-            }
-            inner.turn(seen);
-        });
+        (run.on, run.number) = (true, run.number + 1);
+        let (inner, number) = (self.0.clone(), run.number);
+        let _ = std::thread::Builder::new().name("qingyu-clipboard".into()).spawn(move || inner.watch(number));
     }
 
     pub fn stop(&self) {
-        let mut seen = self.0.seen();
-        (seen.run, seen.text, seen.waiting) = (None, None, None);
+        lock(&self.0.run).on = false;
         self.0.stopped.notify_all();
     }
 
     /// Text from another device, ready to paste here. `clicked`: the owner asked for it.
     pub fn put(&self, clip: SharedClip, clicked: bool) {
-        let mut seen = self.0.seen();
-        seen.waiting = Some((clip, clicked, Instant::now()));
-        self.0.turn(seen);
-    }
-}
-
-impl Drop for ClipboardWatch {
-    fn drop(&mut self) {
-        self.stop();
+        lock(&self.0.seen).waiting = Some((clip, clicked, Instant::now()));
+        self.0.turn();
     }
 }
 
@@ -232,7 +233,7 @@ mod tests {
         }
 
         fn look(&self) {
-            self.watch.0.turn(self.watch.0.seen());
+            self.watch.0.turn();
         }
 
         fn copy(&self, text: &str, mark: ClipboardMark, app: &str) {
@@ -311,8 +312,8 @@ mod tests {
         let wait = || std::thread::sleep(INTERVAL * 3);
         bench.clipboard.copy("before", ClipboardMark::None, "word.exe");
         bench.watch.start();
-        bench.watch.start();
         wait();
+        bench.watch.start();
         assert!(bench.copied().is_empty());
         bench.clipboard.copy("during", ClipboardMark::None, "word.exe");
         wait();

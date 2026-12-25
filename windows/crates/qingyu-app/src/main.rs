@@ -6,6 +6,7 @@ mod icons;
 mod invitation;
 mod learning;
 mod local_setup;
+mod member;
 mod onboarding;
 mod quick_panel;
 mod state;
