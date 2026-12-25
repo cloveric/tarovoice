@@ -651,7 +651,6 @@ impl PreviewRunner {
             "sandbox_translation",
             "learning_notice",
             "member",
-            "member_pairing",
             "member_signed_in",
             "member_low",
             "member_ended",

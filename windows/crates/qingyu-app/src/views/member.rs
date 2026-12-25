@@ -1,21 +1,13 @@
 //! The owner's account: signing in with the phone, what is shared, and the devices. Nothing is sold here.
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use chrono::{DateTime, Local, Utc};
-use egui::epaint::Mesh;
-use egui::{
-    pos2, vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Label, Layout, Margin, Rect, RichText, ScrollArea,
-    Sense, Shape, Stroke, StrokeKind, Ui,
-};
+use egui::{vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Label, Layout, Margin, RichText, ScrollArea, Sense, Ui};
 use qingyu_core::{
     current_interface_language, ui_text, ui_text_fmt, CloudDevice, CloudMember, CloudMembership, CloudMembershipSource,
     InterfaceLanguage, SharedClip,
 };
-use qrcode::{Color, EcLevel, QrCode};
 
-use crate::icons::{draw_icon, paint_spinner, Icon};
+use crate::icons::{draw_icon, Icon};
 use crate::member::{MemberPhase, MemberProblem, MemberView};
 use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
@@ -50,9 +42,8 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             if let Some(problem) = &view.problem {
                 notice(ui, theme, &problem_text(problem, &view.phase));
             }
-            match &view.phase {
-                MemberPhase::SignedOut => signed_out(ui, theme, state),
-                MemberPhase::Pairing { code, link } => pairing(ui, theme, state, code, link),
+            match view.phase {
+                MemberPhase::SignedOut => signed_out(ui, theme),
                 MemberPhase::SignedIn => signed_in(ui, theme, state, &view),
             }
         });
@@ -101,32 +92,10 @@ fn main_style(theme: &Theme) -> ButtonStyle {
 
 // MARK: Signed out
 
-fn signed_out(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+/// What an account is good for. Signing in with the browser goes here.
+fn signed_out(ui: &mut Ui, theme: &Theme) {
     section_card(ui, theme, 24, |ui| {
         ui.spacing_mut().item_spacing.y = 20.0;
-        let (title, note) = (ui_text("用手机登录这台电脑"), ui_text("会员在手机版清语里开通，电脑登录后自动继承，不用再买。"));
-        let button = ui_text("登录");
-        let button_w = (crate::widgets::text_width(ui, &button, theme.font_bold(TypeScale::Body)) + 40.0).max(84.0);
-        split_row(
-            ui,
-            vec2(button_w, 36.0),
-            |ui, w| {
-                wrapped_height(ui, &title, theme.font_bold(TypeScale::Heading), w) + 6.0 + wrapped_height(ui, &note, theme.font(TypeScale::Body), w)
-            },
-            |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    bold(ui, theme, &title, TypeScale::Heading);
-                    wrapped(ui, theme, &note, TypeScale::Body, theme.ink_secondary);
-                });
-            },
-            |ui| {
-                if main_button(ui, theme, &button) {
-                    state.member.sign_in();
-                }
-            },
-        );
-        hairline_divider(ui, theme.border);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 16.0;
             for (icon, title, text) in [
@@ -147,96 +116,6 @@ fn signed_out(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         });
         wrapped(ui, theme, &ui_text("不登录也能正常使用：听写、润色、本机词库都不受影响。"), TypeScale::Caption, theme.ink_tertiary);
     });
-}
-
-fn pairing(ui: &mut Ui, theme: &Theme, state: &mut AppState, code: &str, link: &str) {
-    section_card(ui, theme, 24, |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 28.0;
-            qr_code(ui, theme, link);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 16.0;
-                bold(ui, theme, &ui_text("用手机登录这台电脑"), TypeScale::Heading);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 10.0;
-                    for (number, text) in [
-                        "在手机上打开清语，进入「会员与同步」。",
-                        "点「添加电脑」，扫左边的二维码，或输入下面的代码。",
-                        "核对电脑名称，点「允许」。",
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            let number = RichText::new((number + 1).to_string()).font(theme.font_bold(TypeScale::Body)).color(theme.accent);
-                            ui.add_sized(vec2(14.0, 0.0), Label::new(number));
-                            wrapped(ui, theme, &ui_text(text), TypeScale::Body, theme.ink);
-                        });
-                    }
-                });
-                Frame::new().fill(theme.surface_subtle).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
-                    let font = egui::FontId::monospace(theme.size(TypeScale::Title) - 3.0);
-                    ui.add(Label::new(RichText::new(code).font(font).color(theme.ink)).extend());
-                });
-                let (waiting, cancel) = (ui_text("等待手机确认。代码过期会自动换新，不要发给别人。"), ui_text("取消"));
-                split_row(
-                    ui,
-                    vec2(secondary_button_width(ui, theme, &cancel), theme.control_height()),
-                    |ui, w| wrapped_height(ui, &waiting, theme.font(TypeScale::Caption), w - 26.0),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-                        paint_spinner(ui.painter(), rect, theme.ink_secondary, ui.input(|i| i.time));
-                        ui.ctx().request_repaint_after(Duration::from_millis(80));
-                        wrapped(ui, theme, &waiting, TypeScale::Caption, theme.ink_tertiary);
-                    },
-                    |ui| {
-                        if secondary_button(ui, theme, &cancel, None).clicked() {
-                            state.member.cancel_sign_in();
-                        }
-                    },
-                );
-            });
-        });
-    });
-}
-
-/// Black on white in the dark theme too, or some phones cannot read it.
-fn qr_code(ui: &mut Ui, theme: &Theme, link: &str) {
-    const SIZE: f32 = 210.0;
-    /// White around it, in dots.
-    const EDGE: usize = 3;
-    type Dots = Arc<(String, usize, Vec<Color>)>;
-
-    let id = Id::new("member_qr");
-    let known = ui.data(|data| data.get_temp::<Dots>(id)).filter(|dots| dots.0 == link);
-    let Some(dots) = known.or_else(|| {
-        let code = QrCode::with_error_correction_level(link, EcLevel::M).ok()?;
-        let dots: Dots = Arc::new((link.to_string(), code.width(), code.to_colors()));
-        ui.data_mut(|data| data.insert_temp(id, dots.clone()));
-        Some(dots)
-    }) else {
-        return;
-    };
-    let (_, width, colors) = &*dots;
-
-    let (card, response) = ui.allocate_exact_size(vec2(SIZE, SIZE), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, ui_text("登录二维码")));
-    let painter = ui.painter();
-    painter.rect(card, CornerRadius::same(14), Color32::WHITE, Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
-    // Whole pixels, so that no dot is wider than another.
-    let pixels = ui.ctx().pixels_per_point();
-    let dot = (SIZE * pixels / (width + 2 * EDGE) as f32).floor() / pixels;
-    let snap = |x: f32| (x * pixels).round() / pixels;
-    let corner = card.center() - vec2(dot, dot) * (*width as f32 / 2.0);
-    let (left, top) = (snap(corner.x), snap(corner.y));
-    let mut mesh = Mesh::default();
-    for (index, _) in colors.iter().enumerate().filter(|(_, color)| **color == Color::Dark) {
-        let at = pos2(left + (index % width) as f32 * dot, top + (index / width) as f32 * dot);
-        mesh.add_colored_rect(Rect::from_min_size(at, vec2(dot, dot)), Color32::BLACK);
-    }
-    painter.add(Shape::mesh(mesh));
 }
 
 // MARK: Signed in
@@ -422,7 +301,8 @@ fn recent_clips(ui: &mut Ui, theme: &Theme, state: &mut AppState, clips: &[Share
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 3.0;
                         ui.add_space(4.0);
-                        elided_line(ui, &clip.text, theme.font(TypeScale::Body), theme.ink, text_w);
+                        let text = clip.text.lines().filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ");
+                        elided_line(ui, &text, theme.font(TypeScale::Body), theme.ink, text_w);
                         let about = format!("{} · {}", clip.from, ago(clip.at));
                         elided_line(ui, &about, theme.font(TypeScale::Caption), theme.ink_tertiary, text_w);
                         ui.add_space(4.0);
@@ -525,10 +405,6 @@ pub fn pose(screen: &str) -> MemberView {
     };
     let clip = |id: &str, text: String, minutes, from: &str| SharedClip { id: id.into(), text, at: at(minutes), from: from.into() };
     match screen {
-        "member_pairing" => MemberView {
-            phase: MemberPhase::Pairing { code: "K7QM-3XRD-9TWB".into(), link: "tarovoice://pair/K7QM3XRD9TWB".into() },
-            ..MemberView::default()
-        },
         "member_signed_in" => MemberView {
             phase: MemberPhase::SignedIn,
             member: Some(account(true)),
@@ -546,7 +422,13 @@ pub fn pose(screen: &str) -> MemberView {
             deleted_words: Some(34),
             ..MemberView::default()
         },
-        "member_low" => MemberView { problem: Some(MemberProblem::Offline), ..MemberView::default() },
+        "member_low" => MemberView {
+            phase: MemberPhase::SignedIn,
+            member: Some(account(true)),
+            problem: Some(MemberProblem::Offline),
+            last_sync: Some(at(95)),
+            ..MemberView::default()
+        },
         _ => MemberView::default(),
     }
 }

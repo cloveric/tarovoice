@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use qingyu_core::{
-    from_base64_url, to_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudSession,
-    LexiconStore, PairingClaim, PairingOffer, SharedClip, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform,
+    from_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudSession, LexiconStore, SharedClip,
+    SyncEngine, SyncError, SyncHalt, SyncOutcome,
 };
 use qingyu_platform::{computer_name, Clipboard, ClipboardWatch, MemberVault};
 use serde::{Deserialize, Serialize};
@@ -16,26 +16,19 @@ use tokio::task::JoinHandle;
 
 const SERVER: &str = "https://tarovoice.896686.xyz";
 const MARKER_FILE: &str = "member";
-/// A code is renewed this often, about an hour, before the page goes back to its button.
-const CODES: usize = 6;
-
 /// What this computer needs to stay signed in.
 #[derive(Clone, Serialize, Deserialize)]
-struct MemberLogin {
-    token: String,
-    account_id: String,
-    device_id: String,
-    key: String,
+pub struct MemberLogin {
+    pub token: String,
+    pub account_id: String,
+    pub device_id: String,
+    pub key: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum MemberPhase {
     #[default]
     SignedOut,
-    Pairing {
-        code: String,
-        link: String,
-    },
     SignedIn,
 }
 
@@ -110,9 +103,6 @@ struct Session {
 struct State {
     view: Arc<MemberView>,
     session: Option<Arc<Session>>,
-    /// Counts the attempts to sign in, so that one that was cancelled does not succeed any more.
-    attempt: u64,
-    pairing: Option<JoinHandle<()>>,
     listening: Option<JoinHandle<()>>,
     waiting: Option<JoinHandle<()>>,
 }
@@ -192,7 +182,7 @@ impl MemberAccount {
             let inner = self.0.clone();
             self.0.runtime.spawn_blocking(move || {
                 let login = inner.vault.read().and_then(|login| serde_json::from_str(&login).ok());
-                let begun = login.ok_or(MemberProblem::NoCredentials).and_then(|login| inner.begin(login, None));
+                let begun = login.ok_or(MemberProblem::NoCredentials).and_then(|login| inner.begin(login, false));
                 if let Err(problem) = begun {
                     inner.update(|view| view.problem = Some(problem));
                 }
@@ -204,40 +194,13 @@ impl MemberAccount {
         self.0.stop(&mut lock(&self.0.state));
     }
 
-    // MARK: Signing in
+    // MARK: Signing in and out
 
-    pub fn sign_in(&self) {
-        let mut state = lock(&self.0.state);
-        if state.session.is_some() || self.0.server.is_none() {
-            return;
-        }
-        state.attempt += 1;
-        Arc::make_mut(&mut state.view).problem = None;
-        let (inner, attempt) = (self.0.clone(), state.attempt);
-        let task = self.0.runtime.spawn(async move {
-            if let Err(problem) = inner.pair(attempt).await {
-                let mut state = lock(&inner.state);
-                if state.attempt == attempt {
-                    let view = Arc::make_mut(&mut state.view);
-                    (view.phase, view.problem) = (MemberPhase::SignedOut, problem);
-                    drop(state);
-                    (inner.wake)();
-                }
-            }
-        });
-        if let Some(before) = state.pairing.replace(task) {
-            before.abort();
-        }
-    }
-
-    pub fn cancel_sign_in(&self) {
-        let mut state = lock(&self.0.state);
-        state.attempt += 1;
-        if let Some(pairing) = state.pairing.take() {
-            pairing.abort();
-        }
-        if state.session.is_none() {
-            Arc::make_mut(&mut state.view).phase = MemberPhase::SignedOut;
+    /// The end of signing in, whichever way the owner did it. The network is asked only afterwards.
+    #[cfg_attr(not(test), expect(dead_code, reason = "signing in with the browser is still being built"))]
+    pub fn signed_in(&self, login: MemberLogin) {
+        if let Err(problem) = self.0.begin(login, true) {
+            self.0.update(|view| view.problem = Some(problem));
         }
     }
 
@@ -364,68 +327,26 @@ impl Inner {
         self.client.get_or_init(|| CloudClient::new(self.server.as_deref()?)).as_ref()
     }
 
-    // MARK: Signing in
+    // MARK: Signing in and out
 
-    /// Shows codes until the phone takes one. `Err(None)`: nobody did.
-    async fn pair(self: &Arc<Self>, attempt: u64) -> Result<(), Option<MemberProblem>> {
-        let client = self.client().ok_or(MemberProblem::Offline)?;
-        for _ in 0..CODES {
-            let offer = PairingOffer::new(this_device());
-            let open = client.start_pairing(&offer.request().map_err(MemberProblem::from)?).await.map_err(MemberProblem::from)?;
-            {
-                let mut state = lock(&self.state);
-                if state.attempt != attempt {
-                    return Ok(());
-                }
-                Arc::make_mut(&mut state.view).phase = MemberPhase::Pairing { code: offer.code.clone(), link: offer.link() };
-            }
-            (self.wake)();
-            // The server says when the code is too old. The clock of this computer may be wrong.
-            loop {
-                tokio::time::sleep(self.pause).await;
-                match client.claim(&open).await {
-                    Ok(None) => {}
-                    Ok(Some(claim)) => return self.finish(attempt, &offer, claim).map_err(Some),
-                    Err(failure) if failure.status == 404 => break,
-                    Err(failure) if MemberProblem::from(failure.clone()) == MemberProblem::Offline => {}
-                    Err(failure) => return Err(Some(failure.into())),
-                }
-            }
-        }
-        Err(None)
-    }
-
-    fn finish(self: &Arc<Self>, attempt: u64, offer: &PairingOffer, claim: PairingClaim) -> Result<(), MemberProblem> {
-        let sealed = from_base64_url(&claim.sealed).ok_or(MemberProblem::Outdated)?;
-        let key = offer.receive(&sealed, &claim.account_id)?;
-        let login = MemberLogin {
-            token: claim.device_token,
-            account_id: claim.account_id,
-            device_id: claim.device_id,
-            key: to_base64_url(key.bytes()),
-        };
-        self.begin(login, Some(attempt))
-    }
-
-    /// `attempt`: signed in just now, so it has to be kept.
-    fn begin(self: &Arc<Self>, login: MemberLogin, attempt: Option<u64>) -> Result<(), MemberProblem> {
+    /// `new`: signed in just now, so it has to be kept.
+    fn begin(self: &Arc<Self>, login: MemberLogin, new: bool) -> Result<(), MemberProblem> {
         let key = from_base64_url(&login.key).ok_or(MemberProblem::Outdated)?;
         let cloud = CloudSession {
             client: self.client().ok_or(MemberProblem::Offline)?.clone(),
             token: login.token.clone(),
             key: AccountKey::from_bytes(&key)?,
-            device: this_device().name,
+            device: computer_name().unwrap_or_else(|| "Windows PC".into()),
         };
         let engine = tokio::sync::Mutex::new(SyncEngine::new(cloud.clone(), &login.account_id, self.store.clone()));
         let wishes = Wishes { all_clips: true, ..Wishes::default() };
         let text = serde_json::to_string(&login).expect("a login is plain JSON");
         let session = Arc::new(Session { login, cloud, engine, turn: Mutex::new(Turn { wishes, ..Turn::default() }) });
         let mut state = lock(&self.state);
-        if let Some(attempt) = attempt {
-            if state.attempt != attempt {
-                self.give_back(&session);
-                return Ok(());
-            }
+        if state.session.is_some() {
+            return Ok(());
+        }
+        if new {
             let kept = self.vault.save(&text).and_then(|()| fs::write(&self.marker, []).map_err(|e| e.to_string()));
             if kept.is_err() {
                 self.give_back(&session);
@@ -448,8 +369,7 @@ impl Inner {
     }
 
     fn stop(&self, state: &mut State) {
-        state.attempt += 1;
-        for task in [state.pairing.take(), state.listening.take(), state.waiting.take()].into_iter().flatten() {
+        for task in [state.listening.take(), state.waiting.take()].into_iter().flatten() {
             task.abort();
         }
         if let Some(clipboard) = &self.clipboard {
@@ -678,8 +598,4 @@ fn show_clips(view: &mut MemberView, all: Option<Vec<SharedClip>>, outcome: Sync
         view.clips.retain(|clip| !outcome.removed_clips.contains(&clip.id));
     }
     view.clips.truncate(50);
-}
-
-fn this_device() -> SyncDevice {
-    SyncDevice::new(&computer_name().unwrap_or_else(|| "Windows PC".into()), SyncPlatform::Windows)
 }

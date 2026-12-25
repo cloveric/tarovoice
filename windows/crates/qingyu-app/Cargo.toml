@@ -22,7 +22,6 @@ uuid.workspace = true
 rfd.workspace = true
 dirs.workspace = true
 raw-window-handle.workspace = true
-qrcode.workspace = true
 # Already in the tree through ab_glyph. Used to read vertical font metrics.
 ttf-parser = "0.25"
 
