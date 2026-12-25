@@ -266,7 +266,8 @@ fn recovery_code(ui: &mut Ui, theme: &Theme, state: &mut AppState, check: Option
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let field = styled_text_edit(ui, theme, code, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", false, 380.0, None);
+            let width = if theme.large_text { 440.0 } else { 380.0 };
+            let field = styled_text_edit(ui, theme, code, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", false, width, None);
             let ready = !code.trim().is_empty() && check != Some(RecoveryCheck::Checking);
             let button = styled_button(ui, theme, &ui_text("确定"), None, None, ButtonStyle::secondary(theme), ready);
             if ready && (button.clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) {
@@ -405,7 +406,7 @@ fn membership_note(view: &MemberView) -> String {
         }
         // Bought with the other one: nothing else on this page would say why it is missing.
         let other = if google { "如果手机上用的是 Apple 登录，请退出后换成 Apple。" } else { "如果手机上用的是 Google 登录，请退出后换成 Google。" };
-        return format!("{note} {}", ui_text(other));
+        return format!("{note}\n{}", ui_text(other));
     }
     if view.key_step.is_some() {
         return ui_text(if google { "已用 Google 登录" } else { "已用 Apple 登录" });
