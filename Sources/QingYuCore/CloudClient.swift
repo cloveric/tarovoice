@@ -6,6 +6,8 @@ public struct CloudFailure: Error, Equatable, Sendable {
     public var code: String
 
     public static let offline = CloudFailure(status: 0, code: "offline")
+    /// The same question may get another answer a little later.
+    var mayPass: Bool { status == 0 || status == 429 || status >= 500 }
 }
 
 public struct CloudMember: Decodable, Equatable, Sendable {
@@ -147,7 +149,11 @@ public struct CloudClient: Sendable {
 
     // MARK: Getting the key
 
-    public struct KeyAnswer: Decodable, Sendable { public var answer, sealed, keyId: String? }
+    public struct KeyAnswer: Decodable, Sendable {
+        public var answer, sealed, keyId: String?
+        /// The name of the device that answered.
+        public var by: String?
+    }
 
     public func requestKey(_ commitment: Data, token: String) async throws {
         _ = try await send(request("PUT", "/v1/key/request", token: token, body: ["commitment": commitment.base64URL]))

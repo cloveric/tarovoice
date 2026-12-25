@@ -92,7 +92,7 @@ final class FakeCloud: URLProtocol, @unchecked Sendable {
             return (200, text([:] as [String: String]))
         case ("GET", "/v1/key/request"):
             guard let waiting else { return (404, text(["error": "no_request"])) }
-            return (200, text(["answer": waiting["answer"] ?? NSNull(), "sealed": waiting["sealed"] ?? NSNull(), "keyId": waiting["sealed"] == nil ? NSNull() : key!.id] as [String: Any]))
+            return (200, text(["answer": waiting["answer"] ?? NSNull(), "sealed": waiting["sealed"] ?? NSNull(), "keyId": waiting["sealed"] == nil ? NSNull() : key!.id, "by": waiting["by"] ?? NSNull()] as [String: Any]))
         case ("GET", "/v1/key/requests"):
             guard let waiting, waiting["sealed"] == nil else { return (200, text(["requests": [] as [Any]])) }
             let one: [String: Any] = ["deviceId": waiting["name"]!, "name": waiting["name"]!, "platform": "macos", "commitment": waiting["commitment"]!,
@@ -100,6 +100,7 @@ final class FakeCloud: URLProtocol, @unchecked Sendable {
             return (200, text(["requests": [one]]))
         case ("PUT", "/v1/key/request/reveal"), ("POST", "/v1/key/requests/\(waiting?["name"] ?? "")/answer"), ("POST", "/v1/key/requests/\(waiting?["name"] ?? "")/approve"):
             waiting!.merge(body(request) as! [String: String]) { $1 }
+            if parts.path.hasSuffix("/answer") { waiting!["by"] = String(request.value(forHTTPHeaderField: "Authorization")!.dropFirst("Bearer ".count)) }
             return (204, "")
         case ("DELETE", "/v1/key/request"):
             waiting = nil

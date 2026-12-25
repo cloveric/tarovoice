@@ -9,7 +9,7 @@ use egui::{
 };
 use qingyu_core::{
     current_interface_language, ui_text, ui_text_fmt, CloudDevice, CloudMember, CloudMembership, CloudMembershipSource,
-    InterfaceLanguage, SharedClip, SignInProvider,
+    InterfaceLanguage, SharedClip, SignInProvider, Visitor,
 };
 use qingyu_platform::open_url;
 
@@ -219,22 +219,17 @@ fn mark(ui: &Ui, provider: SignInProvider, size: f32) -> Option<TextureHandle> {
 /// Signed in, and the words are still locked for this computer.
 fn key_card(ui: &mut Ui, theme: &Theme, state: &mut AppState, step: &KeyStep, recovery: Option<RecoveryCheck>) {
     let hint = match step {
-        KeyStep::Idle => "你的词库是加密的，要由手机把钥匙交给这台电脑。",
-        KeyStep::Asking => "在手机上打开清语，两边会出现同样的 6 位数字。",
-        KeyStep::Digits(_) => "手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。",
-        KeyStep::NobodyHasOne => "这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。",
+        KeyStep::Idle => ui_text("你的词库是加密的，要由手机把钥匙交给这台电脑。"),
+        KeyStep::Asking => ui_text("在手机上打开清语，两边会出现同样的 6 位数字。"),
+        KeyStep::Digits { on: Some(device), .. } => ui_text_fmt("「{0}」上也是这 6 位数字，就在那边点「允许」。不一样就点「不是我」。", &[device]),
+        KeyStep::Digits { .. } => ui_text("手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。"),
+        KeyStep::NobodyHasOne => ui_text("这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。"),
     };
     section_card(ui, theme, 24, |ui| {
         ui.spacing_mut().item_spacing.y = 16.0;
-        heading(ui, theme, &ui_text("还差一步：在手机上点「允许」"), &ui_text(hint));
+        heading(ui, theme, &ui_text("还差一步：在手机上点「允许」"), &hint);
         match step {
-            KeyStep::Digits(digits) => {
-                let digits = format!("{} {}", &digits[..3], &digits[3..]);
-                Frame::new().fill(theme.surface_subtle).corner_radius(CornerRadius::same(12)).inner_margin(Margin::symmetric(24, 12)).show(ui, |ui| {
-                    let font = FontId::new(40.0, theme.font_bold(TypeScale::Title).family);
-                    ui.add(Label::new(RichText::new(digits).font(font).color(theme.ink)).extend());
-                });
-            }
+            KeyStep::Digits { digits, .. } => large(ui, theme, digits),
             KeyStep::Asking | KeyStep::NobodyHasOne => {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
@@ -251,6 +246,34 @@ fn key_card(ui: &mut Ui, theme: &Theme, state: &mut AppState, step: &KeyStep, re
         if *step != KeyStep::NobodyHasOne {
             recovery_code(ui, theme, state, recovery);
         }
+    });
+}
+
+fn large(ui: &mut Ui, theme: &Theme, digits: &str) {
+    let digits = format!("{} {}", &digits[..3], &digits[3..]);
+    Frame::new().fill(theme.surface_subtle).corner_radius(CornerRadius::same(12)).inner_margin(Margin::symmetric(24, 12)).show(ui, |ui| {
+        let font = FontId::new(40.0, theme.font_bold(TypeScale::Title).family);
+        ui.add(Label::new(RichText::new(digits).font(font).color(theme.ink)).extend());
+    });
+}
+
+/// Another device of the owner, or of somebody who should not be there.
+fn visitor_card(ui: &mut Ui, theme: &Theme, state: &mut AppState, visitor: &Visitor) {
+    section_card(ui, theme, 24, |ui| {
+        ui.spacing_mut().item_spacing.y = 16.0;
+        let note = "那台设备上也是这 6 位数字，才点「允许」。它就能看到你的词库和同步的剪贴板。";
+        heading(ui, theme, &ui_text_fmt("「{0}」想加入你的账号", &[&visitor.name]), &ui_text(note));
+        large(ui, theme, &visitor.digits);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            if main_button(ui, theme, &ui_text("允许")) {
+                state.member.answer_visitor(visitor, true);
+            }
+            let style = ButtonStyle { min_height: 36.0, ..ButtonStyle::secondary(theme) };
+            if styled_button(ui, theme, &ui_text("不是我"), None, None, style, true).clicked() {
+                state.member.answer_visitor(visitor, false);
+            }
+        });
     });
 }
 
@@ -286,6 +309,9 @@ fn recovery_code(ui: &mut Ui, theme: &Theme, state: &mut AppState, check: Option
 // MARK: Signed in
 
 fn signed_in(ui: &mut Ui, theme: &Theme, state: &mut AppState, view: &MemberView) {
+    if let Some(visitor) = &view.visitor {
+        visitor_card(ui, theme, state, visitor);
+    }
     if let Some(count) = view.deleted_words {
         deleted_words(ui, theme, state, count);
     }
@@ -596,7 +622,7 @@ pub fn pose(screen: &str) -> MemberView {
     };
     match screen {
         "member_browser" => MemberView { phase: MemberPhase::SigningIn, ..MemberView::default() },
-        "member_digits" => waits(KeyStep::Digits("241257".into()), None),
+        "member_digits" => waits(KeyStep::Digits { digits: "241257".into(), on: Some("iPhone".into()) }, None),
         "member_asking" => waits(KeyStep::Asking, None),
         "member_recovery" => waits(KeyStep::Idle, Some(RecoveryCheck::WrongCode)),
         "member_no_phone" => waits(KeyStep::NobodyHasOne, None),
@@ -613,6 +639,13 @@ pub fn pose(screen: &str) -> MemberView {
                 clip("2", "https://github.com/cloveric/tarovoice".into(), 15, "MacBook Pro"),
             ],
             last_sync: Some(Utc::now()),
+            ..MemberView::default()
+        },
+        "member_visitor" => MemberView {
+            phase: MemberPhase::SignedIn,
+            member: Some(account(true)),
+            last_sync: Some(Utc::now()),
+            visitor: Some(Visitor { id: String::new(), name: "iPhone".into(), platform: "ios".into(), digits: "241257".into() }),
             ..MemberView::default()
         },
         "member_ended" => MemberView {

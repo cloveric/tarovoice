@@ -180,7 +180,7 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
         "POST /v1/session/web" if body["code"] == "code" => (200, json!({ "accountId": "account", "deviceId": "this", "deviceToken": "token", "keyId": state.key_id })),
         "PUT /v1/key/request" if state.key_id.is_none() => (409, json!({ "error": "no_key" })),
         "PUT /v1/key/request" => {
-            state.waiting = Some(json!({ "commitment": body["commitment"], "answer": null, "sealed": null }));
+            state.waiting = Some(json!({ "commitment": body["commitment"], "answer": null, "sealed": null, "by": null }));
             (200, json!({ "expiresAt": "2001-01-01T00:00:00.000Z" }))
         }
         "GET /v1/key/request" if state.waiting.is_some() => (200, state.waiting.clone().unwrap()),
@@ -215,7 +215,7 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
             let key_id = json!(state.key_id);
             let waiting = state.waiting.as_mut().unwrap();
             if request.ends_with("answer") {
-                waiting["answer"] = body["answer"].clone();
+                (waiting["answer"], waiting["by"]) = (body["answer"].clone(), json!("iPhone"));
             } else {
                 (waiting["sealed"], waiting["keyId"]) = (body["sealed"].clone(), key_id);
             }

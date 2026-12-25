@@ -1472,5 +1472,10 @@
   "默认纯本机离线 < 5 ms": "100% local offline < 5 ms by default",
   "默认跟随 TaroBird 黑白 · 浅暖灰，深浅色随系统": "TaroBird’s warm gray by default. Light and dark modes follow macOS.",
   "默认（无风格）": "Default (Neutral)",
-  "；": "; "
+  "；": "; ",
+  "「{0}」上也是这 6 位数字，就在那边点「允许」。不一样就点「不是我」。": "If “{0}” shows the same 6 digits, choose Allow there. If not, choose Not Me.",
+  "「{0}」想加入你的账号": "“{0}” wants to join your account",
+  "那台设备上也是这 6 位数字，才点「允许」。它就能看到你的词库和同步的剪贴板。": "Choose Allow only if it shows the same 6 digits. It can then see your dictionary and synced clipboard.",
+  "允许": "Allow",
+  "不是我": "Not Me"
 }

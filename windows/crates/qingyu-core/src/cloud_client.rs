@@ -30,7 +30,7 @@ impl CloudFailure {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudMember {
     pub account_id: String,
@@ -39,7 +39,7 @@ pub struct CloudMember {
     pub devices: Vec<CloudDevice>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudMembership {
     pub active: bool,
     /// What is there can still be fetched, also for a while after the end.
@@ -53,7 +53,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudMembershipSource {
     pub source: String,
     pub until: DateTime<Utc>,
@@ -61,7 +61,7 @@ pub struct CloudMembershipSource {
     pub active: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudDevice {
     pub id: String,
@@ -104,6 +104,8 @@ pub struct KeyAnswer {
     pub answer: Option<String>,
     pub sealed: Option<String>,
     pub key_id: Option<String>,
+    /// The name of the device that answered.
+    pub by: Option<String>,
 }
 
 /// Another device of the owner that waits for the key.

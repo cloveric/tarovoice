@@ -32,15 +32,11 @@ public struct CloudSession: Sendable {
         return SharedClip(id: record.id, text: value.text, at: Date(timeIntervalSince1970: Double(value.at) / 1000), from: value.from)
     }
 
-    /// The last things that were copied, newest first. They are not kept on the disk.
+    /// The last things that were copied, newest first.
     public func clips() async throws -> [SharedClip] {
-        var all: [SharedClip] = [], since = 0
-        while true {
-            let page = try await client.pull(since: since, only: .clipboard, full: since > 0, token: token)
-            all += page.records.compactMap(read)
-            since = page.seq
-            if !page.more { return all.reversed() }
-        }
+        var shelf = ClipShelf()
+        try await shelf.refresh(from: self)
+        return shelf.clips
     }
 
     /// The same text again only moves to the front.
@@ -55,6 +51,36 @@ public struct CloudSession: Sendable {
 
     private func push(_ id: String, _ blob: String?) async throws {
         _ = try await client.push([SyncChange(collection: .clipboard, id: id, base: 0, blob: blob)], keyID: key.id, token: token)
+    }
+}
+
+/// The last things that were copied on all devices, newest first. They are not kept on the disk.
+public struct ClipShelf: Sendable {
+    public private(set) var clips: [SharedClip] = []
+    private var since = 0
+
+    public init() {}
+
+    /// Fetches only what is new since the last time.
+    public mutating func refresh(from session: CloudSession) async throws {
+        var next = self, full = since == 0
+        while true {
+            let page = try await session.client.pull(since: next.since, only: .clipboard, full: full && next.since > 0, token: session.token)
+            if page.reset { (next.clips, full) = ([], true) }
+            for record in page.records {
+                next.clips.removeAll { $0.id == record.id }
+                if let clip = session.read(record) { next.clips.insert(clip, at: 0) }
+            }
+            next.since = page.seq
+            if !page.more { break }
+        }
+        self = next
+    }
+
+    /// This device has just shared it.
+    public mutating func put(_ clip: SharedClip) {
+        clips.removeAll { $0.id == clip.id }
+        clips.insert(clip, at: 0)
     }
 }
 

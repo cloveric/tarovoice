@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use qingyu_core::{
-    from_base64_url, to_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudNews, CloudSession, KeyRequest, LexiconStore,
-    ShownKey, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform, WebSignIn,
-    WebSignInFailure,
+    ask_for_key, from_base64_url, to_base64_url, AccountKey, Asking, CloudClient, CloudFailure, CloudMember, CloudNews, CloudSession, KeyGiver,
+    KeyTrouble, LexiconStore, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform, Visitor,
+    WebSignIn, WebSignInFailure,
 };
 use qingyu_platform::{computer_name, Clipboard, ClipboardWatch, MemberVault};
 use serde::{Deserialize, Serialize};
@@ -46,8 +46,8 @@ pub enum MemberPhase {
 pub enum KeyStep {
     Idle,
     Asking,
-    /// The owner compares them with the ones on the phone.
-    Digits(String),
+    /// The owner compares them with the ones on the device that has the key. `on`: its name.
+    Digits { digits: String, on: Option<String> },
     /// 清语 was never opened with this account on a phone.
     NobodyHasOne,
 }
@@ -100,6 +100,8 @@ pub struct MemberView {
     pub clips: Vec<SharedClip>,
     /// So many words are gone here that the owner has to say whether they shall go everywhere.
     pub deleted_words: Option<usize>,
+    /// A new device that shows the same digits as this computer.
+    pub visitor: Option<Visitor>,
 }
 
 impl MemberView {
@@ -136,6 +138,7 @@ struct Session {
 struct Shared {
     cloud: CloudSession,
     engine: tokio::sync::Mutex<SyncEngine>,
+    giver: KeyGiver,
 }
 
 #[derive(Default)]
@@ -150,6 +153,7 @@ struct State {
     asking: Option<JoinHandle<()>>,
     listening: Option<JoinHandle<()>>,
     waiting: Option<JoinHandle<()>>,
+    looking: Option<JoinHandle<()>>,
 }
 
 struct Inner {
@@ -164,6 +168,8 @@ struct Inner {
     wake: Box<dyn Fn() + Send + Sync>,
     /// Between two questions to the server.
     pause: Duration,
+    /// The phone is more likely to be in the owner's hand, so it may answer first.
+    politeness: Duration,
     state: Mutex<State>,
     /// A membership that just began ends the pause before the server is asked again.
     began: Notify,
@@ -226,6 +232,7 @@ impl MemberAccount {
             data_directory,
             wake: Box::new(wake),
             pause,
+            politeness: pause * 15 / 2,
             state: Mutex::default(),
             began: Notify::new(),
             page_seen: Mutex::default(),
@@ -323,6 +330,23 @@ impl MemberAccount {
                 }
                 Err(failure) => inner.update_in(&session, |view| view.recovery = Some(failure)),
             }
+        });
+    }
+
+    /// Another device shows the same digits, or it is not the owner's.
+    pub fn answer_visitor(&self, visitor: &Visitor, allow: bool) {
+        let Some(session) = self.0.session() else { return };
+        let (inner, id) = (self.0.clone(), visitor.id.clone());
+        self.0.update(|view| view.visitor = None);
+        self.0.runtime.spawn(async move {
+            let Some(shared) = &session.shared else { return };
+            let answered = if allow { shared.giver.allow(&id).await } else { shared.giver.refuse(&id).await.map_err(Into::into) };
+            match answered {
+                Err(KeyTrouble::Cloud(failure)) => inner.failed(&session, failure).await,
+                Err(KeyTrouble::Sync(error)) => inner.update_in(&session, |view| view.problem = Some(error.into())),
+                Ok(()) => {}
+            }
+            inner.refresh(&session).await;
         });
     }
 
@@ -550,7 +574,8 @@ impl Inner {
                 device: device_name(),
             };
             let engine = tokio::sync::Mutex::new(SyncEngine::new(cloud.clone(), &login.account_id, self.store.clone()));
-            Ok::<_, MemberProblem>(Shared { cloud, engine })
+            let giver = KeyGiver::new(cloud.clone(), &login.account_id);
+            Ok::<_, MemberProblem>(Shared { cloud, engine, giver })
         });
         let wishes = Wishes { all_clips: true, ..Wishes::default() };
         Ok(Arc::new(Session { shared: shared.transpose()?, login, client, turn: Mutex::new(Turn { wishes, ..Turn::default() }) }))
@@ -591,8 +616,8 @@ impl Inner {
                 Err(refused) => {
                     inner.update_in(&session, |view| view.key_step = Some(KeyStep::Idle));
                     match refused {
-                        Refused::ByCloud(failure) => inner.show(&session, failure),
-                        Refused::ByUs(error) => inner.update_in(&session, |view| view.problem = Some(error.into())),
+                        KeyTrouble::Cloud(failure) => inner.show(&session, failure),
+                        KeyTrouble::Sync(error) => inner.update_in(&session, |view| view.problem = Some(error.into())),
                     }
                     let _ = session.client.end_key_request(&session.login.token).await;
                 }
@@ -605,54 +630,48 @@ impl Inner {
         (self.wake)();
     }
 
-    async fn wait_for_key(&self, session: &Arc<Session>) -> Result<Option<AccountKey>, Refused> {
-        let (client, login) = (&session.client, &session.login);
-        let step = |step| self.update_in(session, |view| view.key_step = Some(step));
-        let mut request = KeyRequest::new(&login.account_id, &login.device_id);
-        let short = self.pause * 5 / 2;
-        let mut pause = short;
-        while let Err(failure) = client.request_key(&request.commitment(), &login.token).await {
-            if failure.code == "no_key" {
-                step(KeyStep::NobodyHasOne);
-            } else if !may_pass(&failure) {
-                return Err(failure.into());
-            }
+    async fn wait_for_key(&self, session: &Arc<Session>) -> Result<Option<AccountKey>, KeyTrouble> {
+        let login = &session.login;
+        let nap = |pause| async move {
             let opened = tokio::time::timeout(pause, self.page_opened.notified()).await.is_ok();
-            let open = opened || lock(&self.page_seen).is_some_and(|seen| seen.elapsed() < PAGE_IS_OPEN);
-            pause = if open { short } else { (pause * 6 / 5).min(Duration::from_secs(60)) };
-        }
-        step(KeyStep::Asking);
-        let (mut shown, mut arrived): (Option<ShownKey>, bool) = (None, false);
-        loop {
-            tokio::time::sleep(self.pause).await;
-            let answer = match client.key_answer(&login.token).await {
-                Ok(Some(answer)) => answer,
-                Ok(None) => return Ok(None),
-                Err(failure) if may_pass(&failure) => continue,
-                Err(failure) => return Err(failure.into()),
+            opened || lock(&self.page_seen).is_some_and(|seen| seen.elapsed() < PAGE_IS_OPEN)
+        };
+        let show = |asking| {
+            let step = match asking {
+                Asking::Waiting => KeyStep::Asking,
+                Asking::Digits { digits, on } => KeyStep::Digits { digits, on },
+                Asking::NobodyHasOne => KeyStep::NobodyHasOne,
             };
-            if let Some(sealed) = answer.sealed {
-                let key = request.receive(&from_base64_url(&sealed).ok_or(SyncError::UnknownFormat)?)?;
-                if answer.key_id.as_deref() != Some(key.id()) {
-                    return Err(SyncError::NotTheDevice.into());
-                }
-                let _ = client.end_key_request(&login.token).await;
-                return Ok(Some(key));
-            }
-            if let (None, Some(number)) = (&shown, answer.answer) {
-                let (own, digits) = request.reveal(&from_base64_url(&number).ok_or(SyncError::UnknownFormat)?)?;
-                shown = Some(own);
-                step(KeyStep::Digits(digits));
-            }
-            if let Some(own) = shown.as_ref().filter(|_| !arrived) {
-                match client.reveal(own, &login.token).await {
-                    // `no_request`: an earlier try arrived after all, or the next answer says that it is over.
-                    Err(failure) if failure.code != "no_request" && !may_pass(&failure) => return Err(failure.into()),
-                    Err(failure) if failure.code != "no_request" => {}
-                    _ => arrived = true,
-                }
-            }
+            self.update_in(session, |view| view.key_step = Some(step));
+        };
+        ask_for_key(&session.client, (&login.account_id, &login.device_id, &login.token), self.pause, nap, show).await
+    }
+
+    // MARK: Letting another device in
+
+    /// Goes on until nobody waits any more: the other device needs a moment to show its digits.
+    fn look(self: &Arc<Self>, session: &Arc<Session>) {
+        let mut state = lock(&self.state);
+        if session.shared.is_none() || state.looking.as_ref().is_some_and(|before| !before.is_finished()) {
+            return;
         }
+        let (inner, session) = (self.clone(), session.clone());
+        state.looking = Some(self.runtime.spawn(async move {
+            tokio::time::sleep(inner.politeness).await;
+            for _ in 0..400 {
+                let Some(shared) = session.shared.as_ref().filter(|_| inner.is_current(&session)) else { return };
+                if let Ok((visitors, done)) = shared.giver.look().await {
+                    let first = visitors.into_iter().next();
+                    if lock(&inner.state).view.visitor != first {
+                        inner.update_in(&session, |view| view.visitor = first);
+                    }
+                    if done {
+                        return;
+                    }
+                }
+                tokio::time::sleep(inner.pause * 3 / 4).await;
+            }
+        }));
     }
 
     /// `None`: the key is another one now, so what this computer knows of the server is worth nothing. The words are still here.
@@ -662,13 +681,13 @@ impl Inner {
         if !state.session.as_ref().is_some_and(|now| Arc::ptr_eq(now, session)) {
             return;
         }
-        for task in [state.asking.take(), state.waiting.take()].into_iter().flatten() {
+        for task in [state.asking.take(), state.waiting.take(), state.looking.take()].into_iter().flatten() {
             task.abort();
         }
         let kept = self.keep(&login);
         let new = self.new_session(login);
         let view = Arc::make_mut(&mut state.view);
-        (view.clips, view.last_sync, view.deleted_words, view.syncing, view.problem) = (Vec::new(), None, None, false, None);
+        (view.clips, view.last_sync, view.deleted_words, view.syncing, view.problem, view.visitor) = (Vec::new(), None, None, false, None, None);
         match (key.is_none(), kept, new) {
             (false, Err(problem), _) | (_, _, Err(problem)) => {
                 (view.key_step, view.recovery, view.problem) = (Some(KeyStep::Idle), None, Some(problem));
@@ -688,7 +707,7 @@ impl Inner {
 
     fn stop(&self, state: &mut State) {
         state.attempt += 1;
-        for task in [state.signing_in.take(), state.asking.take(), state.listening.take(), state.waiting.take()].into_iter().flatten() {
+        for task in [state.signing_in.take(), state.asking.take(), state.listening.take(), state.waiting.take(), state.looking.take()].into_iter().flatten() {
             task.abort();
         }
         if let Some(clipboard) = &self.clipboard {
@@ -727,7 +746,7 @@ impl Inner {
                     loop {
                         match tokio::time::timeout(Duration::from_secs(300), events.next()).await {
                             Ok(Some(CloudNews::Changed)) => self.sync(session),
-                            Ok(Some(CloudNews::KeyRequest)) => {}
+                            Ok(Some(CloudNews::KeyRequest)) => self.look(session),
                             Ok(None) => break,
                             Err(_) => self.refresh(session).await,
                         }
@@ -769,6 +788,9 @@ impl Inner {
                 }
                 if active && lock(&self.state).asks_by_itself {
                     self.ask_for_key(session);
+                }
+                if active {
+                    self.look(session);
                 }
                 true
             }
@@ -922,30 +944,6 @@ impl Inner {
             }
         });
     }
-}
-
-/// Why there is no key.
-enum Refused {
-    ByCloud(CloudFailure),
-    /// The other side is not what it says it is.
-    ByUs(SyncError),
-}
-
-impl From<CloudFailure> for Refused {
-    fn from(failure: CloudFailure) -> Self {
-        Self::ByCloud(failure)
-    }
-}
-
-impl From<SyncError> for Refused {
-    fn from(error: SyncError) -> Self {
-        Self::ByUs(error)
-    }
-}
-
-/// Whether the same question may get another answer a little later.
-fn may_pass(failure: &CloudFailure) -> bool {
-    matches!(failure.status, 0 | 429 | 500..)
 }
 
 fn device_name() -> String {

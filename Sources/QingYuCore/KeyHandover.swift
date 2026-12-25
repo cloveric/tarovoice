@@ -4,8 +4,8 @@ extension CloudClient {
     /// How far a new device is with getting the key.
     public enum Asking: Equatable, Sendable {
         case waiting
-        /// The owner compares them with the ones on the device that has the key.
-        case digits(String)
+        /// The owner compares them with the ones on the device that has the key, and agrees there. `on`: its name.
+        case digits(String, on: String?)
         /// No phone has made the key yet.
         case nobodyHasOne
     }
@@ -17,8 +17,8 @@ extension CloudClient {
         var pause = 5.0, revealed = false
         while true {
             do { try await requestKey(request.commitment, token: token); break }
-            catch let failure as CloudFailure where failure == .offline || failure.code == "no_key" {
-                if failure != .offline { show(.nobodyHasOne) }
+            catch let failure as CloudFailure where failure.mayPass || failure.code == "no_key" {
+                if failure.code == "no_key" { show(.nobodyHasOne) }
                 try await Task.sleep(for: .seconds(pause))
                 pause = min(pause * 1.2, 60)
             }
@@ -39,14 +39,14 @@ extension CloudClient {
                     guard let number = Data(base64URL: number) else { throw SyncError.unknownFormat }
                     let (own, digits) = try request.reveal(answer: number)
                     shown = own
-                    show(.digits(digits))
+                    show(.digits(digits, on: answer.by))
                 }
                 // Again, should it have got lost on its way.
                 if let shown, !revealed {
                     try await reveal(shown, token: token)
                     revealed = true
                 }
-            } catch let failure as CloudFailure where failure == .offline { continue }
+            } catch let failure as CloudFailure where failure.mayPass { continue }
         }
     }
 }
@@ -70,25 +70,31 @@ extension CloudClient {
     public init(_ session: CloudSession, accountID: String) { (self.session, self.accountID) = (session, accountID) }
 
     /// Answers who has just come, and tells who can be compared with now.
-    public func look() async throws -> [Visitor] {
-        var visitors: [Visitor] = []
+    /// `isDone`: nobody waits for this device any more, so there is no need to look again before the server says so.
+    public func look() async throws -> (visitors: [Visitor], isDone: Bool) {
+        var visitors: [Visitor] = [], isDone = true
         for one in try await session.client.waiting(token: session.token) {
             switch one.answered {
             case .elsewhere: continue
             case .no:
                 guard let commitment = Data(base64URL: one.commitment) else { continue }
                 let grant = KeyRequest.Grant(accountID: accountID, deviceID: one.id, commitment: commitment)
-                try await session.client.answer(grant, one.id, token: session.token)
+                do { try await session.client.answer(grant, one.id, token: session.token) }
+                // Another device was faster, or the new one has gone.
+                catch let failure as CloudFailure where failure.code == "no_request" { continue }
                 grants[one.id] = (one.commitment, grant)
+                isDone = false
             case .here:
+                guard let own = grants[one.id], own.commitment == one.commitment else { continue }
+                isDone = false
                 // It shows something else than it promised: nobody is asked about such a device.
-                guard let own = grants[one.id], own.commitment == one.commitment, let shown = one.shown, let digits = try? own.grant.digits(shown) else { continue }
+                guard let shown = one.shown, let digits = try? own.grant.digits(shown) else { continue }
                 var visitor = Visitor(id: one.id, name: one.name, platform: one.platform, digits: digits)
                 visitor.shown = shown
                 visitors.append(visitor)
             }
         }
-        return visitors
+        return (visitors, isDone)
     }
 
     /// The owner saw the same digits on both.

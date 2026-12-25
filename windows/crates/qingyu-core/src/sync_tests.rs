@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -9,9 +10,10 @@ use uuid::Uuid;
 
 use crate::cloud_client::{CloudClient, CloudFailure, CloudNews};
 use crate::fake_cloud::{FakeCloud, Record};
+use crate::key_handover::{ask_for_key, Asking, KeyGiver};
 use crate::models::{AppSettings, AssociationRule, AssociationSource, LexiconEntry};
 use crate::store::LexiconStore;
-use crate::sync_engine::{CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
+use crate::sync_engine::{ClipShelf, CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
 use crate::sync_keys::*;
 
 #[derive(Deserialize)]
@@ -635,6 +637,79 @@ async fn the_phone_makes_the_key_and_lets_a_computer_in() {
     // Nobody has the key or the code any more.
     client.start_over(other.id(), &other.wrapped("0000-0000-0000-0000-0000-0000-0001").unwrap(), "phone").await.unwrap();
     assert!(AccountKey::unwrapped(&client.recovery("pc").await.unwrap(), &code).is_err());
+}
+
+/// The same as every device does it.
+#[tokio::test]
+async fn the_owner_compares_the_digits() {
+    let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
+    let (client, pause) = (CloudClient::new(&cloud.base).unwrap(), Duration::from_millis(20));
+    let steps = Arc::new(Mutex::new(Vec::new()));
+    let ask = |device: &'static str| {
+        let (client, steps) = (client.clone(), steps.clone());
+        tokio::spawn(async move {
+            let nap = |pause| async move { tokio::time::sleep(pause).await == () };
+            ask_for_key(&client, ("account", device, "pc"), pause, nap, |step| steps.lock().unwrap().push(step)).await
+        })
+    };
+    let asking = ask("other");
+    tokio::time::sleep(pause * 5).await;
+    assert_eq!(steps.lock().unwrap()[0], Asking::NobodyHasOne);
+    client.set_key(key.id(), b"locked", "phone").await.unwrap();
+    let giver = KeyGiver::new(CloudSession { client: client.clone(), token: "phone".into(), key: key.clone(), device: "iPhone".into() }, "account");
+    let see = || async {
+        loop {
+            let (mut visitors, done) = giver.look().await.unwrap();
+            if let Some(visitor) = visitors.pop() {
+                assert!(!done);
+                return visitor;
+            }
+            tokio::time::sleep(pause).await;
+        }
+    };
+    let visitor = see().await;
+    assert_eq!((visitor.name.as_str(), visitor.platform.as_str()), ("PC", "windows"));
+    assert_eq!(steps.lock().unwrap().iter().skip_while(|step| **step == Asking::NobodyHasOne).cloned().collect::<Vec<_>>(), [Asking::Waiting, Asking::Digits { digits: visitor.digits.clone(), on: Some("iPhone".into()) }]);
+    // Another device did not answer, so it has nothing to compare.
+    let other = KeyGiver::new(CloudSession { client: client.clone(), token: "tablet".into(), key: key.clone(), device: "iPad".into() }, "account");
+    assert_eq!(other.look().await.unwrap(), (vec![], true));
+    assert_eq!(other.allow("other").await.unwrap_err(), SyncError::NotTheDevice.into());
+    giver.allow("other").await.unwrap();
+    assert_eq!(asking.await.unwrap().unwrap().unwrap().bytes(), key.bytes());
+    assert_eq!(giver.look().await.unwrap(), (vec![], true));
+
+    // A device that shows another key than it promised is not even offered.
+    let asking = ask("somebody else");
+    let refused = async {
+        for _ in 0..20 {
+            assert_eq!(giver.look().await.unwrap().0, vec![]);
+            tokio::time::sleep(pause).await;
+        }
+    };
+    refused.await;
+    asking.abort();
+}
+
+#[tokio::test]
+async fn the_shelf_fetches_only_what_is_new() {
+    let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
+    let (pc, phone) = (Device::new("PC", &cloud, &key), Device::new("iPhone", &cloud, &key));
+    let texts = |shelf: &ClipShelf| shelf.clips.iter().map(|c| c.text.clone()).collect::<Vec<_>>();
+    cloud.state().page_size = 2;
+    for text in ["one", "two", "three"] {
+        pc.session.share(text).await.unwrap();
+    }
+    let mut shelf = ClipShelf::default();
+    shelf.refresh(&phone.session).await.unwrap();
+    assert_eq!(texts(&shelf), ["three", "two", "one"]);
+    // The same text again moves to the front, and what was removed is gone.
+    pc.session.share("one").await.unwrap();
+    pc.session.remove(&shelf.clips[1].id).await.unwrap();
+    shelf.refresh(&phone.session).await.unwrap();
+    assert_eq!(texts(&shelf), ["one", "three"]);
+    shelf.put(phone.session.share("four").await.unwrap());
+    shelf.refresh(&phone.session).await.unwrap();
+    assert_eq!(texts(&shelf), ["four", "one", "three"]);
 }
 
 #[tokio::test]

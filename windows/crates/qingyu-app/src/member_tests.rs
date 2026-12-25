@@ -1,4 +1,4 @@
-use qingyu_core::{KeyGrant, LexiconEntry};
+use qingyu_core::{KeyGrant, LexiconEntry, ShownKey};
 use qingyu_platform::{ClipboardMark, MemoryClipboard};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -85,12 +85,13 @@ impl Bench {
         wait("asked", || self.waiting("commitment").is_some()).await;
         let grant = KeyGrant::new("account", "this", &self.waiting("commitment").unwrap());
         assert_eq!(self.step(), Some(KeyStep::Asking));
+        self.answer("by", "iPhone");
         self.answer("answer", &to_base64_url(&grant.answer));
         wait("shown", || self.waiting("publicKey").is_some()).await;
         let field = |name| self.waiting(name).unwrap().try_into().unwrap();
         let shown = ShownKey { public_key: field("publicKey"), number: field("number") };
         let digits = grant.digits(&shown).unwrap();
-        wait("the same digits", || self.step() == Some(KeyStep::Digits(digits.clone()))).await;
+        wait("the same digits", || self.step() == Some(KeyStep::Digits { digits: digits.clone(), on: Some("iPhone".into()) })).await;
         (grant, shown)
     }
 
@@ -447,6 +448,33 @@ async fn the_recovery_code_instead_of_the_phone() {
     assert!(bench.step().is_none() && bench.member.view().recovery.is_none() && bench.cloud.state().waiting.is_none());
 }
 
+/// The old phone is gone, and this computer is what is left.
+#[tokio::test(flavor = "multi_thread")]
+async fn this_computer_lets_a_new_phone_in() {
+    let bench = Bench::new().await;
+    bench.has_key();
+    bench.sign_in();
+    wait("in step", || bench.member.view().last_sync.is_some()).await;
+    assert!(bench.member.view().visitor.is_none());
+    let client = CloudClient::new(&bench.cloud.base).unwrap();
+    let digits = Arc::new(Mutex::new(None));
+    let asking = tokio::spawn({
+        let digits = digits.clone();
+        async move {
+            let show = |asking| if let Asking::Digits { digits: now, .. } = asking { *lock(&digits) = Some(now) };
+            ask_for_key(&client, ("account", "other", "new"), Duration::from_millis(20), |_| async { false }, show).await
+        }
+    });
+    wait("asked", || bench.waiting("commitment").is_some()).await;
+    bench.member.refresh();
+    wait("the same digits", || bench.member.view().visitor.is_some()).await;
+    let visitor = bench.member.view().visitor.clone().unwrap();
+    assert_eq!(Some(visitor.digits.clone()), *lock(&digits));
+    bench.member.answer_visitor(&visitor, true);
+    assert_eq!(asking.await.unwrap().unwrap().unwrap().id(), bench.phone.key.id());
+    wait("done", || bench.member.view().visitor.is_none()).await;
+}
+
 /// All devices were lost, and the owner began again on a new phone.
 #[tokio::test(flavor = "multi_thread")]
 async fn another_key_on_the_phone() {
@@ -507,8 +535,8 @@ async fn live_from_signing_in_to_being_removed() {
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    wait("six digits", || matches!(member.view().key_step, Some(KeyStep::Digits(_)))).await;
-    let Some(KeyStep::Digits(digits)) = member.view().key_step.clone() else { unreachable!() };
+    wait("six digits", || matches!(member.view().key_step, Some(KeyStep::Digits { .. }))).await;
+    let Some(KeyStep::Digits { digits, .. }) = member.view().key_step.clone() else { unreachable!() };
     assert!(answer.contains(&format!("\"digits\":\"{digits}\"")), "{digits} {answer}");
     phone("allow", "").await;
     wait("the key", || member.view().key_step.is_none() && member.view().last_sync.is_some()).await;

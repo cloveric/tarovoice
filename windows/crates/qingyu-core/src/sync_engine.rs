@@ -76,18 +76,11 @@ impl CloudSession {
         Some(SharedClip { id: record.id.clone(), text: value.text, at: DateTime::from_timestamp_millis(value.at)?, from: value.from })
     }
 
-    /// The last things that were copied, newest first. They are not kept on the disk.
+    /// The last things that were copied, newest first.
     pub async fn clips(&self) -> Result<Vec<SharedClip>, CloudFailure> {
-        let (mut all, mut since) = (Vec::new(), 0);
-        loop {
-            let page = self.client.pull(since, Some(SyncCollection::Clipboard), since > 0, &self.token).await?;
-            all.extend(page.records.iter().filter_map(|record| self.read(record)));
-            since = page.seq;
-            if !page.more {
-                all.reverse();
-                return Ok(all);
-            }
-        }
+        let mut shelf = ClipShelf::default();
+        shelf.refresh(self).await?;
+        Ok(shelf.clips)
     }
 
     /// The same text again only moves to the front.
@@ -113,6 +106,44 @@ impl CloudSession {
         let change = SyncChange { collection: SyncCollection::Clipboard, id: id.into(), base: 0, blob };
         self.client.push(&[change], self.key.id(), &self.token).await?;
         Ok(())
+    }
+}
+
+/// The last things that were copied on all devices, newest first. They are not kept on the disk.
+#[derive(Clone, Debug, Default)]
+pub struct ClipShelf {
+    pub clips: Vec<SharedClip>,
+    since: i64,
+}
+
+impl ClipShelf {
+    /// Fetches only what is new since the last time.
+    pub async fn refresh(&mut self, session: &CloudSession) -> Result<(), CloudFailure> {
+        let (mut next, mut full) = (self.clone(), self.since == 0);
+        loop {
+            let page = session.client.pull(next.since, Some(SyncCollection::Clipboard), full && next.since > 0, &session.token).await?;
+            if page.reset {
+                next.clips.clear();
+                full = true;
+            }
+            for record in &page.records {
+                next.clips.retain(|clip| clip.id != record.id);
+                if let Some(clip) = session.read(record) {
+                    next.clips.insert(0, clip);
+                }
+            }
+            next.since = page.seq;
+            if !page.more {
+                *self = next;
+                return Ok(());
+            }
+        }
+    }
+
+    /// This device has just shared it.
+    pub fn put(&mut self, clip: SharedClip) {
+        self.clips.retain(|other| other.id != clip.id);
+        self.clips.insert(0, clip);
     }
 }
 

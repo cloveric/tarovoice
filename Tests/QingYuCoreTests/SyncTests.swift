@@ -99,19 +99,22 @@ import XCTest
         var visitors: [KeyGiver.Visitor] = []
         while visitors.isEmpty {
             try await Task.sleep(for: .milliseconds(100))
-            visitors = try await giver.look()
+            visitors = try await giver.look().visitors
         }
         XCTAssertEqual(visitors.map(\.name), ["Mac"])
-        XCTAssertEqual(steps, [.waiting, .digits(visitors[0].digits)])
+        XCTAssertEqual(steps, [.waiting, .digits(visitors[0].digits, on: "iPhone")])
         // Another phone that did not answer has nobody to compare.
         let other = KeyGiver(CloudSession(client: client, token: "iPad", key: key, device: "iPad"), accountID: "account")
         let nobody = try await other.look()
-        XCTAssertEqual(nobody, [])
+        XCTAssertEqual(nobody.visitors, [])
+        XCTAssertTrue(nobody.isDone)
+        let stillThere = try await giver.look()
+        XCTAssertFalse(stillThere.isDone)
         try await giver.allow(visitors[0])
         let received = try await asking.value
         XCTAssertEqual(received, key)
         let after = try await giver.look()
-        XCTAssertEqual(after, [])
+        XCTAssertTrue(after.visitors.isEmpty && after.isDone)
     }
 
     func testAPurchaseIsBroughtAsItWasSigned() async throws {
@@ -134,6 +137,27 @@ import XCTest
                                    ("tarovoice://signed-in?error=cancelled&state=\(state)", .cancelled), ("tarovoice://signed-in?error=expired&state=\(state)", .failed)] {
             XCTAssertThrowsError(try web.code(from: URL(string: address)!)) { XCTAssertEqual($0 as? WebSignIn.Failure, failure) }
         }
+    }
+
+    func testTheShelfFetchesOnlyWhatIsNew() async throws {
+        func session(_ name: String) -> CloudSession { CloudSession(client: CloudClient(base: FakeCloud.base), token: name, key: key, device: name) }
+        let mac = session("Mac"), phone = session("iPhone")
+        var shelf = ClipShelf()
+        FakeCloud.pageSize = 2
+        for text in ["one", "two", "three"] { _ = try await mac.share(text) }
+        try await shelf.refresh(from: phone)
+        XCTAssertEqual(shelf.clips.map(\.text), ["three", "two", "one"])
+        // The same text again moves to the front, and what was removed is gone.
+        let one = try await mac.share("one")
+        try await mac.remove(shelf.clips[1])
+        try await shelf.refresh(from: phone)
+        XCTAssertEqual(shelf.clips.map(\.text), ["one", "three"])
+        XCTAssertEqual(shelf.clips[0].id, one.id)
+        try await shelf.refresh(from: phone)
+        XCTAssertEqual(shelf.clips.count, 2)
+        shelf.put(try await phone.share("four"))
+        XCTAssertEqual(shelf.clips.map(\.text), ["four", "one", "three"])
+        XCTAssertTrue(FakeCloud.requests.contains("GET /v1/sync"))
     }
 
     // MARK: Several devices

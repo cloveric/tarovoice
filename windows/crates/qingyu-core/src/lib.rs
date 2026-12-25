@@ -11,6 +11,7 @@ pub mod history;
 pub mod hud_position;
 pub mod i18n;
 mod i18n_windows;
+pub mod key_handover;
 pub mod learned;
 mod lexicon_sync;
 pub mod local_install;
@@ -91,7 +92,8 @@ pub use scene::AppSceneDetector;
 pub use store::{
     ImportApplyResult, JsonImportResult, LexiconStore, PendingDraft, StoreSnapshot, HISTORY_CAP,
 };
-pub use sync_engine::{CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
+pub use key_handover::{ask_for_key, Asking, KeyGiver, KeyTrouble, Visitor};
+pub use sync_engine::{ClipShelf, CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
 pub use sync_keys::{
     from_base64_url, to_base64_url, AccountKey, KeyGrant, KeyRequest, ShownKey, SignInProvider, SyncCollection, SyncDevice, SyncError,
     SyncPlatform, WebSignIn, WebSignInFailure,

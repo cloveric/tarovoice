@@ -357,6 +357,7 @@ pub enum WebSignInFailure {
 }
 
 /// Signing in with the browser (RFC 7636). The code that comes back is only good together with `verifier`, which stays here.
+#[derive(Serialize, Deserialize)]
 pub struct WebSignIn {
     pub provider: SignInProvider,
     pub redirect: String,

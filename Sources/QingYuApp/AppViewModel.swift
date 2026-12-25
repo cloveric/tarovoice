@@ -498,6 +498,11 @@ final class AppViewModel: ObservableObject {
             self.updateSandboxLiveAssociations()
         }
         editObserver.onChange = { [weak self] in self?.learn(from: $0) }
+        // The other device tells the owner to look here.
+        member.$visitor.map { $0?.id }.removeDuplicates().filter { $0 != nil }.sink { [weak self] _ in
+            self?.selectedSection = .member
+            NSApp?.requestUserAttention(.informationalRequest)
+        }.store(in: &cancellables)
         if enableSystemHooks {
             Self.installCommonWords()
             syncLocalAgent()
