@@ -80,7 +80,7 @@ impl CloudSession {
     pub async fn clips(&self) -> Result<Vec<SharedClip>, CloudFailure> {
         let (mut all, mut since) = (Vec::new(), 0);
         loop {
-            let page = self.client.pull(since, Some(SyncCollection::Clipboard), &self.token).await?;
+            let page = self.client.pull(since, Some(SyncCollection::Clipboard), since > 0, &self.token).await?;
             all.extend(page.records.iter().filter_map(|record| self.read(record)));
             since = page.seq;
             if !page.more {
@@ -215,18 +215,18 @@ impl SyncEngine {
         let mut outcome = SyncOutcome::default();
         let before = self.sync.state.since;
         // Only remembered at the end: a download that broke off starts again, or it would forget what was missing.
-        let (mut since, mut first) = (before, true);
+        let (mut since, mut first, mut full) = (before, true, before == 0);
         // A full download also shows what is missing.
         let mut seen = (before == 0 && !self.sync.state.known.is_empty()).then(HashSet::new);
         loop {
-            let page = self.session.client.pull(since, None, &self.session.token).await?;
-            // The start once more instead of the next page. That would go on for ever.
+            let page = self.session.client.pull(since, None, full && since > 0, &self.session.token).await?;
+            // The start once more instead of the next page. That could go on for ever.
             if page.reset && !first {
                 return Err(CloudFailure { status: 0, code: "reset".into() }.into());
             }
             first = false;
             if page.reset {
-                seen = Some(HashSet::new());
+                (seen, full) = (Some(HashSet::new()), true);
             }
             if let Some(seen) = &mut seen {
                 seen.extend(page.records.iter().map(|r| r.id.clone()));

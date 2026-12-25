@@ -9,7 +9,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::models::EngineEndpoint;
-use crate::sync_keys::{PairingRequest, SyncCollection};
+use crate::sync_keys::{from_base64_url, to_base64_url, ShownKey, SyncCollection, SyncDevice, WebSignIn};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("{status} {code}")]
@@ -88,21 +88,21 @@ pub struct SyncChange {
     pub blob: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Pairing {
-    pub id: String,
-    pub poll_token: String,
-    pub expires_at: DateTime<Utc>,
-}
-
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PairingClaim {
+pub struct CloudLogin {
     pub account_id: String,
     pub device_id: String,
     pub device_token: String,
-    pub sealed: String,
+}
+
+/// How far another device is with handing over the key.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyAnswer {
+    pub answer: Option<String>,
+    pub sealed: Option<String>,
+    pub key_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -183,18 +183,52 @@ impl CloudClient {
 
     // MARK: Signing in
 
-    pub async fn start_pairing(&self, request: &PairingRequest) -> Result<Pairing, CloudFailure> {
-        Self::read(Self::send(self.request(&self.quick, Method::POST, "/v1/pairings", None).json(request)).await?).await
+    /// For the browser.
+    pub fn sign_in_page(&self, web: &WebSignIn) -> String {
+        web.page(&self.base).into()
     }
 
-    /// `None`: nobody agreed yet.
-    pub async fn claim(&self, pairing: &Pairing) -> Result<Option<PairingClaim>, CloudFailure> {
-        let path = format!("/v1/pairings/{}/claim", pairing.id);
-        let answer = Self::send(self.request(&self.quick, Method::POST, &path, Some(&pairing.poll_token))).await?;
-        if answer.status().as_u16() == 202 {
-            return Ok(None);
+    pub async fn sign_in(&self, web: &WebSignIn, code: &str, device: &SyncDevice) -> Result<CloudLogin, CloudFailure> {
+        let body = serde_json::json!({ "code": code, "verifier": web.verifier, "device": device });
+        Self::read(Self::send(self.request(&self.quick, Method::POST, "/v1/session/web", None).json(&body)).await?).await
+    }
+
+    // MARK: Getting the key
+
+    pub async fn request_key(&self, commitment: &[u8], token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "commitment": to_base64_url(commitment) });
+        Self::send(self.request(&self.quick, Method::PUT, "/v1/key/request", Some(token)).json(&body)).await?;
+        Ok(())
+    }
+
+    /// `None`: it took too long, or somebody ended it.
+    pub async fn key_answer(&self, token: &str) -> Result<Option<KeyAnswer>, CloudFailure> {
+        match Self::send(self.request(&self.quick, Method::GET, "/v1/key/request", Some(token))).await {
+            Ok(answer) => Self::read(answer).await.map(Some),
+            Err(failure) if failure.code == "no_request" => Ok(None),
+            Err(failure) => Err(failure),
         }
-        Self::read(answer).await.map(Some)
+    }
+
+    pub async fn reveal(&self, shown: &ShownKey, token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "publicKey": to_base64_url(&shown.public_key), "number": to_base64_url(&shown.number) });
+        Self::send(self.request(&self.quick, Method::PUT, "/v1/key/request/reveal", Some(token)).json(&body)).await?;
+        Ok(())
+    }
+
+    pub async fn end_key_request(&self, token: &str) -> Result<(), CloudFailure> {
+        Self::send(self.request(&self.quick, Method::DELETE, "/v1/key/request", Some(token))).await?;
+        Ok(())
+    }
+
+    /// The key, locked with the recovery code.
+    pub async fn recovery(&self, token: &str) -> Result<Vec<u8>, CloudFailure> {
+        #[derive(Deserialize)]
+        struct Recovery {
+            recovery: String,
+        }
+        let found: Recovery = Self::read(Self::send(self.request(&self.quick, Method::GET, "/v1/key/recovery", Some(token))).await?).await?;
+        from_base64_url(&found.recovery).ok_or_else(|| CloudFailure::unknown(0))
     }
 
     // MARK: Signed in
@@ -208,9 +242,11 @@ impl CloudClient {
         Ok(())
     }
 
-    pub async fn pull(&self, since: i64, only: Option<SyncCollection>, token: &str) -> Result<SyncPage, CloudFailure> {
+    /// `full`: this is a later page of everything there is.
+    pub async fn pull(&self, since: i64, only: Option<SyncCollection>, full: bool, token: &str) -> Result<SyncPage, CloudFailure> {
+        let full = if full { "&full=true" } else { "" };
         let only = only.map(|c| format!("&collection={}", c.as_str())).unwrap_or_default();
-        let path = format!("/v1/sync?since={since}{only}");
+        let path = format!("/v1/sync?since={since}{full}{only}");
         Self::read(Self::send(self.request(&self.quick, Method::GET, &path, Some(token))).await?).await
     }
 

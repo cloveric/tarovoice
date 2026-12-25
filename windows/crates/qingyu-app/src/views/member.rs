@@ -1,26 +1,33 @@
-//! The owner's account: signing in with the phone, what is shared, and the devices. Nothing is sold here.
+//! The owner's account: signing in, what is shared, and the devices. Nothing is sold here.
+
+use std::time::Duration;
 
 use chrono::{DateTime, Local, Utc};
-use egui::{vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Label, Layout, Margin, RichText, ScrollArea, Sense, Ui};
+use egui::{
+    pos2, vec2, Align, Color32, ColorImage, CornerRadius, CursorIcon, FontId, Frame, Id, Image, Key, Label, Layout, Margin,
+    Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui,
+};
 use qingyu_core::{
     current_interface_language, ui_text, ui_text_fmt, CloudDevice, CloudMember, CloudMembership, CloudMembershipSource,
-    InterfaceLanguage, SharedClip,
+    InterfaceLanguage, SharedClip, SignInProvider,
 };
+use qingyu_platform::open_url;
 
-use crate::icons::{draw_icon, Icon};
-use crate::member::{MemberPhase, MemberProblem, MemberView};
+use crate::icons::{draw_icon, paint_spinner, Icon};
+use crate::member::{KeyStep, MemberPhase, MemberProblem, MemberView, RecoveryCheck};
 use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
     danger_button, elided_line, hairline_divider, icon_button, page_subtitle, page_title_bar, secondary_button,
-    secondary_button_width, section_card, setting_switch, split_row, styled_button, wrapped_height, ButtonStyle, HintExt,
+    secondary_button_width, section_card, setting_switch, split_row, styled_button, styled_text_edit, wrapped_height,
+    ButtonStyle, HintExt,
     PAGE_MARGIN,
 };
 
 pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let view = state.member.view();
     page_title_bar(ui, theme, &ui_text("会员与同步"), |ui| {
-        if view.phase == MemberPhase::SignedIn {
+        if view.phase == MemberPhase::SignedIn && view.key_step.is_none() {
             let title = ui_text(if view.syncing { "正在同步…" } else { "立即同步" });
             if styled_button(ui, theme, &title, None, None, ButtonStyle::secondary(theme), !view.syncing).clicked() {
                 state.member.refresh();
@@ -30,6 +37,7 @@ pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
 }
 
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    state.member.page_is_open();
     let view = state.member.view();
     ScrollArea::vertical().id_salt("member_scroll").auto_shrink([false, false]).show(ui, |ui| {
         Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
@@ -43,7 +51,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 notice(ui, theme, &problem_text(problem, &view.phase));
             }
             match view.phase {
-                MemberPhase::SignedOut => signed_out(ui, theme),
+                MemberPhase::SignedOut | MemberPhase::SigningIn => signed_out(ui, theme, state, view.phase == MemberPhase::SigningIn),
                 MemberPhase::SignedIn => signed_in(ui, theme, state, &view),
             }
         });
@@ -54,7 +62,8 @@ fn problem_text(problem: &MemberProblem, phase: &MemberPhase) -> String {
     match problem {
         MemberProblem::Offline if *phase == MemberPhase::SignedOut => ui_text("现在连不上同步服务，请稍后再登录。"),
         MemberProblem::Offline => ui_text("现在连不上同步服务，连上后会自动继续。听写和本机词库不受影响。"),
-        MemberProblem::Outdated => ui_text("这次登录没有通过安全校验，请重新登录。如果一直这样，请更新手机版和电脑版。"),
+        MemberProblem::Outdated => ui_text("和手机的安全校验没有通过，请再试一次。如果一直这样，请更新手机版和电脑版。"),
+        MemberProblem::SignInFailed => ui_text("没有登录成功，请再试一次。"),
         MemberProblem::SignedOutElsewhere => ui_text("这台电脑已被移出账号。词库仍在本机，需要同步请重新登录。"),
         MemberProblem::NoCredentials => ui_text("Windows 凭据管理器里的登录信息读不到或存不进去，请重新登录。"),
         MemberProblem::Unreadable => ui_text("本机词库文件读不出来，已暂停同步，避免影响其他设备。"),
@@ -92,10 +101,35 @@ fn main_style(theme: &Theme) -> ButtonStyle {
 
 // MARK: Signed out
 
-/// What an account is good for. Signing in with the browser goes here.
-fn signed_out(ui: &mut Ui, theme: &Theme) {
+fn signed_out(ui: &mut Ui, theme: &Theme, state: &mut AppState, signing_in: bool) {
     section_card(ui, theme, 24, |ui| {
         ui.spacing_mut().item_spacing.y = 20.0;
+        heading(ui, theme, &ui_text("登录 TaroBird 会员"), &ui_text("会员在手机版清语里开通，电脑登录后自动继承，不用再买。"));
+        if signing_in {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.set_min_height(40.0);
+                spinner(ui, theme);
+                ui.label(RichText::new(ui_text("请在浏览器里完成登录…")).font(theme.font(TypeScale::Body)).color(theme.ink));
+                if secondary_button(ui, theme, &ui_text("取消"), None).clicked() {
+                    state.member.cancel_sign_in();
+                }
+            });
+        } else {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 10.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    for (provider, title) in [(SignInProvider::Apple, "用 Apple 登录"), (SignInProvider::Google, "用 Google 登录")] {
+                        if provider_button(ui, theme, provider, &ui_text(title)) {
+                            state.member.sign_in(provider, open_url);
+                        }
+                    }
+                });
+                wrapped(ui, theme, &ui_text("手机上用哪一种登录，这里就选哪一种。"), TypeScale::Caption, theme.ink_tertiary);
+            });
+        }
+        hairline_divider(ui, theme.border);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 16.0;
             for (icon, title, text) in [
@@ -118,6 +152,136 @@ fn signed_out(ui: &mut Ui, theme: &Theme) {
     });
 }
 
+fn heading(ui: &mut Ui, theme: &Theme, title: &str, note: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        bold(ui, theme, title, TypeScale::Heading);
+        wrapped(ui, theme, note, TypeScale::Body, theme.ink_secondary);
+    });
+}
+
+fn spinner(ui: &mut Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+    paint_spinner(ui.painter(), rect, theme.ink_secondary, ui.input(|i| i.time));
+    ui.ctx().request_repaint_after(Duration::from_millis(80));
+}
+
+/// Black on light, white on dark, the way both companies want it.
+fn provider_button(ui: &mut Ui, theme: &Theme, provider: SignInProvider, title: &str) -> bool {
+    const MARK: f32 = 18.0;
+    const GAP: f32 = 9.0;
+    let black = provider == SignInProvider::Apple && !theme.dark;
+    let (fill, hovered, ink) = if black {
+        (Color32::BLACK, Color32::from_gray(48), Color32::WHITE)
+    } else {
+        (Color32::WHITE, Color32::from_gray(240), Color32::from_gray(31))
+    };
+    let text = ui.painter().layout_no_wrap(title.into(), theme.font_bold(TypeScale::Body), ink);
+    let width = MARK + GAP + text.size().x;
+    let (rect, response) = ui.allocate_exact_size(vec2((width + 36.0).max(172.0), 40.0), Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    let edge = if provider == SignInProvider::Google { theme.border } else { Color32::TRANSPARENT };
+    let fill = if response.hovered() { hovered } else { fill };
+    ui.painter().rect(rect, CornerRadius::same(10), fill, Stroke::new(1.0_f32, edge), StrokeKind::Inside);
+    let left = rect.center().x - width / 2.0;
+    if let Some(mark) = mark(ui, provider, MARK) {
+        // The leaf makes the apple look too low.
+        let up = if provider == SignInProvider::Apple { 1.0 } else { 0.0 };
+        let place = Rect::from_center_size(pos2(left + MARK / 2.0, rect.center().y - up), vec2(MARK, MARK));
+        let tint = if provider == SignInProvider::Apple { ink } else { Color32::WHITE };
+        Image::new(&mark).tint(tint).paint_at(ui, place);
+    }
+    ui.painter().galley(pos2(left + MARK + GAP, rect.center().y - text.size().y / 2.0), text, ink);
+    response.clicked()
+}
+
+/// The companies' own marks, in as many pixels as the screen shows.
+fn mark(ui: &Ui, provider: SignInProvider, size: f32) -> Option<TextureHandle> {
+    let pixels = (size * ui.ctx().pixels_per_point()).round() as u32;
+    let id = Id::new(("member_mark", provider.as_str(), pixels));
+    if let Some(known) = ui.data(|data| data.get_temp(id)) {
+        return Some(known);
+    }
+    let file: &[u8] = match provider {
+        SignInProvider::Apple => include_bytes!("../../../../assets/icons/apple.png"),
+        SignInProvider::Google => include_bytes!("../../../../assets/icons/google.png"),
+    };
+    let mark = image::load_from_memory(file).ok()?.resize(pixels, pixels, image::imageops::FilterType::Lanczos3).to_rgba8();
+    let mark = ColorImage::from_rgba_unmultiplied([mark.width() as usize, mark.height() as usize], &mark);
+    let mark = ui.ctx().load_texture(provider.as_str(), mark, TextureOptions::LINEAR);
+    ui.data_mut(|data| data.insert_temp(id, mark.clone()));
+    Some(mark)
+}
+
+// MARK: Getting the key
+
+/// Signed in, and the words are still locked for this computer.
+fn key_card(ui: &mut Ui, theme: &Theme, state: &mut AppState, step: &KeyStep, recovery: Option<RecoveryCheck>) {
+    let hint = match step {
+        KeyStep::Idle => "你的词库是加密的，要由手机把钥匙交给这台电脑。",
+        KeyStep::Asking => "在手机上打开清语，两边会出现同样的 6 位数字。",
+        KeyStep::Digits(_) => "手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。",
+        KeyStep::NobodyHasOne => "这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。",
+    };
+    section_card(ui, theme, 24, |ui| {
+        ui.spacing_mut().item_spacing.y = 16.0;
+        heading(ui, theme, &ui_text("还差一步：在手机上点「允许」"), &ui_text(hint));
+        match step {
+            KeyStep::Digits(digits) => {
+                let digits = format!("{} {}", &digits[..3], &digits[3..]);
+                Frame::new().fill(theme.surface_subtle).corner_radius(CornerRadius::same(12)).inner_margin(Margin::symmetric(24, 12)).show(ui, |ui| {
+                    let font = FontId::new(40.0, theme.font_bold(TypeScale::Title).family);
+                    ui.add(Label::new(RichText::new(digits).font(font).color(theme.ink)).extend());
+                });
+            }
+            KeyStep::Asking | KeyStep::NobodyHasOne => {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    spinner(ui, theme);
+                    wrapped(ui, theme, &ui_text("正在等手机…"), TypeScale::Action, theme.ink_tertiary);
+                });
+            }
+            KeyStep::Idle => {
+                if main_button(ui, theme, &ui_text("向手机请求")) {
+                    state.member.ask_for_key();
+                }
+            }
+        }
+        if *step != KeyStep::NobodyHasOne {
+            recovery_code(ui, theme, state, recovery);
+        }
+    });
+}
+
+fn recovery_code(ui: &mut Ui, theme: &Theme, state: &mut AppState, check: Option<RecoveryCheck>) {
+    let Some(code) = &mut state.recovery_code else {
+        let link = RichText::new(ui_text("手机不在身边？用恢复码")).font(theme.font(TypeScale::Action)).color(theme.accent);
+        if ui.add(Label::new(link).selectable(false).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            state.recovery_code = Some(String::new());
+        }
+        return;
+    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let field = styled_text_edit(ui, theme, code, "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", false, 380.0, None);
+            let ready = !code.trim().is_empty() && check != Some(RecoveryCheck::Checking);
+            let button = styled_button(ui, theme, &ui_text("确定"), None, None, ButtonStyle::secondary(theme), ready);
+            if ready && (button.clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))) {
+                state.member.use_recovery_code(code);
+            }
+        });
+        let (note, color) = match check {
+            Some(RecoveryCheck::WrongCode) => ("恢复码不对，请核对后再输入。", theme.warning),
+            Some(RecoveryCheck::Offline) => ("现在连不上同步服务，请稍后再试。", theme.warning),
+            _ => ("开通时手机上显示过的 28 位代码。", theme.ink_tertiary),
+        };
+        wrapped(ui, theme, &ui_text(note), TypeScale::Caption, color);
+    });
+}
+
 // MARK: Signed in
 
 fn signed_in(ui: &mut Ui, theme: &Theme, state: &mut AppState, view: &MemberView) {
@@ -125,9 +289,16 @@ fn signed_in(ui: &mut Ui, theme: &Theme, state: &mut AppState, view: &MemberView
         deleted_words(ui, theme, state, count);
     }
     membership(ui, theme, state, view);
-    switches(ui, theme, state);
-    if state.settings.sync_clipboard && !view.clips.is_empty() {
-        recent_clips(ui, theme, state, &view.clips);
+    if let Some(step) = &view.key_step {
+        if view.is_active() {
+            key_card(ui, theme, state, step, view.recovery);
+        }
+    } else {
+        state.recovery_code = None;
+        switches(ui, theme, state);
+        if state.settings.sync_clipboard && !view.clips.is_empty() {
+            recent_clips(ui, theme, state, &view.clips);
+        }
     }
     if let Some(member) = &view.member {
         devices(ui, theme, state, &member.devices);
@@ -226,8 +397,18 @@ fn membership_title(view: &MemberView) -> String {
 }
 
 fn membership_note(view: &MemberView) -> String {
-    if view.member.is_some() && !view.is_active() {
-        return ui_text("在手机版清语里开通后，这台电脑会自动继承。本机功能不受影响。");
+    let google = view.provider == Some(SignInProvider::Google);
+    if let Some(member) = view.member.as_ref().filter(|member| !member.membership.active) {
+        let note = ui_text("在手机版清语里开通后，这台电脑会自动继承。本机功能不受影响。");
+        if !member.membership.sources.is_empty() {
+            return note;
+        }
+        // Bought with the other one: nothing else on this page would say why it is missing.
+        let other = if google { "如果手机上用的是 Apple 登录，请退出后换成 Apple。" } else { "如果手机上用的是 Google 登录，请退出后换成 Google。" };
+        return format!("{note} {}", ui_text(other));
+    }
+    if view.key_step.is_some() {
+        return ui_text(if google { "已用 Google 登录" } else { "已用 Apple 登录" });
     }
     match view.last_sync {
         None => ui_text("正在同步…"),
@@ -404,7 +585,25 @@ pub fn pose(screen: &str) -> MemberView {
         }
     };
     let clip = |id: &str, text: String, minutes, from: &str| SharedClip { id: id.into(), text, at: at(minutes), from: from.into() };
+    let waits = |step, recovery| MemberView {
+        phase: MemberPhase::SignedIn,
+        provider: Some(SignInProvider::Google),
+        key_step: Some(step),
+        recovery,
+        member: Some(account(true)),
+        ..MemberView::default()
+    };
     match screen {
+        "member_browser" => MemberView { phase: MemberPhase::SigningIn, ..MemberView::default() },
+        "member_digits" => waits(KeyStep::Digits("241257".into()), None),
+        "member_asking" => waits(KeyStep::Asking, None),
+        "member_recovery" => waits(KeyStep::Idle, Some(RecoveryCheck::WrongCode)),
+        "member_no_phone" => waits(KeyStep::NobodyHasOne, None),
+        "member_none" => {
+            let mut view = waits(KeyStep::Idle, None);
+            view.member.as_mut().unwrap().membership = CloudMembership { active: false, readable: false, until: None, sources: Vec::new() };
+            view
+        }
         "member_signed_in" => MemberView {
             phase: MemberPhase::SignedIn,
             member: Some(account(true)),

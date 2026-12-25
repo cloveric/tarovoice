@@ -651,6 +651,12 @@ impl PreviewRunner {
             "sandbox_translation",
             "learning_notice",
             "member",
+            "member_browser",
+            "member_digits",
+            "member_asking",
+            "member_recovery",
+            "member_no_phone",
+            "member_none",
             "member_signed_in",
             "member_low",
             "member_ended",
@@ -726,6 +732,8 @@ pub struct AppState {
     pub ui_preferences: UiPreferences,
     pub project_invitation: crate::invitation::Invitation,
     pub member: MemberAccount,
+    /// What the owner typed so far. `None`: not asked for.
+    pub recovery_code: Option<String>,
     /// The device whose removal is being asked about.
     pub removing_device: Option<String>,
     seen_synced_changes: u64,
@@ -1008,6 +1016,7 @@ impl AppState {
             settings,
             project_invitation: Default::default(),
             member,
+            recovery_code: None,
             removing_device: None,
             seen_synced_changes: 0,
             ui_preferences,
@@ -1676,6 +1685,7 @@ impl AppState {
             _ if screen.starts_with("member") => {
                 self.selected_tab = AppTab::Member;
                 self.settings.sync_clipboard = screen == "member_signed_in";
+                self.recovery_code = (screen == "member_recovery").then(|| "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345".into());
                 self.member.pose(crate::views::member::pose(screen));
             }
             "history_revision" => {

@@ -36,9 +36,10 @@ pub struct State {
     pub page_size: usize,
     pub requests: Vec<String>,
     pub answer: Option<Answer>,
-    /// The device waiting to be let in.
-    pub pairing: Option<Value>,
-    pub sealed: Option<String>,
+    pub key_id: Option<String>,
+    pub recovery: Option<String>,
+    /// Of the device that needs the key: its `commitment`, `answer`, `publicKey`, `number` and `sealed`.
+    pub waiting: Option<Value>,
 }
 
 pub struct FakeCloud {
@@ -61,8 +62,9 @@ impl FakeCloud {
                 page_size: 500,
                 requests: Vec::new(),
                 answer: None,
-                pairing: None,
-                sealed: None,
+                key_id: None,
+                recovery: None,
+                waiting: None,
             })),
             news: Arc::new(watch::channel(()).0),
         };
@@ -135,7 +137,7 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
         "GET /v1/sync" if !state.readable => (402, json!({ "error": "membership_required" })),
         "GET /v1/sync" => {
             let since: i64 = asked("since").unwrap().parse().unwrap();
-            let reset = since > 0 && (since < state.purged || since > state.seq);
+            let reset = since > 0 && (asked("full").is_none() && since < state.purged || since > state.seq);
             let mut all: Vec<&Record> = state
                 .records
                 .values()
@@ -148,6 +150,7 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
             (200, json!({ "reset": reset, "records": all.iter().map(|r| r.json()).collect::<Vec<_>>(), "seq": seq, "more": more }))
         }
         "POST /v1/sync" | "GET /v1/events" if !state.active => (402, json!({ "error": "membership_required" })),
+        "POST /v1/sync" if state.key_id.as_ref().is_some_and(|id| body["keyId"] != **id) => (409, json!({ "error": "key_changed" })),
         "POST /v1/sync" => {
             let mut results = Vec::new();
             for change in body["changes"].as_array().unwrap() {
@@ -171,17 +174,31 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
             let until = state.active.then_some("2099-01-01T00:00:00.000Z");
             let device = json!({ "id": "this", "name": "PC", "platform": "windows", "lastSeenAt": "2026-12-25T00:00:00.000Z", "isThis": true });
             let membership = json!({ "active": state.active, "readable": state.readable, "until": until, "sources": [] });
-            (200, json!({ "accountId": "account", "keyId": null, "membership": membership, "devices": [device] }))
+            (200, json!({ "accountId": "account", "keyId": state.key_id, "membership": membership, "devices": [device] }))
         }
         "DELETE /v1/devices/this" => (200, json!({})),
-        "POST /v1/pairings" => {
-            state.pairing = Some(body.clone());
-            // As seen by a computer whose clock is wrong.
-            (201, json!({ "id": "pairing", "pollToken": "poll", "expiresAt": "2001-01-01T00:00:00.000Z" }))
+        "POST /v1/session/web" if body["code"] == "code" => (200, json!({ "accountId": "account", "deviceId": "this", "deviceToken": "token", "keyId": state.key_id })),
+        "PUT /v1/key/request" if state.key_id.is_none() => (409, json!({ "error": "no_key" })),
+        "PUT /v1/key/request" => {
+            state.waiting = Some(json!({ "commitment": body["commitment"], "answer": null, "sealed": null }));
+            (200, json!({ "expiresAt": "2001-01-01T00:00:00.000Z" }))
         }
-        "POST /v1/pairings/pairing/claim" => match &state.sealed {
-            Some(sealed) => (200, json!({ "accountId": "account", "deviceId": "this", "deviceToken": "token", "sealed": sealed })),
-            None => (202, json!({})),
+        "GET /v1/key/request" if state.waiting.is_some() => (200, state.waiting.clone().unwrap()),
+        "PUT /v1/key/request/reveal" => match &mut state.waiting {
+            Some(waiting) if !waiting["answer"].is_null() && waiting["publicKey"].is_null() => {
+                (waiting["publicKey"], waiting["number"]) = (body["publicKey"].clone(), body["number"].clone());
+                (204, Value::Null)
+            }
+            _ => (404, json!({ "error": "no_request" })),
+        },
+        "DELETE /v1/key/request" => {
+            state.waiting = None;
+            (204, Value::Null)
+        }
+        "GET /v1/key/request" => (404, json!({ "error": "no_request" })),
+        "GET /v1/key/recovery" => match &state.recovery {
+            Some(recovery) => (200, json!({ "keyId": state.key_id, "recovery": recovery })),
+            None => (404, json!({ "error": "no_key" })),
         },
         _ => (404, json!({ "error": "not_found" })),
     }

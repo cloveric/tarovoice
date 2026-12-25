@@ -1,4 +1,4 @@
-use qingyu_core::{to_base64_url, LexiconEntry, PairingOffer, SyncDevice, SyncPlatform};
+use qingyu_core::{KeyGrant, LexiconEntry};
 use qingyu_platform::{ClipboardMark, MemoryClipboard};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -47,13 +47,51 @@ impl Bench {
         }
     }
 
+    /// Signed in, with the key.
     fn sign_in(&self) {
-        self.member.signed_in(MemberLogin {
+        self.begin(Some(to_base64_url(self.phone.key.bytes())));
+    }
+
+    fn begin(&self, key: Option<String>) {
+        let login = MemberLogin {
             token: "token".into(),
             account_id: "account".into(),
             device_id: "this".into(),
-            key: to_base64_url(self.phone.key.bytes()),
-        });
+            provider: SignInProvider::Google,
+            key,
+        };
+        self.member.0.begin(login, Some(0)).unwrap();
+    }
+
+    /// The account has a key, and the phone knows it.
+    fn has_key(&self) {
+        self.cloud.state().key_id = Some(self.phone.key.id().into());
+    }
+
+    fn step(&self) -> Option<KeyStep> {
+        self.member.view().key_step.clone()
+    }
+
+    fn waiting(&self, field: &str) -> Option<Vec<u8>> {
+        from_base64_url(self.cloud.state().waiting.as_ref()?[field].as_str()?)
+    }
+
+    fn answer(&self, field: &str, value: &str) {
+        self.cloud.state().waiting.as_mut().unwrap()[field] = value.into();
+    }
+
+    /// The phone sees who asks, answers, and shows six digits.
+    async fn phone_answers(&self) -> (KeyGrant, ShownKey) {
+        wait("asked", || self.waiting("commitment").is_some()).await;
+        let grant = KeyGrant::new("account", "this", &self.waiting("commitment").unwrap());
+        assert_eq!(self.step(), Some(KeyStep::Asking));
+        self.answer("answer", &to_base64_url(&grant.answer));
+        wait("shown", || self.waiting("publicKey").is_some()).await;
+        let field = |name| self.waiting(name).unwrap().try_into().unwrap();
+        let shown = ShownKey { public_key: field("publicKey"), number: field("number") };
+        let digits = grant.digits(&shown).unwrap();
+        wait("the same digits", || self.step() == Some(KeyStep::Digits(digits.clone()))).await;
+        (grant, shown)
     }
 
     async fn teach(&mut self, words: &[&str]) {
@@ -255,8 +293,178 @@ async fn copied_text_is_shared_only_when_the_owner_wants_it() {
     wait("no list", || bench.member.view().clips.is_empty()).await;
 }
 
-/// Against a real 清语 Cloud with a phone that lets this computer in: `QINGYU_CLOUD_TEST=http://127.0.0.1:PORT` and see
-/// tarovoice-cloud/test/phone.ts.
+/// What a browser does with an address: it goes where it is sent. Gives back the last answer.
+async fn visit(address: &str) -> String {
+    let mut address = address.to_string();
+    loop {
+        let (host, path) = address.strip_prefix("http://").unwrap().split_once('/').unwrap();
+        let mut stream = tokio::net::TcpStream::connect(host).await.unwrap();
+        stream.write_all(format!("GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        match answer.lines().find_map(|line| line.strip_prefix("location: ")) {
+            Some(next) if answer.starts_with("HTTP/1.1 302") => address = next.into(),
+            _ => return answer,
+        }
+    }
+}
+
+/// Starts to sign in. Gives back where the browser has to go with its answer, and the secret that has to come along.
+fn open_browser(member: &MemberAccount) -> (String, String) {
+    let mut page = String::new();
+    member.sign_in(SignInProvider::Google, |address| {
+        page = address.into();
+        Ok(())
+    });
+    let value = |name: &str| page.split(['?', '&']).find_map(|part| part.strip_prefix(name)).unwrap().to_string();
+    (value("redirect=").replace("%3A", ":").replace("%2F", "/"), value("state="))
+}
+
+async fn is_closed(redirect: &str) {
+    let host = redirect.trim_start_matches("http://").trim_end_matches("/signed-in").to_string();
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(&host).await.is_err() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("still listening");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_browser_and_then_the_phone() {
+    let mut bench = Bench::new().await;
+    bench.has_key();
+    bench.teach(&["云栖木"]).await;
+    let (redirect, state) = open_browser(&bench.member);
+    assert_eq!(bench.member.view().phase, MemberPhase::SigningIn);
+    // Browsers open connections they do not use.
+    let host = redirect.trim_start_matches("http://").trim_end_matches("/signed-in").to_string();
+    let _idle = tokio::net::TcpStream::connect(&host).await.unwrap();
+    for wrong in [format!("{redirect}?code=code&state=other"), format!("{redirect}/x?code=code&state={state}"), format!("http://{host}/favicon.ico")] {
+        assert!(visit(&wrong).await.starts_with("HTTP/1.1 404"));
+    }
+    assert_eq!(bench.member.view().phase, MemberPhase::SigningIn);
+    let page = visit(&format!("{redirect}?code=code&state={state}")).await;
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("已登录") && !page.contains(&state), "{page}");
+    assert_eq!(bench.member.view().phase, MemberPhase::SignedIn);
+    is_closed(&redirect).await;
+
+    let (grant, shown) = bench.phone_answers().await;
+    assert!(bench.asked("GET /v1/sync") == 1 && bench.asked("GET /v1/events") == 0, "only the phone reads before the key is here");
+    bench.answer("keyId", bench.phone.key.id());
+    bench.answer("sealed", &to_base64_url(&grant.seal(&bench.phone.key, &shown).unwrap()));
+    wait("the words", || bench.knows("云栖木")).await;
+    assert!(bench.step().is_none() && bench.cloud.state().waiting.is_none());
+    assert!(bench.vault.read().unwrap().contains(&to_base64_url(bench.phone.key.bytes())));
+    assert_eq!((bench.asked("PUT /v1/key/request"), bench.asked("PUT /v1/key/request/reveal")), (1, 1));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_that_comes_to_nothing() {
+    let bench = Bench::new().await;
+    let (redirect, _) = open_browser(&bench.member);
+    bench.member.cancel_sign_in();
+    assert_eq!(bench.member.view().phase, MemberPhase::SignedOut);
+    is_closed(&redirect).await;
+
+    for (error, problem) in [("cancelled", None), ("failed", Some(MemberProblem::SignInFailed))] {
+        let (redirect, state) = open_browser(&bench.member);
+        assert!(visit(&format!("{redirect}?error={error}&state={state}")).await.contains("没有登录成功"));
+        wait("over", || bench.member.view().phase == MemberPhase::SignedOut).await;
+        assert_eq!(bench.member.view().problem, problem);
+    }
+    // The server does not take the code.
+    let (redirect, state) = open_browser(&bench.member);
+    assert!(visit(&format!("{redirect}?code=old&state={state}")).await.contains("没有登录成功"));
+    wait("over", || bench.member.view().problem == Some(MemberProblem::SignInFailed)).await;
+    assert!(bench.vault.read().is_none());
+
+    bench.member.sign_in(SignInProvider::Apple, |_| Err("no browser".into()));
+    assert_eq!((bench.member.view().phase.clone(), bench.member.view().problem.clone()), (MemberPhase::SignedOut, Some(MemberProblem::SignInFailed)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_has_a_key_yet() {
+    let bench = Bench::new().await;
+    bench.begin(None);
+    wait("told", || bench.step() == Some(KeyStep::NobodyHasOne)).await;
+    bench.has_key();
+    wait("asked", || bench.step() == Some(KeyStep::Asking)).await;
+    // Ten minutes later the server knows nothing of it any more.
+    bench.cloud.state().waiting = None;
+    wait("over", || bench.step() == Some(KeyStep::Idle)).await;
+    let asked = bench.asked("PUT /v1/key/request");
+    bench.member.refresh();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(bench.asked("PUT /v1/key/request"), asked, "now the owner has to press the button");
+    bench.member.ask_for_key();
+    bench.phone_answers().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_start_does_not_ask_the_phone() {
+    let mut bench = Bench::new().await;
+    bench.has_key();
+    bench.begin(None);
+    bench.member.stop();
+    bench.cloud.state().requests.clear();
+    bench.member = account(&bench.store, &bench.cloud.base, &bench.vault, &bench.clipboard);
+    bench.member.start();
+    wait("signed in", || bench.member.view().is_active()).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!((bench.step(), bench.asked("PUT /v1/key/request")), (Some(KeyStep::Idle), 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_between_the_two_devices() {
+    let bench = Bench::new().await;
+    bench.has_key();
+    bench.begin(None);
+    let (grant, shown) = bench.phone_answers().await;
+    bench.answer("keyId", bench.phone.key.id());
+    bench.answer("sealed", &to_base64_url(&grant.seal(&AccountKey::generate(), &shown).unwrap()));
+    wait("refused", || bench.member.view().problem == Some(MemberProblem::Outdated)).await;
+    assert_eq!(bench.step(), Some(KeyStep::Idle));
+    wait("ended", || bench.cloud.state().waiting.is_none()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_recovery_code_instead_of_the_phone() {
+    let mut bench = Bench::new().await;
+    bench.has_key();
+    bench.teach(&["云栖木"]).await;
+    let code = AccountKey::new_recovery_code();
+    bench.cloud.state().recovery = Some(to_base64_url(&bench.phone.key.wrapped(&code).unwrap()));
+    bench.begin(None);
+    bench.phone_answers().await;
+    for wrong in ["清语", "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"] {
+        bench.member.use_recovery_code(wrong);
+        wait("wrong", || bench.member.view().recovery == Some(RecoveryCheck::WrongCode)).await;
+    }
+    bench.member.use_recovery_code(&format!(" {} ", code.to_lowercase()));
+    wait("the words", || bench.knows("云栖木")).await;
+    assert!(bench.step().is_none() && bench.member.view().recovery.is_none() && bench.cloud.state().waiting.is_none());
+}
+
+/// All devices were lost, and the owner began again on a new phone.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_key_on_the_phone() {
+    let mut bench = Bench::new().await;
+    bench.has_key();
+    bench.teach(&["云栖木"]).await;
+    bench.sign_in();
+    wait("in step", || bench.knows("云栖木")).await;
+    wait("quiet", || !bench.member.view().syncing).await;
+    bench.cloud.state().key_id = Some("another".into());
+    lock(&bench.store).upsert_entry(LexiconEntry::new("TaroBird"));
+    bench.member.sync_soon();
+    bench.phone_answers().await;
+    assert!(bench.knows("云栖木") && bench.knows("TaroBird") && bench.member.view().last_sync.is_none());
+    assert!(!bench.vault.read().unwrap().contains(&to_base64_url(bench.phone.key.bytes())));
+}
+
+/// Against a real 清语 Cloud with a phone: `QINGYU_CLOUD_TEST=http://127.0.0.1:PORT` and see tarovoice-cloud/test/phone.ts.
 #[tokio::test(flavor = "multi_thread")]
 async fn live_from_signing_in_to_being_removed() {
     let Ok(server) = std::env::var("QINGYU_CLOUD_TEST") else { return };
@@ -278,27 +486,32 @@ async fn live_from_signing_in_to_being_removed() {
     let (clipboard, vault) = (Arc::new(MemoryClipboard::default()), MemberVault::memory());
     let member = MemberAccount::new(store.clone(), Handle::current(), Some(server.clone()), vault.clone(), Some(clipboard.clone()), || {});
 
-    let client = CloudClient::new(&server).unwrap();
-    let offer = PairingOffer::new(SyncDevice::new("Windows PC", SyncPlatform::Windows));
-    let pairing = client.start_pairing(&offer.request().unwrap()).await.unwrap();
-    assert!(client.claim(&pairing).await.unwrap().is_none());
-    phone("allow", &offer.code).await;
-    let claim = client.claim(&pairing).await.unwrap().unwrap();
-    let key = offer.receive(&from_base64_url(&claim.sealed).unwrap(), &claim.account_id).unwrap();
-    member.signed_in(MemberLogin {
-        token: claim.device_token,
-        account_id: claim.account_id,
-        device_id: claim.device_id,
-        key: to_base64_url(key.bytes()),
+    let mut page = String::new();
+    member.sign_in(SignInProvider::Apple, |address| {
+        page = address.into();
+        Ok(())
     });
+    assert!(visit(&page).await.contains("已登录"));
     wait("signed in", || member.view().member.is_some()).await;
     tokio::time::sleep(Duration::from_secs(5)).await;
     let view = member.view();
-    assert!(!view.is_active() && view.problem.is_none() && view.last_sync.is_none(), "nothing is shared without a membership");
+    assert!(!view.is_active() && view.problem.is_none() && view.key_step == Some(KeyStep::Idle), "nothing to ask for without a membership");
 
     phone("subscribe", "").await;
     member.refresh();
-    wait("a membership", || member.view().is_active() && member.view().last_sync.is_some()).await;
+    let mut answer = String::new();
+    for _ in 0..40 {
+        answer = phone("asked", "").await;
+        if answer.contains("digits") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    wait("six digits", || matches!(member.view().key_step, Some(KeyStep::Digits(_)))).await;
+    let Some(KeyStep::Digits(digits)) = member.view().key_step.clone() else { unreachable!() };
+    assert!(answer.contains(&format!("\"digits\":\"{digits}\"")), "{digits} {answer}");
+    phone("allow", "").await;
+    wait("the key", || member.view().key_step.is_none() && member.view().last_sync.is_some()).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 
     let began = Instant::now();

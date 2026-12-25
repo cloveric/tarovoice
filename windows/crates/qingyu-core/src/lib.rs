@@ -34,7 +34,7 @@ pub use cloud_asr::{
     MAX_AUDIO_BYTES,
 };
 pub use cloud_client::{
-    CloudClient, CloudDevice, CloudEvents, CloudFailure, CloudMember, CloudMembership, CloudMembershipSource, Pairing, PairingClaim,
+    CloudClient, CloudDevice, CloudEvents, CloudFailure, CloudMember, CloudMembership, CloudMembershipSource, CloudLogin, KeyAnswer,
 };
 pub use common_words::{CommonWords, WordKind};
 pub use diff::{merging_toggle, DiffSegment, DiffSegmentKind, TextDiff};
@@ -92,7 +92,8 @@ pub use store::{
 };
 pub use sync_engine::{CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
 pub use sync_keys::{
-    from_base64_url, to_base64_url, AccountKey, PairingOffer, PairingRequest, SyncCollection, SyncDevice, SyncError, SyncPlatform,
+    from_base64_url, to_base64_url, AccountKey, KeyGrant, KeyRequest, ShownKey, SignInProvider, SyncCollection, SyncDevice, SyncError,
+    SyncPlatform, WebSignIn, WebSignInFailure,
 };
 pub use dictation_action::{DictationAction, DictationShortcut, TranslationLanguage};
 pub use update_check::{

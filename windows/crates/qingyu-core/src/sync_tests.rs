@@ -26,11 +26,14 @@ struct Vectors {
     received: String,
     sealed: String,
     account_id: String,
-    lookup: String,
+    device_id: String,
+    private_key: String,
+    number: String,
+    answer: String,
     public_key: String,
-    mark: String,
+    commitment: String,
+    digits: String,
     decrypted: Value,
-    about: SyncDevice,
 }
 
 #[derive(Deserialize, PartialEq, Debug)]
@@ -51,10 +54,13 @@ fn every_device_encrypts_the_same_way() {
     assert_eq!(serde_json::from_slice::<Value>(&text).unwrap(), v.decrypted);
     assert!(key.decrypt(&bytes(&v.blob), SyncCollection::Clipboard, &v.record_id).is_err());
     assert_eq!(AccountKey::unwrapped(&bytes(&v.wrapped), "abcd efgh jkmn pqrs tvwx yzoi 2345").unwrap().id(), v.recovered);
-    let offer = PairingOffer::with_secrets(v.about.clone(), "ABCD-EFGH-JKMN".into(), Sha256::digest(b"device").into());
-    assert_eq!(offer.request().unwrap(), PairingRequest { lookup: v.lookup, public_key: v.public_key, mac: v.mark, device: v.about });
-    assert_eq!(offer.receive(&bytes(&v.sealed), &v.account_id).unwrap().id(), v.received);
-    assert!(offer.receive(&bytes(&v.sealed), &Uuid::new_v4().to_string()).is_err());
+    let secret = |text: &str| bytes(text).try_into().unwrap();
+    let mut request = KeyRequest::with_secrets(&v.account_id, &v.device_id, secret(&v.private_key), secret(&v.number));
+    assert_eq!(to_base64_url(&request.commitment()), v.commitment);
+    let (shown, digits) = request.reveal(&bytes(&v.answer)).unwrap();
+    assert_eq!([to_base64_url(&shown.public_key), to_base64_url(&shown.number), digits], [v.public_key, v.number, v.digits]);
+    assert_eq!(request.receive(&bytes(&v.sealed)).unwrap().id(), v.received);
+    assert!(request.reveal(&bytes(&v.answer)).is_err(), "only once");
 }
 
 #[test]
@@ -76,25 +82,45 @@ fn what_one_device_wraps_another_opens() {
 }
 
 #[test]
-fn a_phone_lets_a_computer_in_and_nobody_else() {
+fn the_phone_hands_the_key_over_and_nobody_comes_between() {
     let key = AccountKey::generate();
-    let offer = PairingOffer::new(SyncDevice::new("书房的电脑", SyncPlatform::Windows));
-    assert_eq!(offer.code.len(), 14);
-    assert_eq!(offer.link().len(), "tarovoice://pair/".len() + 12);
-    let request = offer.request().unwrap();
-    let sealed = PairingOffer::let_in(&request, &offer.code.to_lowercase(), &key, "a").unwrap();
-    assert_eq!(offer.receive(&sealed, "a").unwrap(), key);
-    let mut swapped = request.clone();
-    swapped.public_key = PairingOffer::new(offer.device.clone()).request().unwrap().public_key;
-    assert_eq!(PairingOffer::let_in(&swapped, &offer.code, &key, "a"), Err(SyncError::NotTheDevice));
-    let mut renamed = request;
-    renamed.device.name = "iPhone".into();
-    assert_eq!(PairingOffer::let_in(&renamed, &offer.code, &key, "a"), Err(SyncError::NotTheDevice));
-    assert_eq!(PairingOffer::lookup("清语"), Err(SyncError::NotACode));
+    let mut computer = KeyRequest::new("a", "d");
+    let phone = KeyGrant::new("a", "d", &computer.commitment());
+    assert!(computer.receive(&[0; 80]).is_err(), "nothing before the answer");
+    let (shown, digits) = computer.reveal(&phone.answer).unwrap();
+    assert_eq!(digits.len(), 6);
+    assert_eq!(phone.digits(&shown).unwrap(), digits);
+    assert_eq!(computer.receive(&phone.seal(&key, &shown).unwrap()).unwrap(), key);
+    // Another public key than the one it bound itself to.
+    let theirs = KeyRequest::new("a", "d").reveal(&phone.answer).unwrap().0;
+    assert_eq!(phone.seal(&key, &theirs), Err(SyncError::NotTheDevice));
+    // Somebody in between answers the computer himself: the digits differ.
+    assert_ne!(KeyRequest::new("a", "d").reveal(&[1; 32]).unwrap().1, digits);
+    assert_eq!(AccountKey::unwrapped(&[], "清语"), Err(SyncError::NotACode));
     let name = |name: &str| SyncDevice::new(name, SyncPlatform::Windows).name;
     assert_eq!(name(&"长👩‍👩‍👧".repeat(20)).encode_utf16().count(), 55);
     assert_eq!(name(" \n"), "windows");
     assert_eq!(name(" 书房\n的 "), "书房的");
+}
+
+#[test]
+fn the_browser_brings_the_code_back() {
+    let web = WebSignIn::new(SignInProvider::Google, "http://127.0.0.1:50000/signed-in".into());
+    let page = web.page(&"https://cloud.example/".parse().unwrap());
+    let asked: std::collections::HashMap<_, _> = page.query_pairs().into_owned().collect();
+    assert_eq!((page.path(), asked["provider"].as_str(), &asked["redirect"]), ("/v1/login", "google", &web.redirect));
+    assert_eq!(asked["challenge"], to_base64_url(&Sha256::digest(&web.verifier)));
+    assert!(!page.as_str().contains(&web.verifier));
+    let state = &asked["state"];
+    assert_eq!(web.code(&format!("{}?code=a%2Db&state={state}", web.redirect)).unwrap(), "a-b");
+    for (address, failure) in [
+        (format!("{}?code=abc&state=other", web.redirect), WebSignInFailure::SomebodyElse),
+        (format!("{}x?code=abc&state={state}", web.redirect), WebSignInFailure::SomebodyElse),
+        (format!("{}?error=cancelled&state={state}", web.redirect), WebSignInFailure::Cancelled),
+        (format!("{}?error=expired&state={state}", web.redirect), WebSignInFailure::Failed),
+    ] {
+        assert_eq!(web.code(&address), Err(failure));
+    }
 }
 
 #[test]
@@ -549,9 +575,9 @@ async fn unknown_things_are_left_alone() {
     assert_eq!(cloud.state().records[&name].seq, 1);
 }
 
-/// The server only sends the start again when a page ends before the last deletion it forgot.
+/// A page of a full download may end before the last deletion that the server forgot. That is no reason to start again.
 #[tokio::test]
-async fn a_download_that_starts_again_and_again_is_given_up() {
+async fn a_long_download_with_forgotten_deletions_gets_to_its_end() {
     let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
     let (mut pc, mut phone) = (Device::new("PC", &cloud, &key), Device::new("iPhone", &cloud, &key));
     for term in ["甲", "乙", "丙"] {
@@ -563,8 +589,9 @@ async fn a_download_that_starts_again_and_again_is_given_up() {
         (state.purged, state.page_size) = (state.seq, 1);
         state.requests.clear();
     }
-    assert!(phone.run(true, true).await.is_err());
-    assert_eq!(cloud.count("GET /v1/sync"), 2);
+    phone.sync().await;
+    assert_eq!(phone.terms(), sorted(&["甲", "乙", "丙"]));
+    assert_eq!(cloud.count("GET /v1/sync"), 3);
 }
 
 /// The name decides which record a word has. It has to be the one that the Mac and the iPhone get.

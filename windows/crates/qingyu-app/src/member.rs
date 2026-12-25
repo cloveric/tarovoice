@@ -1,12 +1,14 @@
 use std::fs;
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use qingyu_core::{
-    from_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudSession, LexiconStore, SharedClip,
-    SyncEngine, SyncError, SyncHalt, SyncOutcome,
+    from_base64_url, to_base64_url, AccountKey, CloudClient, CloudFailure, CloudMember, CloudSession, KeyRequest, LexiconStore,
+    ShownKey, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform, WebSignIn,
+    WebSignInFailure,
 };
 use qingyu_platform::{computer_name, Clipboard, ClipboardWatch, MemberVault};
 use serde::{Deserialize, Serialize};
@@ -14,22 +16,47 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
+use crate::browser;
+
 const SERVER: &str = "https://tarovoice.896686.xyz";
 const MARKER_FILE: &str = "member";
+/// The page says that it is on the screen each time it is drawn.
+const PAGE_IS_OPEN: Duration = Duration::from_secs(10);
 /// What this computer needs to stay signed in.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct MemberLogin {
     pub token: String,
     pub account_id: String,
     pub device_id: String,
-    pub key: String,
+    pub provider: SignInProvider,
+    /// `None` until another device or the recovery code gave it. Without it the membership shows, and nothing is shared.
+    pub key: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum MemberPhase {
     #[default]
     SignedOut,
+    SigningIn,
     SignedIn,
+}
+
+/// How far this computer is with getting the key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyStep {
+    Idle,
+    Asking,
+    /// The owner compares them with the ones on the phone.
+    Digits(String),
+    /// 清语 was never opened with this account on a phone.
+    NobodyHasOne,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoveryCheck {
+    Checking,
+    WrongCode,
+    Offline,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +64,7 @@ pub enum MemberProblem {
     Offline,
     /// The other side is not what it says it is, or a newer version.
     Outdated,
+    SignInFailed,
     SignedOutElsewhere,
     NoCredentials,
     Unreadable,
@@ -60,6 +88,11 @@ impl From<SyncError> for MemberProblem {
 #[derive(Clone, Debug, Default)]
 pub struct MemberView {
     pub phase: MemberPhase,
+    pub provider: Option<SignInProvider>,
+    /// `None`: this computer has the key.
+    pub key_step: Option<KeyStep>,
+    /// What came of the recovery code that was typed.
+    pub recovery: Option<RecoveryCheck>,
     pub member: Option<CloudMember>,
     pub problem: Option<MemberProblem>,
     pub syncing: bool,
@@ -91,18 +124,30 @@ struct Turn {
     again: bool,
 }
 
-/// From signing in to signing out.
+/// From signing in, or getting the key, to signing out.
 struct Session {
     login: MemberLogin,
+    client: CloudClient,
+    shared: Option<Shared>,
+    turn: Mutex<Turn>,
+}
+
+/// What the key opens.
+struct Shared {
     cloud: CloudSession,
     engine: tokio::sync::Mutex<SyncEngine>,
-    turn: Mutex<Turn>,
 }
 
 #[derive(Default)]
 struct State {
     view: Arc<MemberView>,
     session: Option<Arc<Session>>,
+    /// Counts the attempts to sign in, so that one that was cancelled does not succeed any more.
+    attempt: u64,
+    signing_in: Option<JoinHandle<()>>,
+    /// Right after signing in nobody has to press anything more on this computer.
+    asks_by_itself: bool,
+    asking: Option<JoinHandle<()>>,
     listening: Option<JoinHandle<()>>,
     waiting: Option<JoinHandle<()>>,
 }
@@ -122,6 +167,8 @@ struct Inner {
     state: Mutex<State>,
     /// A membership that just began ends the pause before the server is asked again.
     began: Notify,
+    page_seen: Mutex<Option<Instant>>,
+    page_opened: Notify,
 }
 
 /// The owner's 清语 account on this computer. A membership is bought in the phone version; here it is only used.
@@ -181,6 +228,8 @@ impl MemberAccount {
             pause,
             state: Mutex::default(),
             began: Notify::new(),
+            page_seen: Mutex::default(),
+            page_opened: Notify::new(),
         }))
     }
 
@@ -194,7 +243,7 @@ impl MemberAccount {
             let inner = self.0.clone();
             self.0.runtime.spawn_blocking(move || {
                 let login = inner.vault.read().and_then(|login| serde_json::from_str(&login).ok());
-                let begun = login.ok_or(MemberProblem::NoCredentials).and_then(|login| inner.begin(login, false));
+                let begun = login.ok_or(MemberProblem::NoCredentials).and_then(|login| inner.begin(login, None));
                 if let Err(problem) = begun {
                     inner.update(|view| view.problem = Some(problem));
                 }
@@ -208,11 +257,80 @@ impl MemberAccount {
 
     // MARK: Signing in and out
 
-    /// The end of signing in, whichever way the owner did it. The network is asked only afterwards.
-    #[cfg_attr(not(test), expect(dead_code, reason = "signing in with the browser is still being built"))]
-    pub fn signed_in(&self, login: MemberLogin) {
-        if let Err(problem) = self.0.begin(login, true) {
-            self.0.update(|view| view.problem = Some(problem));
+    /// `open` shows a page in the browser of the system. It gets a secret, so nobody writes the address down.
+    pub fn sign_in(&self, provider: SignInProvider, open: impl FnOnce(&str) -> Result<(), String>) {
+        let inner = &self.0;
+        if inner.session().is_some() {
+            return;
+        }
+        // Without the lock: opening the browser can take a moment.
+        let begun = inner.client().ok_or(MemberProblem::Offline).and_then(|client| {
+            let failed = |_| MemberProblem::SignInFailed;
+            let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(failed)?;
+            listener.set_nonblocking(true).map_err(failed)?;
+            let port = listener.local_addr().map_err(failed)?.port();
+            let web = WebSignIn::new(provider, format!("http://127.0.0.1:{port}/signed-in"));
+            open(&client.sign_in_page(&web)).map_err(|_| MemberProblem::SignInFailed)?;
+            Ok((listener, web))
+        });
+        let mut state = lock(&inner.state);
+        let (listener, web) = match begun {
+            Ok(begun) => begun,
+            Err(problem) => return Arc::make_mut(&mut state.view).problem = Some(problem),
+        };
+        state.attempt += 1;
+        state.view = Arc::new(MemberView { phase: MemberPhase::SigningIn, ..MemberView::default() });
+        let task = inner.runtime.spawn(inner.clone().wait_for_browser(state.attempt, listener, web));
+        if let Some(before) = state.signing_in.replace(task) {
+            before.abort();
+        }
+    }
+
+    pub fn cancel_sign_in(&self) {
+        let mut state = lock(&self.0.state);
+        state.attempt += 1;
+        if let Some(task) = state.signing_in.take() {
+            task.abort();
+        }
+        if state.session.is_none() {
+            state.view = Arc::default();
+        }
+    }
+
+    // MARK: Getting the key
+
+    /// Asks the owner's other devices, and waits for ten minutes at most.
+    pub fn ask_for_key(&self) {
+        if let Some(session) = self.0.session() {
+            self.0.ask_for_key(&session);
+        }
+    }
+
+    pub fn use_recovery_code(&self, code: &str) {
+        let Some(session) = self.0.session().filter(|session| session.shared.is_none()) else { return };
+        let (inner, code) = (self.0.clone(), code.to_string());
+        inner.update(|view| view.recovery = Some(RecoveryCheck::Checking));
+        self.0.runtime.spawn(async move {
+            let key = match session.client.recovery(&session.login.token).await {
+                Ok(wrapped) => AccountKey::unwrapped(&wrapped, &code).map_err(|_| RecoveryCheck::WrongCode),
+                Err(failure) if failure.status == 401 => return inner.show(&session, failure),
+                Err(_) => Err(RecoveryCheck::Offline),
+            };
+            match key {
+                Ok(key) => {
+                    let _ = session.client.end_key_request(&session.login.token).await;
+                    inner.use_key(&session, Some(&key));
+                }
+                Err(failure) => inner.update_in(&session, |view| view.recovery = Some(failure)),
+            }
+        });
+    }
+
+    /// The page is on the screen.
+    pub fn page_is_open(&self) {
+        let before = lock(&self.0.page_seen).replace(Instant::now());
+        if before.is_none_or(|before| before.elapsed() > PAGE_IS_OPEN) {
+            self.0.page_opened.notify_one();
         }
     }
 
@@ -228,7 +346,7 @@ impl MemberAccount {
         let Some(session) = self.0.session() else { return };
         let (inner, id) = (self.0.clone(), id.to_string());
         self.0.runtime.spawn(async move {
-            if let Err(failure) = session.cloud.client.remove_device(&id, &session.login.token).await {
+            if let Err(failure) = session.client.remove_device(&id, &session.login.token).await {
                 inner.failed(&session, failure).await;
             }
             inner.refresh(&session).await;
@@ -283,7 +401,8 @@ impl MemberAccount {
         let (inner, id) = (self.0.clone(), clip.id.clone());
         self.0.update(|view| view.clips.retain(|other| other.id != id));
         self.0.runtime.spawn(async move {
-            if let Err(failure) = session.cloud.remove(&id).await {
+            let Some(shared) = &session.shared else { return };
+            if let Err(failure) = shared.cloud.remove(&id).await {
                 inner.failed(&session, failure).await;
             }
         });
@@ -341,47 +460,235 @@ impl Inner {
 
     // MARK: Signing in and out
 
-    /// `new`: signed in just now, so it has to be kept.
-    fn begin(self: &Arc<Self>, login: MemberLogin, new: bool) -> Result<(), MemberProblem> {
-        let key = from_base64_url(&login.key).ok_or(MemberProblem::Outdated)?;
-        let cloud = CloudSession {
-            client: self.client().ok_or(MemberProblem::Offline)?.clone(),
-            token: login.token.clone(),
-            key: AccountKey::from_bytes(&key)?,
-            device: computer_name().unwrap_or_else(|| "Windows PC".into()),
+    async fn wait_for_browser(self: Arc<Self>, attempt: u64, listener: TcpListener, web: WebSignIn) {
+        let answer = async {
+            let listener = tokio::net::TcpListener::from_std(listener).ok()?;
+            tokio::time::timeout(Duration::from_secs(300), browser::answer(listener, &web)).await.ok()
         };
-        let engine = tokio::sync::Mutex::new(SyncEngine::new(cloud.clone(), &login.account_id, self.store.clone()));
-        let wishes = Wishes { all_clips: true, ..Wishes::default() };
-        let text = serde_json::to_string(&login).expect("a login is plain JSON");
-        let session = Arc::new(Session { login, cloud, engine, turn: Mutex::new(Turn { wishes, ..Turn::default() }) });
+        match answer.await {
+            Some((Ok(code), browser)) => {
+                // Cancelling does not stop this part, so that no login is left behind on the server.
+                let inner = self.clone();
+                self.runtime.spawn(async move {
+                    let signed_in = inner.finish(attempt, &web, &code).await;
+                    browser.say(signed_in.is_ok()).await;
+                    if let Err(problem) = signed_in {
+                        inner.give_up(attempt, Some(problem));
+                    }
+                });
+            }
+            Some((Err(failure), browser)) => {
+                self.give_up(attempt, (failure != WebSignInFailure::Cancelled).then_some(MemberProblem::SignInFailed));
+                browser.say(false).await;
+            }
+            None => self.give_up(attempt, Some(MemberProblem::SignInFailed)),
+        }
+    }
+
+    fn give_up(&self, attempt: u64, problem: Option<MemberProblem>) {
         let mut state = lock(&self.state);
-        if state.session.is_some() {
+        if state.attempt == attempt && state.session.is_none() {
+            state.view = Arc::new(MemberView { problem, ..MemberView::default() });
+            drop(state);
+            (self.wake)();
+        }
+    }
+
+    async fn finish(self: &Arc<Self>, attempt: u64, web: &WebSignIn, code: &str) -> Result<(), MemberProblem> {
+        let client = self.client().ok_or(MemberProblem::Offline)?;
+        let device = SyncDevice::new(&device_name(), SyncPlatform::Windows);
+        let login = client.sign_in(web, code, &device).await.map_err(|failure| match failure.status {
+            0 => MemberProblem::Offline,
+            _ => MemberProblem::SignInFailed,
+        })?;
+        let login = MemberLogin {
+            token: login.device_token,
+            account_id: login.account_id,
+            device_id: login.device_id,
+            provider: web.provider,
+            key: None,
+        };
+        self.begin(login, Some(attempt))
+    }
+
+    fn keep(&self, login: &MemberLogin) -> Result<(), MemberProblem> {
+        let text = serde_json::to_string(login).expect("a login is plain JSON");
+        self.vault.save(&text).and_then(|()| fs::write(&self.marker, []).map_err(|e| e.to_string())).map_err(|_| MemberProblem::NoCredentials)
+    }
+
+    /// `attempt`: signed in just now, so it has to be kept.
+    fn begin(self: &Arc<Self>, login: MemberLogin, attempt: Option<u64>) -> Result<(), MemberProblem> {
+        let session = self.new_session(login)?;
+        let mut state = lock(&self.state);
+        if state.session.is_some() || attempt.is_some_and(|attempt| attempt != state.attempt) {
+            if attempt.is_some() {
+                self.give_back(&session);
+            }
             return Ok(());
         }
-        if new {
-            let kept = self.vault.save(&text).and_then(|()| fs::write(&self.marker, []).map_err(|e| e.to_string()));
-            if kept.is_err() {
+        if attempt.is_some() {
+            if let Err(problem) = self.keep(&session.login) {
                 self.give_back(&session);
-                return Err(MemberProblem::NoCredentials);
+                return Err(problem);
             }
+            state.asks_by_itself = true;
         }
-        state.session = Some(session.clone());
-        state.view = Arc::new(MemberView { phase: MemberPhase::SignedIn, ..MemberView::default() });
-        let inner = self.clone();
-        state.listening = Some(self.runtime.spawn(async move { inner.listen(&session).await }));
+        state.view = Arc::new(MemberView { phase: MemberPhase::SignedIn, provider: Some(session.login.provider), ..MemberView::default() });
+        self.follow(&mut state, session);
         drop(state);
         (self.wake)();
         Ok(())
     }
 
+    fn new_session(&self, login: MemberLogin) -> Result<Arc<Session>, MemberProblem> {
+        let client = self.client().ok_or(MemberProblem::Offline)?.clone();
+        let shared = login.key.as_ref().map(|key| {
+            let cloud = CloudSession {
+                client: client.clone(),
+                token: login.token.clone(),
+                key: AccountKey::from_bytes(&from_base64_url(key).ok_or(MemberProblem::Outdated)?)?,
+                device: device_name(),
+            };
+            let engine = tokio::sync::Mutex::new(SyncEngine::new(cloud.clone(), &login.account_id, self.store.clone()));
+            Ok::<_, MemberProblem>(Shared { cloud, engine })
+        });
+        let wishes = Wishes { all_clips: true, ..Wishes::default() };
+        Ok(Arc::new(Session { shared: shared.transpose()?, login, client, turn: Mutex::new(Turn { wishes, ..Turn::default() }) }))
+    }
+
+    fn follow(self: &Arc<Self>, state: &mut State, session: Arc<Session>) {
+        let view = Arc::make_mut(&mut state.view);
+        (view.key_step, view.recovery) = (session.shared.is_none().then_some(KeyStep::Idle), None);
+        state.session = Some(session.clone());
+        let inner = self.clone();
+        let listening = self.runtime.spawn(async move { inner.listen(&session).await });
+        if let Some(before) = state.listening.replace(listening) {
+            before.abort();
+        }
+    }
+
     /// Takes this computer off the owner's list of devices.
     fn give_back(&self, session: &Arc<Session>) {
         let session = session.clone();
-        self.runtime.spawn(async move { session.cloud.client.remove_device(&session.login.device_id, &session.login.token).await });
+        self.runtime.spawn(async move { session.client.remove_device(&session.login.device_id, &session.login.token).await });
+    }
+
+    // MARK: Getting the key
+
+    fn ask_for_key(self: &Arc<Self>, session: &Arc<Session>) {
+        let mut state = lock(&self.state);
+        if session.shared.is_some() || !state.session.as_ref().is_some_and(|now| Arc::ptr_eq(now, session)) {
+            return;
+        }
+        state.asks_by_itself = false;
+        let view = Arc::make_mut(&mut state.view);
+        (view.key_step, view.problem) = (Some(KeyStep::Asking), None);
+        let (inner, session) = (self.clone(), session.clone());
+        let asking = self.runtime.spawn(async move {
+            match inner.wait_for_key(&session).await {
+                Ok(Some(key)) => inner.use_key(&session, Some(&key)),
+                Ok(None) => inner.update_in(&session, |view| view.key_step = Some(KeyStep::Idle)),
+                Err(refused) => {
+                    inner.update_in(&session, |view| view.key_step = Some(KeyStep::Idle));
+                    match refused {
+                        Refused::ByCloud(failure) => inner.show(&session, failure),
+                        Refused::ByUs(error) => inner.update_in(&session, |view| view.problem = Some(error.into())),
+                    }
+                    let _ = session.client.end_key_request(&session.login.token).await;
+                }
+            }
+        });
+        if let Some(before) = state.asking.replace(asking) {
+            before.abort();
+        }
+        drop(state);
+        (self.wake)();
+    }
+
+    async fn wait_for_key(&self, session: &Arc<Session>) -> Result<Option<AccountKey>, Refused> {
+        let (client, login) = (&session.client, &session.login);
+        let step = |step| self.update_in(session, |view| view.key_step = Some(step));
+        let mut request = KeyRequest::new(&login.account_id, &login.device_id);
+        let short = self.pause * 5 / 2;
+        let mut pause = short;
+        while let Err(failure) = client.request_key(&request.commitment(), &login.token).await {
+            if failure.code == "no_key" {
+                step(KeyStep::NobodyHasOne);
+            } else if !may_pass(&failure) {
+                return Err(failure.into());
+            }
+            let opened = tokio::time::timeout(pause, self.page_opened.notified()).await.is_ok();
+            let open = opened || lock(&self.page_seen).is_some_and(|seen| seen.elapsed() < PAGE_IS_OPEN);
+            pause = if open { short } else { (pause * 6 / 5).min(Duration::from_secs(60)) };
+        }
+        step(KeyStep::Asking);
+        let (mut shown, mut arrived): (Option<ShownKey>, bool) = (None, false);
+        loop {
+            tokio::time::sleep(self.pause).await;
+            let answer = match client.key_answer(&login.token).await {
+                Ok(Some(answer)) => answer,
+                Ok(None) => return Ok(None),
+                Err(failure) if may_pass(&failure) => continue,
+                Err(failure) => return Err(failure.into()),
+            };
+            if let Some(sealed) = answer.sealed {
+                let key = request.receive(&from_base64_url(&sealed).ok_or(SyncError::UnknownFormat)?)?;
+                if answer.key_id.as_deref() != Some(key.id()) {
+                    return Err(SyncError::NotTheDevice.into());
+                }
+                let _ = client.end_key_request(&login.token).await;
+                return Ok(Some(key));
+            }
+            if let (None, Some(number)) = (&shown, answer.answer) {
+                let (own, digits) = request.reveal(&from_base64_url(&number).ok_or(SyncError::UnknownFormat)?)?;
+                shown = Some(own);
+                step(KeyStep::Digits(digits));
+            }
+            if let Some(own) = shown.as_ref().filter(|_| !arrived) {
+                match client.reveal(own, &login.token).await {
+                    // `no_request`: an earlier try arrived after all, or the next answer says that it is over.
+                    Err(failure) if failure.code != "no_request" && !may_pass(&failure) => return Err(failure.into()),
+                    Err(failure) if failure.code != "no_request" => {}
+                    _ => arrived = true,
+                }
+            }
+        }
+    }
+
+    /// `None`: the key is another one now, so what this computer knows of the server is worth nothing. The words are still here.
+    fn use_key(self: &Arc<Self>, session: &Arc<Session>, key: Option<&AccountKey>) {
+        let login = MemberLogin { key: key.map(|key| to_base64_url(key.bytes())), ..session.login.clone() };
+        let mut state = lock(&self.state);
+        if !state.session.as_ref().is_some_and(|now| Arc::ptr_eq(now, session)) {
+            return;
+        }
+        for task in [state.asking.take(), state.waiting.take()].into_iter().flatten() {
+            task.abort();
+        }
+        let kept = self.keep(&login);
+        let new = self.new_session(login);
+        let view = Arc::make_mut(&mut state.view);
+        (view.clips, view.last_sync, view.deleted_words, view.syncing, view.problem) = (Vec::new(), None, None, false, None);
+        match (key.is_none(), kept, new) {
+            (false, Err(problem), _) | (_, _, Err(problem)) => {
+                (view.key_step, view.recovery, view.problem) = (Some(KeyStep::Idle), None, Some(problem));
+            }
+            (forgets, _, Ok(new)) => {
+                if forgets {
+                    SyncEngine::forget(&self.data_directory);
+                    state.asks_by_itself = true;
+                }
+                self.follow(&mut state, new);
+            }
+        }
+        drop(state);
+        self.watch_clipboard();
+        (self.wake)();
     }
 
     fn stop(&self, state: &mut State) {
-        for task in [state.listening.take(), state.waiting.take()].into_iter().flatten() {
+        state.attempt += 1;
+        for task in [state.signing_in.take(), state.asking.take(), state.listening.take(), state.waiting.take()].into_iter().flatten() {
             task.abort();
         }
         if let Some(clipboard) = &self.clipboard {
@@ -399,7 +706,7 @@ impl Inner {
             self.vault.delete();
             let _ = fs::remove_file(&self.marker);
             SyncEngine::forget(&self.data_directory);
-            state.session = None;
+            (state.session, state.asks_by_itself) = (None, false);
             state.view = Arc::new(MemberView { problem, ..MemberView::default() });
         }
         (self.wake)();
@@ -413,7 +720,8 @@ impl Inner {
             let opened = Instant::now();
             if self.reload(session).await {
                 // The stream only says that something is new. Asking once it is open also covers what happened before.
-                let events = if self.is_active() { session.cloud.client.events(&session.login.token).await.ok() } else { None };
+                let listens = self.is_active() && session.shared.is_some();
+                let events = if listens { session.client.events(&session.login.token).await.ok() } else { None };
                 self.sync(session);
                 if let Some(mut events) = events {
                     loop {
@@ -441,16 +749,25 @@ impl Inner {
 
     /// Whether the server knows this computer. Never asks it more than once.
     async fn reload(self: &Arc<Self>, session: &Arc<Session>) -> bool {
-        match session.cloud.client.member(&session.login.token).await {
+        match session.client.member(&session.login.token).await {
             Ok(member) => {
+                let ours = session.shared.as_ref().map(|shared| shared.cloud.key.id());
+                if ours.is_some() && member.key_id.is_some() && ours != member.key_id.as_deref() {
+                    self.use_key(session, None);
+                    return false;
+                }
+                let active = member.membership.active;
                 let mut began = false;
                 self.update_in(session, |view| {
-                    began = member.membership.active && !view.is_active();
+                    began = active && !view.is_active();
                     view.member = Some(member);
                 });
                 self.watch_clipboard();
                 if began {
                     self.began.notify_one();
+                }
+                if active && lock(&self.state).asks_by_itself {
+                    self.ask_for_key(session);
                 }
                 true
             }
@@ -463,7 +780,7 @@ impl Inner {
 
     fn sync_after(self: &Arc<Self>, pause: Duration) {
         let mut state = lock(&self.state);
-        let Some(session) = state.session.clone() else { return };
+        let Some(session) = state.session.clone().filter(|session| session.shared.is_some()) else { return };
         let inner = self.clone();
         let waiting = self.runtime.spawn(async move {
             tokio::time::sleep(pause).await;
@@ -476,6 +793,9 @@ impl Inner {
 
     /// Runs on its own: neither the next change nor a new connection stops a sync halfway.
     fn sync(self: &Arc<Self>, session: &Arc<Session>) {
+        if session.shared.is_none() {
+            return;
+        }
         {
             let mut turn = lock(&session.turn);
             turn.again = turn.syncing;
@@ -501,11 +821,12 @@ impl Inner {
     }
 
     async fn sync_once(self: &Arc<Self>, session: &Arc<Session>) {
+        let Some(shared) = session.shared.as_ref().filter(|_| self.is_current(session)) else { return };
         let membership = lock(&self.state).view.member.as_ref().map(|member| (member.membership.active, member.membership.readable));
         // Without a membership the server would only refuse.
         let Some((active, true)) = membership else { return };
         let (lexicon, clipboard, take) = self.settings();
-        let mut engine = session.engine.lock().await;
+        let mut engine = shared.engine.lock().await;
         let wishes = std::mem::take(&mut lock(&session.turn).wishes);
         if wishes.start_over {
             engine.start_over();
@@ -518,7 +839,7 @@ impl Inner {
         drop(engine);
         let mut all = None;
         if clipboard && wishes.all_clips && outcome.is_ok() {
-            match session.cloud.clips().await {
+            match shared.cloud.clips().await {
                 Ok(clips) => all = Some(clips),
                 Err(failure) => outcome = Err(failure.into()),
             }
@@ -554,6 +875,8 @@ impl Inner {
         if failure.status == 402 {
             // No membership, or not any more. Syncing again now would only give the same answer.
             self.reload(session).await;
+        } else if failure.code == "key_changed" {
+            self.use_key(session, None);
         } else {
             self.show(session, failure);
         }
@@ -576,7 +899,8 @@ impl Inner {
             Arc::make_mut(&mut state.view).clips.clear();
         }
         let Some(clipboard) = &self.clipboard else { return };
-        if wanted && state.session.is_some() && state.view.is_active() { clipboard.start() } else { clipboard.stop() }
+        let shares = state.session.as_ref().is_some_and(|session| session.shared.is_some());
+        if wanted && shares && state.view.is_active() { clipboard.start() } else { clipboard.stop() }
     }
 
     /// On a thread of its own, because another program may be slow to hand over the clipboard.
@@ -590,12 +914,41 @@ impl Inner {
         let Some(session) = self.session().filter(|_| self.is_active() && self.settings().1) else { return };
         let inner = self.clone();
         self.runtime.spawn(async move {
-            match session.cloud.share(&text).await {
+            let Some(shared) = &session.shared else { return };
+            match shared.cloud.share(&text).await {
                 Ok(clip) => inner.update_in(&session, |view| show_clips(view, None, SyncOutcome { clips: vec![clip], ..Default::default() })),
                 Err(failure) => inner.failed(&session, failure).await,
             }
         });
     }
+}
+
+/// Why there is no key.
+enum Refused {
+    ByCloud(CloudFailure),
+    /// The other side is not what it says it is.
+    ByUs(SyncError),
+}
+
+impl From<CloudFailure> for Refused {
+    fn from(failure: CloudFailure) -> Self {
+        Self::ByCloud(failure)
+    }
+}
+
+impl From<SyncError> for Refused {
+    fn from(error: SyncError) -> Self {
+        Self::ByUs(error)
+    }
+}
+
+/// Whether the same question may get another answer a little later.
+fn may_pass(failure: &CloudFailure) -> bool {
+    matches!(failure.status, 0 | 429 | 500..)
+}
+
+fn device_name() -> String {
+    computer_name().unwrap_or_else(|| "Windows PC".into())
 }
 
 /// Newest first. `all`: a fresh list instead of what is there.

@@ -979,9 +979,24 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
 #[test]
 fn what_the_member_page_offers() {
     let mut page = Page::open(AppTab::Member);
-    assert!(page.shows("词库和联想") && !page.shows("退出登录"));
+    assert!(page.shows("词库和联想") && page.shows("用 Apple 登录") && page.shows("用 Google 登录") && !page.shows("退出登录"));
+    page.state.member.pose(super::member::pose("member_browser"));
+    page.frame(Vec::new());
+    assert!(!page.shows("用 Apple 登录"));
+    page.click("取消");
+    assert!(page.shows("用 Apple 登录"));
+
+    page.state.member.pose(super::member::pose("member_digits"));
+    page.frame(Vec::new());
+    assert!(page.shows("241 257") && page.shows("我的设备") && !page.shows("同步剪贴板") && !page.shows("立即同步"));
+    page.click("手机不在身边？用恢复码");
+    page.click("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX");
+    page.frame(vec![Event::Text("ABCD".into())]);
+    assert_eq!(page.state.recovery_code.as_deref(), Some("ABCD"));
+
     page.state.member.pose(super::member::pose("member_signed_in"));
     page.frame(Vec::new());
+    assert!(page.state.recovery_code.is_none(), "the code does not stay");
     assert!(page.shows("退出登录") && page.shows("立即同步") && !page.shows("最近复制") && !page.shows("收到后可直接粘贴"));
     page.flip("同步剪贴板");
     assert!(page.stored().sync_clipboard && page.shows("收到后可直接粘贴"));

@@ -181,6 +181,8 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
 
     // Membership and sync
     ("Windows 凭据管理器里的登录信息读不到或存不进去，请重新登录。", "Your sign-in could not be read from or saved to Windows Credential Manager. Please sign in again.", "Windows の資格情報マネージャーでログイン情報を読み取れない、または保存できません。もう一度ログインしてください。"),
+    ("已登录，可以关掉这个页面，回到清语。", "You are signed in. You can close this page and go back to TaroVoice.", "サインインしました。このページを閉じて、TaroVoice に戻ってください。"),
+    ("没有登录成功，请回到清语再试一次。", "Signing in did not work. Please go back to TaroVoice and try again.", "サインインできませんでした。TaroVoice に戻って、もう一度お試しください。"),
     ("刚刚", "just now", "たった今"),
     ("{0} 分钟前", "{0} min ago", "{0} 分前"),
     ("{0} 小时前", "{0} hr ago", "{0} 時間前"),

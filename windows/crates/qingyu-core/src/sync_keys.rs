@@ -9,9 +9,10 @@ use chacha20poly1305::ChaCha20Poly1305;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use unicode_segmentation::UnicodeSegmentation;
+use url::Url;
 use x25519_dalek::{PublicKey, StaticSecret};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -41,14 +42,6 @@ fn random<const N: usize>() -> [u8; N] {
     let mut out = [0; N];
     getrandom::fill(&mut out).expect("the system has random numbers");
     out
-}
-
-fn mac(key: &[u8], parts: &[&[u8]]) -> Hmac<Sha256> {
-    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes any key");
-    for part in parts {
-        mac.update(part);
-    }
-    mac
 }
 
 /// Version, nonce, text, tag.
@@ -173,8 +166,9 @@ impl AccountKey {
     /// The same word has the same number on every device. Without the key nobody can tell which word it is.
     pub fn record_id(&self, collection: SyncCollection, name: &[&str]) -> String {
         let name = [&[collection.as_str()], name].concat().join("\0");
-        let mark = mac(&derive::<32>(&self.bytes, "record-id", &[]), &[name.as_bytes()]).finalize().into_bytes();
-        to_base64_url(&mark[..16])
+        let mut mark = <Hmac<Sha256> as KeyInit>::new_from_slice(&derive::<32>(&self.bytes, "record-id", &[])).expect("HMAC takes any key");
+        mark.update(name.as_bytes());
+        to_base64_url(&mark.finalize().into_bytes()[..16])
     }
 
     fn records(&self, collection: SyncCollection) -> [u8; 32] {
@@ -237,84 +231,164 @@ impl SyncDevice {
             .collect();
         Self { name: if short.is_empty() { platform.as_str().into() } else { short }, platform }
     }
-
-    fn mark(&self, secret: &[u8], public_key: &[u8]) -> Hmac<Sha256> {
-        let about = format!("{}\0{}", self.platform.as_str(), self.name);
-        mac(&derive::<32>(secret, "pairing/mark", &[]), &[public_key, about.as_bytes()])
-    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PairingRequest {
-    pub lookup: String,
-    pub public_key: String,
-    pub mac: String,
-    pub device: SyncDevice,
+/// What a device shows of itself once the answer is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownKey {
+    pub public_key: [u8; 32],
+    pub number: [u8; 32],
 }
 
-/// A device on its way in. It shows `code`, as a QR code and as 12 characters. The server only sees a number made from it.
-/// The code proves to either side that the other one saw it, so the server cannot put itself between them.
-pub struct PairingOffer {
-    pub code: String,
-    pub device: SyncDevice,
-    own: StaticSecret,
-}
-
-impl PairingOffer {
-    pub fn new(device: SyncDevice) -> Self {
-        Self::with_secrets(device, new_code(12), random())
+impl ShownKey {
+    fn commitment(&self, about: &str) -> [u8; 32] {
+        let label = format!("{LABEL}key-request/commitment/{about}\0");
+        Sha256::new().chain_update(label).chain_update(self.public_key).chain_update(self.number).finalize().into()
     }
 
-    pub(crate) fn with_secrets(device: SyncDevice, code: String, own: [u8; 32]) -> Self {
-        Self { code, device, own: own.into() }
+    fn digits(&self, answer: &[u8; 32], about: &str) -> String {
+        let salt = [self.number, *answer].concat();
+        let number = u64::from_be_bytes(derive(&self.public_key, &format!("key-request/digits/{about}"), &salt));
+        format!("{:06}", number % 1_000_000)
     }
 
-    /// What the phone scans.
-    pub fn link(&self) -> String {
-        format!("tarovoice://pair/{}", self.code.replace('-', ""))
-    }
-
-    pub fn request(&self) -> Result<PairingRequest, SyncError> {
-        let secret = read_code(&self.code)?;
-        let public_key = PublicKey::from(&self.own).to_bytes();
-        Ok(PairingRequest {
-            lookup: Self::lookup(&self.code)?,
-            public_key: to_base64_url(&public_key),
-            mac: to_base64_url(&self.device.mark(&secret, &public_key).finalize().into_bytes()),
-            device: self.device.clone(),
-        })
-    }
-
-    pub fn lookup(typed_code: &str) -> Result<String, SyncError> {
-        Ok(to_base64_url(&derive::<16>(&read_code(typed_code)?, "pairing/lookup", &[])))
-    }
-
-    fn key(own: &StaticSecret, other: [u8; 32], secret: &[u8], from: &[u8; 32], to: &[u8; 32]) -> Result<[u8; 32], SyncError> {
+    fn key(&self, own: &StaticSecret, other: [u8; 32], from: &[u8; 32], answer: &[u8; 32]) -> Result<[u8; 32], SyncError> {
         let shared = own.diffie_hellman(&other.into());
         if !shared.was_contributory() {
             return Err(SyncError::NotTheDevice);
         }
-        Ok(derive(&[shared.as_bytes(), secret].concat(), "pairing/key", &[&from[..], to].concat()))
+        Ok(derive(shared.as_bytes(), "key-request/key", &[*from, self.public_key, self.number, *answer].concat()))
+    }
+}
+
+/// A device that is signed in and still needs the key. It sends `commitment`, gets the answer of a device that has the key,
+/// and only then shows its public key. Now both know the same six digits; the owner compares them and agrees on the other
+/// one. A server that puts itself between them has one chance in a million.
+pub struct KeyRequest {
+    own: StaticSecret,
+    shown: ShownKey,
+    about: String,
+    answer: Option<[u8; 32]>,
+}
+
+impl KeyRequest {
+    pub fn new(account_id: &str, device_id: &str) -> Self {
+        Self::with_secrets(account_id, device_id, random(), random())
     }
 
-    pub fn receive(&self, sealed: &[u8], account_id: &str) -> Result<AccountKey, SyncError> {
+    pub(crate) fn with_secrets(account_id: &str, device_id: &str, own: [u8; 32], number: [u8; 32]) -> Self {
+        let own = StaticSecret::from(own);
+        let shown = ShownKey { public_key: PublicKey::from(&own).to_bytes(), number };
+        Self { own, shown, about: format!("{account_id}/{device_id}"), answer: None }
+    }
+
+    pub fn commitment(&self) -> [u8; 32] {
+        self.shown.commitment(&self.about)
+    }
+
+    /// Never before the answer is there, and only for one. Also gives the six digits.
+    pub fn reveal(&mut self, answer: &[u8]) -> Result<(ShownKey, String), SyncError> {
+        let (None, Ok(answer)) = (self.answer, answer.try_into()) else { return Err(SyncError::NotTheDevice) };
+        self.answer = Some(answer);
+        Ok((self.shown.clone(), self.shown.digits(&answer, &self.about)))
+    }
+
+    pub fn receive(&self, sealed: &[u8]) -> Result<AccountKey, SyncError> {
         let (from, sealed) = sealed.split_first_chunk::<32>().ok_or(SyncError::UnknownFormat)?;
-        let to = PublicKey::from(&self.own).to_bytes();
-        let key = Self::key(&self.own, *from, &read_code(&self.code)?, from, &to)?;
-        AccountKey::from_bytes(&open(sealed, &key, &format!("pairing/{account_id}"))?)
+        let key = self.shown.key(&self.own, *from, from, &self.answer.ok_or(SyncError::NotTheDevice)?)?;
+        AccountKey::from_bytes(&open(sealed, &key, &format!("key-request/{}", self.about))?)
+    }
+}
+
+/// On the device that has the key.
+pub struct KeyGrant {
+    pub answer: [u8; 32],
+    commitment: Vec<u8>,
+    about: String,
+}
+
+impl KeyGrant {
+    pub fn new(account_id: &str, device_id: &str, commitment: &[u8]) -> Self {
+        Self { answer: random(), commitment: commitment.into(), about: format!("{account_id}/{device_id}") }
     }
 
-    /// On a device that is already in, once the owner typed or scanned the code and agreed.
-    pub fn let_in(found: &PairingRequest, typed_code: &str, key: &AccountKey, account_id: &str) -> Result<Vec<u8>, SyncError> {
-        let secret = read_code(typed_code)?;
-        let public_key: [u8; 32] =
-            from_base64_url(&found.public_key).and_then(|bytes| bytes.try_into().ok()).ok_or(SyncError::NotTheDevice)?;
-        let mark = from_base64_url(&found.mac).ok_or(SyncError::NotTheDevice)?;
-        found.device.mark(&secret, &public_key).verify_slice(&mark).map_err(|_| SyncError::NotTheDevice)?;
+    pub fn digits(&self, shown: &ShownKey) -> Result<String, SyncError> {
+        if shown.commitment(&self.about)[..] != self.commitment {
+            return Err(SyncError::NotTheDevice);
+        }
+        Ok(shown.digits(&self.answer, &self.about))
+    }
+
+    /// Once the owner saw the same digits on both.
+    pub fn seal(&self, key: &AccountKey, shown: &ShownKey) -> Result<Vec<u8>, SyncError> {
+        self.digits(shown)?;
         let own = StaticSecret::from(random::<32>());
         let from = PublicKey::from(&own).to_bytes();
-        let shared = Self::key(&own, public_key, &secret, &from, &public_key)?;
-        Ok([&from[..], &seal(key.bytes(), &shared, &format!("pairing/{account_id}"))].concat())
+        let shared = shown.key(&own, shown.public_key, &from, &self.answer)?;
+        Ok([&from[..], &seal(key.bytes(), &shared, &format!("key-request/{}", self.about))].concat())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SignInProvider {
+    Apple,
+    Google,
+}
+
+impl SignInProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Apple => "apple",
+            Self::Google => "google",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum WebSignInFailure {
+    /// Not an answer to what was asked here.
+    #[error("somebody else")]
+    SomebodyElse,
+    #[error("cancelled")]
+    Cancelled,
+    #[error("failed")]
+    Failed,
+}
+
+/// Signing in with the browser (RFC 7636). The code that comes back is only good together with `verifier`, which stays here.
+pub struct WebSignIn {
+    pub provider: SignInProvider,
+    pub redirect: String,
+    pub verifier: String,
+    state: String,
+}
+
+impl WebSignIn {
+    pub fn new(provider: SignInProvider, redirect: String) -> Self {
+        Self { provider, redirect, verifier: to_base64_url(&random::<32>()), state: to_base64_url(&random::<32>()) }
+    }
+
+    pub fn page(&self, server: &Url) -> Url {
+        let mut page = server.join("/v1/login").expect("a path on the server");
+        page.query_pairs_mut()
+            .append_pair("provider", self.provider.as_str())
+            .append_pair("redirect", &self.redirect)
+            .append_pair("challenge", &to_base64_url(&Sha256::digest(&self.verifier)))
+            .append_pair("state", &self.state);
+        page
+    }
+
+    /// What the browser brought back.
+    pub fn code(&self, address: &str) -> Result<String, WebSignInFailure> {
+        let query = address.strip_prefix(&self.redirect).and_then(|rest| rest.strip_prefix('?')).ok_or(WebSignInFailure::SomebodyElse)?;
+        let value = |name: &str| url::form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == name).map(|(_, value)| value.into_owned());
+        if value("state").as_ref() != Some(&self.state) {
+            return Err(WebSignInFailure::SomebodyElse);
+        }
+        value("code").ok_or_else(|| match value("error").as_deref() {
+            Some("cancelled") => WebSignInFailure::Cancelled,
+            _ => WebSignInFailure::Failed,
+        })
     }
 }
