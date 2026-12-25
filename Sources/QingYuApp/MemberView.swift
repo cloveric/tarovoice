@@ -6,6 +6,7 @@ import QingYuCore
 struct MemberView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var member: MemberAccount
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,6 +56,18 @@ struct MemberView: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(QingYuTheme.warningSoft))
     }
 
+    private func mainButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.qingYu(.body, weight: .semibold))
+                .foregroundStyle(QingYuTheme.accentButtonFg)
+                .padding(.horizontal, 20)
+                .frame(minWidth: 84, minHeight: 36)
+                .background(QingYuTheme.accentButtonBg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: Signed out
 
     private var signedOut: some View {
@@ -68,8 +81,7 @@ struct MemberView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Button { member.signIn() } label: { Text(uiText("登录")).frame(minWidth: 64) }
-                        .buttonStyle(.borderedProminent).tint(QingYuTheme.accent).controlSize(.large)
+                    mainButton(uiText("登录")) { member.signIn() }
                 }
                 Divider().overlay(QingYuTheme.border)
                 VStack(alignment: .leading, spacing: 16) {
@@ -197,7 +209,7 @@ struct MemberView: View {
         guard let info = member.member?.membership else { return uiText("正在读取会员状态…") }
         guard info.active else { return info.sources.isEmpty ? uiText("还没有会员") : uiText("会员已到期") }
         guard let until = info.until else { return uiText("会员有效") }
-        return uiText("会员有效，到 \(until.formatted(date: .long, time: .omitted))")
+        return uiText("会员有效，到 \(until.formatted(.dateTime.year().month(.wide).day().locale(locale)))")
     }
 
     private var membershipNote: String {
@@ -205,7 +217,7 @@ struct MemberView: View {
             return uiText("在手机版清语里开通后，这台电脑会自动继承。本机功能不受影响。")
         }
         guard let last = member.lastSync else { return uiText("正在同步…") }
-        return uiText("上次同步：\(last.formatted(date: .omitted, time: .shortened))")
+        return uiText("上次同步：\(last.formatted(.dateTime.hour().minute().locale(locale)))")
     }
 
     private func deletedWords(_ count: Int) -> some View {
@@ -216,8 +228,7 @@ struct MemberView: View {
                 Text(uiText("为了避免误删，同步已暂停。这些词是你要删掉的吗？"))
                     .font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkSecondary)
                 HStack(spacing: 10) {
-                    Button(uiText("不是，取回来")) { member.answerDeletedWords(deleteEverywhere: false) }
-                        .buttonStyle(.borderedProminent).tint(QingYuTheme.accent)
+                    mainButton(uiText("不是，取回来")) { member.answerDeletedWords(deleteEverywhere: false) }
                     Button(uiText("是，所有设备都删掉")) { member.answerDeletedWords(deleteEverywhere: true) }.buttonStyle(.bordered)
                 }
             }
@@ -236,7 +247,7 @@ struct MemberView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(clip.text.split(whereSeparator: \.isNewline).joined(separator: " "))
                                     .font(.qingYu(.body)).foregroundStyle(QingYuTheme.ink).lineLimit(1)
-                                Text("\(clip.from) · \(clip.at.formatted(.relative(presentation: .named)))")
+                                Text("\(clip.from) · \(clip.at.formatted(.relative(presentation: .named).locale(locale)))")
                                     .font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -269,7 +280,7 @@ struct MemberView: View {
                         Image(systemName: icon(device.platform)).font(.qingYu(.section)).foregroundStyle(QingYuTheme.inkSecondary).frame(width: 24)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(device.name).font(.qingYu(.body, weight: .medium)).foregroundStyle(QingYuTheme.ink).lineLimit(1)
-                            Text(device.isThis ? uiText("这台电脑") : uiText("上次在线：\(device.lastSeenAt.formatted(.relative(presentation: .named)))"))
+                            Text(device.isThis ? uiText("这台电脑") : uiText("上次在线：\(device.lastSeenAt.formatted(.relative(presentation: .named).locale(locale)))"))
                                 .font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary)
                         }
                         Spacer(minLength: 0)
