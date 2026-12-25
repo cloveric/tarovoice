@@ -106,22 +106,27 @@ impl LexiconStore {
     pub fn open(data_directory: Option<PathBuf>, seed_if_empty: bool) -> Self {
         let dir = data_directory.unwrap_or_else(Self::default_data_directory);
         let _ = fs::create_dir_all(&dir);
-        let mut store = Self {
-            data_directory: dir,
+        let mut store = Self { data_directory: dir, ..Self::in_memory(AppSettings::default()) };
+        store.load_all(seed_if_empty);
+        store
+    }
+
+    /// Without a file. The phone keeps its settings and words itself.
+    pub fn in_memory(settings: AppSettings) -> Self {
+        Self {
+            data_directory: PathBuf::new(),
             entries: Vec::new(),
             associations: Vec::new(),
             history: Vec::new(),
             learned: Vec::new(),
-            settings: AppSettings::default(),
+            settings,
             ui_preferences: UiPreferences::default(),
             last_persistence_error: None,
             persistence_failures: 0,
             unreadable_files: HashSet::new(),
             lost_words: false,
             synced_changes: 0,
-        };
-        store.load_all(seed_if_empty);
-        store
+        }
     }
 
     pub fn new_default() -> Self {
