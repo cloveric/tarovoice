@@ -80,8 +80,8 @@ struct KeychainMemberVault: MemberVault {
     @Published private(set) var clips: [SharedClip] = []
     /// So many words are gone here that the owner has to say whether they shall go everywhere.
     @Published private(set) var deletedWords: Int?
-    /// A new device that shows the same digits as this computer.
-    @Published private(set) var visitor: KeyGiver.Visitor?
+    /// A new device just got the key from this computer.
+    @Published private(set) var letIn: String?
 
     /// The lexicon changed through another device.
     var onLexiconChange: () -> Void = {}
@@ -96,13 +96,9 @@ struct KeychainMemberVault: MemberVault {
     private let marker: URL
     private var login: MemberLogin?
     private var engine: SyncEngine?
-    private var giver: KeyGiver?
-    private var looking: Task<Void, Never>?
-    /// The phone is more likely to be in the owner's hand, so it may answer first.
-    var politeness = 15.0
     private var signingIn: Task<Void, Never>?
     private var asking: Task<Void, Never>?
-    /// Right after signing in nobody has to press anything more on this computer.
+    /// Nobody has to press anything on this computer, unless the first try came to nothing.
     private var asksByItself = false
     private var listening: Task<Void, Never>?
     private var waiting: Task<Void, Never>?
@@ -178,14 +174,13 @@ struct KeychainMemberVault: MemberVault {
     private func finish(_ login: MemberLogin) throws {
         try vault.save(login)
         try Data().write(to: marker)
-        asksByItself = true
         begin(login)
         NSApp?.activate()
     }
 
     private func begin(_ login: MemberLogin) {
         guard let client else { return }
-        (self.login, provider, phase) = (login, login.provider, .signedIn)
+        (self.login, provider, phase, asksByItself) = (login, login.provider, .signedIn, true)
         useKey()
         listening = Task { [weak self] in
             var pause = 2.0
@@ -202,7 +197,7 @@ struct KeychainMemberVault: MemberVault {
                             await self?.refresh()
                         }
                     }
-                    do { for try await news in client.news(token: login.token) { if news == .keyRequest { look() } else { syncSoon(after: 0) } } } catch {}
+                    do { for try await news in client.news(token: login.token) { if news == .keyRequest { await letOthersIn() } else { syncSoon(after: 0) } } } catch {}
                     timer.cancel()
                 }
                 pause = began.timeIntervalSinceNow < -30 ? 2 : min(pause * 2, 60)
@@ -216,19 +211,18 @@ struct KeychainMemberVault: MemberVault {
     private func useKey() {
         guard let client, let login else { return }
         guard let key = login.key.flatMap({ try? AccountKey(bytes: $0) }) else {
-            (engine, giver) = (nil, nil)
+            engine = nil
             keyStep = .idle
             return
         }
         let session = CloudSession(client: client, token: login.token, key: key, device: Self.device.name)
         engine = SyncEngine(session, accountID: login.accountID, store: store)
-        giver = KeyGiver(session, accountID: login.accountID)
         keyStep = nil
     }
 
     // MARK: Getting the key
 
-    /// Asks the owner's other devices, and waits for ten minutes at most.
+    /// Asks the owner's other devices, and waits for a day at most.
     func askForKey() {
         guard let client, let login, login.key == nil else { return }
         asksByItself = false
@@ -251,30 +245,10 @@ struct KeychainMemberVault: MemberVault {
 
     // MARK: Letting another device in
 
-    /// Goes on until nobody waits any more: the other device needs a moment to show its digits.
-    private func look() {
-        guard giver != nil, looking == nil else { return }
-        looking = Task { [weak self] in
-            defer { self?.looking = nil }
-            try? await Task.sleep(for: .seconds(self?.politeness ?? 0))
-            for _ in 0..<400 {
-                guard !Task.isCancelled, let self, let giver = self.giver else { return }
-                if let (visitors, isDone) = try? await giver.look() {
-                    if visitor != visitors.first { visitor = visitors.first }
-                    if isDone { return }
-                }
-                try? await Task.sleep(for: .milliseconds(1500))
-            }
-        }
-    }
-
-    func answer(_ visitor: KeyGiver.Visitor, allow: Bool) {
-        guard let giver else { return }
-        self.visitor = nil
-        Task {
-            do { if allow { try await giver.allow(visitor) } else { try await giver.refuse(visitor) } } catch { show(error) }
-            await refresh()
-        }
+    /// Whoever has signed in gets the key.
+    private func letOthersIn() async {
+        guard let login, let session = engine?.session, let names = try? await session.letOthersIn(accountID: login.accountID) else { return }
+        for name in names { letIn = name }
     }
 
     enum RecoveryAnswer { case done, wrongCode, offline }
@@ -315,6 +289,7 @@ struct KeychainMemberVault: MemberVault {
         clips = []
         lastSync = nil
         useKey()
+        asksByItself = true
         watchClipboard()
     }
 
@@ -330,8 +305,7 @@ struct KeychainMemberVault: MemberVault {
         vault.delete()
         try? FileManager.default.removeItem(at: marker)
         SyncEngine.forget(in: store)
-        looking?.cancel()
-        (login, engine, giver, visitor, member, lastSync, deletedWords, syncing, again) = (nil, nil, nil, nil, nil, nil, nil, false, false)
+        (login, engine, letIn, member, lastSync, deletedWords, syncing, again) = (nil, nil, nil, nil, nil, nil, false, false)
         (provider, keyStep, asksByItself) = (nil, nil, false)
         clips = []
         clipboard?.stop()
@@ -355,7 +329,7 @@ struct KeychainMemberVault: MemberVault {
             guard try await reload() else { return }
             if isActive {
                 if asksByItself { askForKey() }
-                look()
+                await letOthersIn()
             }
             await sync()
         } catch { if login?.token == token { show(error) } }
@@ -486,8 +460,8 @@ struct KeychainMemberVault: MemberVault {
     }
 
     /// For pictures and tests of the page.
-    func pose(_ phase: Phase, provider: WebSignIn.Provider? = .apple, keyStep: KeyStep? = nil, member: CloudMember? = nil, clips: [SharedClip] = [], lastSync: Date? = nil, problem: Problem? = nil, deletedWords: Int? = nil, visitor: KeyGiver.Visitor? = nil) {
-        (self.provider, self.keyStep, self.visitor) = (provider, keyStep, visitor)
+    func pose(_ phase: Phase, provider: WebSignIn.Provider? = .apple, keyStep: KeyStep? = nil, member: CloudMember? = nil, clips: [SharedClip] = [], lastSync: Date? = nil, problem: Problem? = nil, deletedWords: Int? = nil) {
+        (self.provider, self.keyStep) = (provider, keyStep)
         (self.phase, self.member, self.clips, self.lastSync, self.problem, self.deletedWords) = (phase, member, clips, lastSync, problem, deletedWords)
     }
 }

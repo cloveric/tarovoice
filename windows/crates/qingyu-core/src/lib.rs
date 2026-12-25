@@ -92,10 +92,10 @@ pub use scene::AppSceneDetector;
 pub use store::{
     ImportApplyResult, JsonImportResult, LexiconStore, PendingDraft, StoreSnapshot, HISTORY_CAP,
 };
-pub use key_handover::{ask_for_key, Asking, KeyGiver, KeyTrouble, Visitor};
+pub use key_handover::{ask_for_key, Asking, KeyTrouble};
 pub use sync_engine::{ClipShelf, CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
 pub use sync_keys::{
-    from_base64_url, to_base64_url, AccountKey, KeyGrant, KeyRequest, ShownKey, SignInProvider, SyncCollection, SyncDevice, SyncError,
+    from_base64_url, seal_for, to_base64_url, AccountKey, KeyRequest, SignInProvider, SyncCollection, SyncDevice, SyncError,
     SyncPlatform, WebSignIn, WebSignInFailure,
 };
 pub use dictation_action::{DictationAction, DictationShortcut, TranslationLanguage};

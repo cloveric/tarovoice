@@ -113,81 +113,31 @@ public struct SyncDevice: Codable, Equatable, Sendable {
     }
 }
 
-/// A device that is signed in and still needs the key. It sends `commitment`, gets the answer of a device that has the key,
-/// and only then shows its public key. Now both know the same six digits; the owner compares them and agrees on the other
-/// one. A server that puts itself between them has one chance in a million.
+/// A device that is signed in and still needs the key. It sends `publicKey`, and any device that has the key locks the key for it.
 public struct KeyRequest: Sendable {
     private let own: Curve25519.KeyAgreement.PrivateKey
-    private let number: Data
     private let about: String
-    private var answer = Data()
 
-    public init(accountID: String, deviceID: String) { self.init(accountID: accountID, deviceID: deviceID, own: .init(), number: Self.newNumber()) }
+    public init(accountID: String, deviceID: String) { self.init(accountID: accountID, deviceID: deviceID, own: .init()) }
+    init(accountID: String, deviceID: String, own: Curve25519.KeyAgreement.PrivateKey) { (self.own, about) = (own, "key-request/\(accountID)/\(deviceID)") }
 
-    init(accountID: String, deviceID: String, own: Curve25519.KeyAgreement.PrivateKey, number: Data) {
-        (self.own, self.number, about) = (own, number, "\(accountID)/\(deviceID)")
-    }
-
-    public var commitment: Data { Self.commitment(own.publicKey.rawRepresentation, number, about) }
-
-    public struct Shown: Equatable, Sendable {
-        public var publicKey, number: Data
-        public init(publicKey: Data, number: Data) { (self.publicKey, self.number) = (publicKey, number) }
-    }
-
-    /// Never before the answer is there.
-    public mutating func reveal(answer: Data) throws -> (shown: Shown, digits: String) {
-        guard self.answer.isEmpty, answer.count == 32 else { throw SyncError.notTheDevice }
-        self.answer = answer
-        let shown = Shown(publicKey: own.publicKey.rawRepresentation, number: number)
-        return (shown, Self.digits(shown, answer, about))
-    }
+    public var publicKey: Data { own.publicKey.rawRepresentation }
 
     public func receive(_ sealed: Data) throws -> AccountKey {
         guard sealed.count > 32 else { throw SyncError.unknownFormat }
-        let from = Data(sealed.prefix(32)), to = own.publicKey.rawRepresentation
-        let key = Self.key(try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: from)), from + to + number + answer)
-        return try AccountKey(bytes: SyncCipher.open(Data(sealed.dropFirst(32)), with: key, about: "key-request/\(about)"))
+        let from = Data(sealed.prefix(32))
+        return try AccountKey(bytes: SyncCipher.open(Data(sealed.dropFirst(32)), with: Self.key(own, from, salt: from + publicKey), about: about))
     }
 
-    fileprivate static func newNumber() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
-
-    fileprivate static func commitment(_ publicKey: Data, _ number: Data, _ about: String) -> Data {
-        Data(SHA256.hash(data: Data("\(SyncCipher.label)key-request/commitment/\(about)\0".utf8) + publicKey + number))
+    /// On a device that has the key: only the device with this `publicKey` can open it.
+    public static func seal(_ key: AccountKey, for publicKey: Data, accountID: String, deviceID: String) throws -> Data {
+        let own = Curve25519.KeyAgreement.PrivateKey(), from = own.publicKey.rawRepresentation
+        return try from + SyncCipher.seal(key.bytes, with: Self.key(own, publicKey, salt: from + publicKey), about: "key-request/\(accountID)/\(deviceID)")
     }
 
-    fileprivate static func digits(_ shown: Shown, _ answer: Data, _ about: String) -> String {
-        let bytes = SyncCipher.derive(shown.publicKey, "key-request/digits/\(about)", length: 8, salt: shown.number + answer).withUnsafeBytes { Data($0) }
-        let digits = String(bytes.reduce(UInt64(0)) { $0 << 8 | UInt64($1) } % 1_000_000)
-        return String(repeating: "0", count: 6 - digits.count) + digits
-    }
-
-    fileprivate static func key(_ shared: SharedSecret, _ salt: Data) -> SymmetricKey {
-        SyncCipher.derive(shared.withUnsafeBytes { Data($0) }, "key-request/key", salt: salt)
-    }
-
-    /// On the device that has the key.
-    public struct Grant: Sendable {
-        public let answer: Data
-        let commitment: Data
-        private let about: String
-
-        public init(accountID: String, deviceID: String, commitment: Data) {
-            (answer, self.commitment, about) = (KeyRequest.newNumber(), commitment, "\(accountID)/\(deviceID)")
-        }
-
-        public func digits(_ shown: Shown) throws -> String {
-            guard KeyRequest.commitment(shown.publicKey, shown.number, about) == commitment else { throw SyncError.notTheDevice }
-            return KeyRequest.digits(shown, answer, about)
-        }
-
-        /// Once the owner saw the same digits on both.
-        public func seal(_ key: AccountKey, for shown: Shown) throws -> Data {
-            _ = try digits(shown)
-            let own = Curve25519.KeyAgreement.PrivateKey(), from = own.publicKey.rawRepresentation
-            let shared = try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: shown.publicKey))
-            return try from + SyncCipher.seal(key.bytes, with: KeyRequest.key(shared, from + shown.publicKey + shown.number + answer), about: "key-request/\(about)")
-        }
+    private static func key(_ own: Curve25519.KeyAgreement.PrivateKey, _ other: Data, salt: Data) throws -> SymmetricKey {
+        let shared = try own.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: other))
+        return SyncCipher.derive(shared.withUnsafeBytes { Data($0) }, "key-request/key", salt: salt)
     }
 }
 
@@ -198,8 +148,10 @@ public struct WebSignIn: Sendable {
 
     public let provider: Provider
     public let redirect: String
-    public let verifier = KeyRequest.newNumber().base64URL
-    private let state = KeyRequest.newNumber().base64URL
+    public let verifier = Self.newNumber().base64URL
+    private let state = Self.newNumber().base64URL
+
+    private static func newNumber() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
 
     public init(provider: Provider, redirect: String) { (self.provider, self.redirect) = (provider, redirect) }
 

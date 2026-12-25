@@ -1156,9 +1156,9 @@ fn what_the_member_page_offers() {
     page.click("取消");
     assert!(page.shows("用 Apple 登录"));
 
-    page.state.member.pose(super::member::pose("member_digits"));
+    page.state.member.pose(super::member::pose("member_asking"));
     page.frame(Vec::new());
-    assert!(page.shows("241 257") && page.shows("我的设备") && !page.shows("同步剪贴板") && !page.shows("立即同步"));
+    assert!(page.shows("打开手机上的清语，就能同步了") && page.shows("我的设备") && !page.shows("同步剪贴板") && !page.shows("立即同步"));
     page.click("手机不在身边？用恢复码");
     page.click("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX");
     page.frame(vec![Event::Text("ABCD".into())]);

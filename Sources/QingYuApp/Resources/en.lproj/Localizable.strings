@@ -1409,13 +1409,8 @@
 "已用 Google 登录" = "Signed in with Google";
 "如果手机上用的是 Apple 登录，请退出后换成 Apple。" = "If you use Apple on your phone, sign out and choose Apple.";
 "如果手机上用的是 Google 登录，请退出后换成 Google。" = "If you use Google on your phone, sign out and choose Google.";
-"还差一步：在手机上点「允许」" = "One more step: tap Allow on your phone";
-"你的词库是加密的，要由手机把钥匙交给这台电脑。" = "Your dictionary is encrypted. Your phone has to hand this computer the key.";
-"在手机上打开清语，两边会出现同样的 6 位数字。" = "Open TaroVoice on your phone. The same 6 digits will appear on both.";
-"手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。" = "If your phone shows the same 6 digits, tap Allow. If not, tap Not Me.";
 "这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。" = "This account has not been used on a phone yet. Open TaroVoice on your phone first and sign in with the same account.";
 "正在等手机…" = "Waiting for your phone…";
-"向手机请求" = "Ask My Phone";
 "手机不在身边？用恢复码" = "Phone not at hand? Use the recovery code";
 "开通时手机上显示过的 28 位代码。" = "The 28 characters your phone showed when you started.";
 "恢复码不对，请核对后再输入。" = "That recovery code is not right. Please check it.";
@@ -1490,3 +1485,7 @@
 "音对字不对时给你选。只在确认浮窗里出现。" = "Offers words that sound the same. Only in the confirmation panel.";
 "选过的同音建议记进词库" = "Learn chosen homophones";
 "下次直接写对。" = "Written correctly next time.";
+"打开手机上的清语，就能同步了" = "Open TaroVoice on your phone to start syncing";
+"词库是加密的，手机会把它交给这台电脑，不用输入任何东西。" = "Your dictionary is encrypted. Your phone hands it to this computer by itself, with nothing to type.";
+"「{0}」已加入你的账号" = "“{0}” joined your account";
+"再试一次" = "Try Again";

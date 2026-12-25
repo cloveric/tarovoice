@@ -10,7 +10,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::models::EngineEndpoint;
-use crate::sync_keys::{from_base64_url, to_base64_url, KeyGrant, ShownKey, SyncCollection, SyncDevice, WebSignIn};
+use crate::sync_keys::{from_base64_url, to_base64_url, SyncCollection, SyncDevice, WebSignIn};
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[error("{status} {code}")]
@@ -101,11 +101,8 @@ pub struct CloudLogin {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyAnswer {
-    pub answer: Option<String>,
     pub sealed: Option<String>,
     pub key_id: Option<String>,
-    /// The name of the device that answered.
-    pub by: Option<String>,
 }
 
 /// Another device of the owner that waits for the key.
@@ -115,19 +112,7 @@ pub struct WaitingDevice {
     pub device_id: String,
     pub name: String,
     pub platform: String,
-    pub commitment: String,
-    /// `no`, `here` or `elsewhere`.
-    pub answered: String,
-    pub public_key: Option<String>,
-    pub number: Option<String>,
-}
-
-impl WaitingDevice {
-    /// What it shows after it got the answer.
-    pub fn shown(&self) -> Option<ShownKey> {
-        let part = |text: &Option<String>| from_base64_url(text.as_deref()?)?.try_into().ok();
-        Some(ShownKey { public_key: part(&self.public_key)?, number: part(&self.number)? })
-    }
+    pub public_key: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,8 +212,8 @@ impl CloudClient {
 
     // MARK: Getting the key
 
-    pub async fn request_key(&self, commitment: &[u8], token: &str) -> Result<(), CloudFailure> {
-        let body = serde_json::json!({ "commitment": to_base64_url(commitment) });
+    pub async fn request_key(&self, public_key: &[u8], token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "publicKey": to_base64_url(public_key) });
         Self::send(self.request(&self.quick, Method::PUT, "/v1/key/request", Some(token)).json(&body)).await?;
         Ok(())
     }
@@ -240,12 +225,6 @@ impl CloudClient {
             Err(failure) if failure.code == "no_request" => Ok(None),
             Err(failure) => Err(failure),
         }
-    }
-
-    pub async fn reveal(&self, shown: &ShownKey, token: &str) -> Result<(), CloudFailure> {
-        let body = serde_json::json!({ "publicKey": to_base64_url(&shown.public_key), "number": to_base64_url(&shown.number) });
-        Self::send(self.request(&self.quick, Method::PUT, "/v1/key/request/reveal", Some(token)).json(&body)).await?;
-        Ok(())
     }
 
     pub async fn end_key_request(&self, token: &str) -> Result<(), CloudFailure> {
@@ -275,15 +254,10 @@ impl CloudClient {
         Ok(found.requests)
     }
 
-    pub async fn answer(&self, grant: &KeyGrant, device: &str, token: &str) -> Result<(), CloudFailure> {
-        let body = serde_json::json!({ "answer": to_base64_url(&grant.answer), "commitment": to_base64_url(&grant.commitment) });
-        Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{device}/answer"), Some(token)).json(&body)).await?;
-        Ok(())
-    }
-
-    pub async fn approve(&self, sealed: &[u8], device: &str, token: &str) -> Result<(), CloudFailure> {
-        let body = serde_json::json!({ "sealed": to_base64_url(sealed) });
-        Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{device}/approve"), Some(token)).json(&body)).await?;
+    /// `sealed`: the key, locked for the public key that `device` sent.
+    pub async fn give_key(&self, device: &WaitingDevice, sealed: &[u8], token: &str) -> Result<(), CloudFailure> {
+        let body = serde_json::json!({ "publicKey": device.public_key, "sealed": to_base64_url(sealed) });
+        Self::send(self.request(&self.quick, Method::POST, &format!("/v1/key/requests/{}", device.device_id), Some(token)).json(&body)).await?;
         Ok(())
     }
 

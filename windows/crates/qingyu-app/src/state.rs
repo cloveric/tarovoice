@@ -654,13 +654,11 @@ impl PreviewRunner {
             "learning_notice",
             "member",
             "member_browser",
-            "member_digits",
             "member_asking",
             "member_recovery",
             "member_no_phone",
             "member_none",
             "member_signed_in",
-            "member_visitor",
             "member_low",
             "member_ended",
             "sandbox_listening",
@@ -753,7 +751,6 @@ pub struct AppState {
     pub system_hooks_enabled: bool,
     pub selected_tab: AppTab,
     /// The new device that the member page was opened for.
-    seen_visitor: Option<String>,
     pub show_onboarding: bool,
     pub onboarding_step: usize,
     pub main_window_visible: bool,
@@ -1033,7 +1030,6 @@ impl AppState {
             last_theme_poll: Instant::now(),
             system_hooks_enabled: !is_preview,
             selected_tab: AppTab::Sandbox,
-            seen_visitor: None,
             show_onboarding,
             onboarding_step: 0,
             main_window_visible: true,
@@ -1821,18 +1817,6 @@ impl AppState {
 
     // MARK: - Periodic Tick & Message Drain
 
-    /// The new device tells the owner to look here.
-    fn show_visitor(&mut self, ctx: &egui::Context) {
-        let visitor = self.member.view().visitor.as_ref().map(|visitor| visitor.id.clone());
-        if visitor != self.seen_visitor {
-            if visitor.is_some() {
-                self.selected_tab = AppTab::Member;
-                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
-            }
-            self.seen_visitor = visitor;
-        }
-    }
-
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.drain_messages(ctx);
         if self.xasr_preview.is_some() {
@@ -1852,7 +1836,9 @@ impl AppState {
         }
         self.report_persistence_failure();
         self.take_synced_words();
-        self.show_visitor(ctx);
+        for name in self.member.take_let_in() {
+            self.show_banner(ui_text_fmt("「{0}」已加入你的账号", &[&name]), false);
+        }
 
         let now = Instant::now();
 

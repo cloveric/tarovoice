@@ -150,20 +150,15 @@ public struct CloudClient: Sendable {
     // MARK: Getting the key
 
     public struct KeyAnswer: Decodable, Sendable {
-        public var answer, sealed, keyId: String?
-        /// The name of the device that answered.
-        public var by: String?
+        public var sealed, keyId: String?
     }
 
-    public func requestKey(_ commitment: Data, token: String) async throws {
-        _ = try await send(request("PUT", "/v1/key/request", token: token, body: ["commitment": commitment.base64URL]))
+    public func requestKey(_ publicKey: Data, token: String) async throws {
+        _ = try await send(request("PUT", "/v1/key/request", token: token, body: ["publicKey": publicKey.base64URL]))
     }
     /// nil: it took too long, or somebody ended it.
     public func keyAnswer(token: String) async throws -> KeyAnswer? {
         do { return try read(await send(request("GET", "/v1/key/request", token: token))) as KeyAnswer } catch let failure as CloudFailure where failure.code == "no_request" { return nil }
-    }
-    public func reveal(_ shown: KeyRequest.Shown, token: String) async throws {
-        _ = try await send(request("PUT", "/v1/key/request/reveal", token: token, body: ["publicKey": shown.publicKey.base64URL, "number": shown.number.base64URL]))
     }
     public func endKeyRequest(token: String) async throws { _ = try await send(request("DELETE", "/v1/key/request", token: token)) }
 
@@ -178,26 +173,15 @@ public struct CloudClient: Sendable {
 
     /// Another device of the owner that waits for the key.
     public struct Waiting: Decodable, Equatable, Identifiable, Sendable {
-        public enum Answered: String, Decodable, Sendable { case no, here, elsewhere }
-        public var deviceId, name, platform, commitment: String
-        public var answered: Answered
-        public var publicKey, number: String?
+        public var deviceId, name, platform, publicKey: String
         public var id: String { deviceId }
-
-        /// What it shows after it got the answer.
-        public var shown: KeyRequest.Shown? {
-            guard let publicKey = publicKey.flatMap(Data.init(base64URL:)), let number = number.flatMap(Data.init(base64URL:)) else { return nil }
-            return KeyRequest.Shown(publicKey: publicKey, number: number)
-        }
     }
     private struct Requests: Decodable { var requests: [Waiting] }
 
     public func waiting(token: String) async throws -> [Waiting] { (try read(await send(request("GET", "/v1/key/requests", token: token))) as Requests).requests }
-    public func answer(_ grant: KeyRequest.Grant, _ device: String, token: String) async throws {
-        _ = try await send(request("POST", "/v1/key/requests/\(device)/answer", token: token, body: ["answer": grant.answer.base64URL, "commitment": grant.commitment.base64URL]))
-    }
-    public func approve(_ sealed: Data, _ device: String, token: String) async throws {
-        _ = try await send(request("POST", "/v1/key/requests/\(device)/approve", token: token, body: ["sealed": sealed.base64URL]))
+    /// `sealed`: the key, locked for the public key that `device` sent.
+    public func giveKey(_ sealed: Data, to device: Waiting, token: String) async throws {
+        _ = try await send(request("POST", "/v1/key/requests/\(device.id)", token: token, body: ["publicKey": device.publicKey, "sealed": sealed.base64URL]))
     }
 
     private struct NewKey: Encodable { var keyId, recovery: String }

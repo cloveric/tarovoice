@@ -150,18 +150,16 @@ struct MemberView: View {
         SectionCard(padding: 24) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(uiText("还差一步：在手机上点「允许」")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
+                    Text(uiText("打开手机上的清语，就能同步了")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
                     Text(keyHint(step)).font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 switch step {
-                case .asking(.digits(let digits, _)):
-                    large(digits)
                 case .asking:
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
                         Text(uiText("正在等手机…")).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary)
                     }
-                case .idle: mainButton(uiText("向手机请求")) { member.askForKey() }
+                case .idle: mainButton(uiText("再试一次")) { member.askForKey() }
                 }
                 if step != .asking(.nobodyHasOne) { recovery }
             }
@@ -169,40 +167,9 @@ struct MemberView: View {
         }
     }
 
-    private func large(_ digits: String) -> some View {
-        Text(digits.prefix(3) + " " + digits.suffix(3))
-            .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
-            .foregroundStyle(QingYuTheme.ink)
-            .padding(.horizontal, 24).padding(.vertical, 12)
-            .background(QingYuTheme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityLabel(digits.map(String.init).joined(separator: " "))
-    }
-
-    /// Another device of the owner, or of somebody who should not be there.
-    private func visitorCard(_ visitor: KeyGiver.Visitor) -> some View {
-        SectionCard(padding: 24) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(uiText("「\(visitor.name)」想加入你的账号")).font(.qingYu(.title, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
-                    Text(uiText("那台设备上也是这 6 位数字，才点「允许」。它就能看到你的词库和同步的剪贴板。"))
-                        .font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-                large(visitor.digits)
-                HStack(spacing: 10) {
-                    mainButton(uiText("允许")) { member.answer(visitor, allow: true) }
-                    Button(uiText("不是我")) { member.answer(visitor, allow: false) }.buttonStyle(.bordered)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
     private func keyHint(_ step: MemberAccount.KeyStep) -> String {
         switch step {
-        case .idle: uiText("你的词库是加密的，要由手机把钥匙交给这台电脑。")
-        case .asking(.waiting): uiText("在手机上打开清语，两边会出现同样的 6 位数字。")
-        case .asking(.digits(_, let device?)): uiText("「\(device)」上也是这 6 位数字，就在那边点「允许」。不一样就点「不是我」。")
-        case .asking(.digits): uiText("手机上也是这 6 位数字，就点「允许」。不一样就点「不是我」。")
+        case .idle, .asking(.waiting): uiText("词库是加密的，手机会把它交给这台电脑，不用输入任何东西。")
         case .asking(.nobodyHasOne): uiText("这个账号还没有在手机上用过。先在手机上打开清语，用同一个账号登录。")
         }
     }
@@ -241,7 +208,6 @@ struct MemberView: View {
     // MARK: Signed in
 
     @ViewBuilder private var signedIn: some View {
-        if let visitor = member.visitor { visitorCard(visitor) }
         if let count = member.deletedWords { deletedWords(count) }
         membership
         if let step = member.keyStep {

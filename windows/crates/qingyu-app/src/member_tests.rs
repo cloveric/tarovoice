@@ -1,4 +1,4 @@
-use qingyu_core::{KeyGrant, LexiconEntry, ShownKey};
+use qingyu_core::{seal_for, LexiconEntry};
 use qingyu_platform::{ClipboardMark, MemoryClipboard};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -72,27 +72,18 @@ impl Bench {
         self.member.view().key_step.clone()
     }
 
-    fn waiting(&self, field: &str) -> Option<Vec<u8>> {
-        from_base64_url(self.cloud.state().waiting.as_ref()?[field].as_str()?)
-    }
-
-    fn answer(&self, field: &str, value: &str) {
-        self.cloud.state().waiting.as_mut().unwrap()[field] = value.into();
-    }
-
-    /// The phone sees who asks, answers, and shows six digits.
-    async fn phone_answers(&self) -> (KeyGrant, ShownKey) {
-        wait("asked", || self.waiting("commitment").is_some()).await;
-        let grant = KeyGrant::new("account", "this", &self.waiting("commitment").unwrap());
+    /// The phone hears that somebody asks. It lets everybody in who has signed in.
+    async fn phone_is_asked(&self) {
+        wait("asked", || self.cloud.state().waiting.is_some()).await;
         assert_eq!(self.step(), Some(KeyStep::Asking));
-        self.answer("by", "iPhone");
-        self.answer("answer", &to_base64_url(&grant.answer));
-        wait("shown", || self.waiting("publicKey").is_some()).await;
-        let field = |name| self.waiting(name).unwrap().try_into().unwrap();
-        let shown = ShownKey { public_key: field("publicKey"), number: field("number") };
-        let digits = grant.digits(&shown).unwrap();
-        wait("the same digits", || self.step() == Some(KeyStep::Digits { digits: digits.clone(), on: Some("iPhone".into()) })).await;
-        (grant, shown)
+    }
+
+    fn phone_gives(&self, key: &AccountKey) {
+        let mut state = self.cloud.state();
+        let waiting = state.waiting.as_mut().unwrap();
+        let public_key = from_base64_url(waiting["publicKey"].as_str().unwrap()).unwrap();
+        waiting["sealed"] = to_base64_url(&seal_for("account", "this", &public_key, key).unwrap()).into();
+        waiting["keyId"] = self.phone.key.id().into();
     }
 
     async fn teach(&mut self, words: &[&str]) {
@@ -351,14 +342,13 @@ async fn the_browser_and_then_the_phone() {
     assert_eq!(bench.member.view().phase, MemberPhase::SignedIn);
     is_closed(&redirect).await;
 
-    let (grant, shown) = bench.phone_answers().await;
+    bench.phone_is_asked().await;
     assert!(bench.asked("GET /v1/sync") == 1 && bench.asked("GET /v1/events") == 0, "only the phone reads before the key is here");
-    bench.answer("keyId", bench.phone.key.id());
-    bench.answer("sealed", &to_base64_url(&grant.seal(&bench.phone.key, &shown).unwrap()));
+    bench.phone_gives(&bench.phone.key);
     wait("the words", || bench.knows("云栖木")).await;
     assert!(bench.step().is_none() && bench.cloud.state().waiting.is_none());
     assert!(bench.vault.read().unwrap().contains(&to_base64_url(bench.phone.key.bytes())));
-    assert_eq!((bench.asked("PUT /v1/key/request"), bench.asked("PUT /v1/key/request/reveal")), (1, 1));
+    assert_eq!(bench.asked("PUT /v1/key/request"), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -392,7 +382,7 @@ async fn nobody_has_a_key_yet() {
     wait("told", || bench.step() == Some(KeyStep::NobodyHasOne)).await;
     bench.has_key();
     wait("asked", || bench.step() == Some(KeyStep::Asking)).await;
-    // Ten minutes later the server knows nothing of it any more.
+    // A day later the server knows nothing of it any more.
     bench.cloud.state().waiting = None;
     wait("over", || bench.step() == Some(KeyStep::Idle)).await;
     let asked = bench.asked("PUT /v1/key/request");
@@ -400,11 +390,11 @@ async fn nobody_has_a_key_yet() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(bench.asked("PUT /v1/key/request"), asked, "now the owner has to press the button");
     bench.member.ask_for_key();
-    bench.phone_answers().await;
+    bench.phone_is_asked().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_start_does_not_ask_the_phone() {
+async fn a_new_start_asks_again() {
     let mut bench = Bench::new().await;
     bench.has_key();
     bench.begin(None);
@@ -412,19 +402,17 @@ async fn a_new_start_does_not_ask_the_phone() {
     bench.cloud.state().requests.clear();
     bench.member = account(&bench.store, &bench.cloud.base, &bench.vault, &bench.clipboard);
     bench.member.start();
-    wait("signed in", || bench.member.view().is_active()).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!((bench.step(), bench.asked("PUT /v1/key/request")), (Some(KeyStep::Idle), 0));
+    bench.phone_is_asked().await;
+    assert_eq!(bench.asked("PUT /v1/key/request"), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn somebody_between_the_two_devices() {
+async fn another_key_than_the_one_of_the_account() {
     let bench = Bench::new().await;
     bench.has_key();
     bench.begin(None);
-    let (grant, shown) = bench.phone_answers().await;
-    bench.answer("keyId", bench.phone.key.id());
-    bench.answer("sealed", &to_base64_url(&grant.seal(&AccountKey::generate(), &shown).unwrap()));
+    bench.phone_is_asked().await;
+    bench.phone_gives(&AccountKey::generate());
     wait("refused", || bench.member.view().problem == Some(MemberProblem::Outdated)).await;
     assert_eq!(bench.step(), Some(KeyStep::Idle));
     wait("ended", || bench.cloud.state().waiting.is_none()).await;
@@ -438,7 +426,7 @@ async fn the_recovery_code_instead_of_the_phone() {
     let code = AccountKey::new_recovery_code();
     bench.cloud.state().recovery = Some(to_base64_url(&bench.phone.key.wrapped(&code).unwrap()));
     bench.begin(None);
-    bench.phone_answers().await;
+    bench.phone_is_asked().await;
     for wrong in ["清语", "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"] {
         bench.member.use_recovery_code(wrong);
         wait("wrong", || bench.member.view().recovery == Some(RecoveryCheck::WrongCode)).await;
@@ -455,24 +443,12 @@ async fn this_computer_lets_a_new_phone_in() {
     bench.has_key();
     bench.sign_in();
     wait("in step", || bench.member.view().last_sync.is_some()).await;
-    assert!(bench.member.view().visitor.is_none());
     let client = CloudClient::new(&bench.cloud.base).unwrap();
-    let digits = Arc::new(Mutex::new(None));
-    let asking = tokio::spawn({
-        let digits = digits.clone();
-        async move {
-            let show = |asking| if let Asking::Digits { digits: now, .. } = asking { *lock(&digits) = Some(now) };
-            ask_for_key(&client, ("account", "other", "new"), Duration::from_millis(20), |_| async { false }, show).await
-        }
-    });
-    wait("asked", || bench.waiting("commitment").is_some()).await;
+    let asking = tokio::spawn(async move { ask_for_key(&client, ("account", "other", "new"), Duration::from_millis(20), |_| async { false }, |_| {}).await });
+    wait("asked", || bench.cloud.state().waiting.is_some()).await;
     bench.member.refresh();
-    wait("the same digits", || bench.member.view().visitor.is_some()).await;
-    let visitor = bench.member.view().visitor.clone().unwrap();
-    assert_eq!(Some(visitor.digits.clone()), *lock(&digits));
-    bench.member.answer_visitor(&visitor, true);
     assert_eq!(asking.await.unwrap().unwrap().unwrap().id(), bench.phone.key.id());
-    wait("done", || bench.member.view().visitor.is_none()).await;
+    assert_eq!((bench.member.take_let_in(), bench.member.take_let_in()), (vec!["PC".to_string()], vec![]));
 }
 
 /// All devices were lost, and the owner began again on a new phone.
@@ -487,7 +463,7 @@ async fn another_key_on_the_phone() {
     bench.cloud.state().key_id = Some("another".into());
     lock(&bench.store).upsert_entry(LexiconEntry::new("TaroBird"));
     bench.member.sync_soon();
-    bench.phone_answers().await;
+    bench.phone_is_asked().await;
     assert!(bench.knows("云栖木") && bench.knows("TaroBird") && bench.member.view().last_sync.is_none());
     assert!(!bench.vault.read().unwrap().contains(&to_base64_url(bench.phone.key.bytes())));
 }
@@ -529,16 +505,13 @@ async fn live_from_signing_in_to_being_removed() {
     member.refresh();
     let mut answer = String::new();
     for _ in 0..40 {
-        answer = phone("asked", "").await;
-        if answer.contains("digits") {
+        answer = phone("give", "").await;
+        if answer.contains("[\"") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    wait("six digits", || matches!(member.view().key_step, Some(KeyStep::Digits { .. }))).await;
-    let Some(KeyStep::Digits { digits, .. }) = member.view().key_step.clone() else { unreachable!() };
-    assert!(answer.contains(&format!("\"digits\":\"{digits}\"")), "{digits} {answer}");
-    phone("allow", "").await;
+    assert!(answer.contains("[\""), "{answer}");
     wait("the key", || member.view().key_step.is_none() && member.view().last_sync.is_some()).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 

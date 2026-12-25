@@ -5,7 +5,7 @@ import XCTest
 @MainActor final class SyncTests: XCTestCase {
     private struct Vectors: Decodable {
         struct Value: Decodable { let term: String; let aliases: [String] }
-        let accountKey, keyId, recordId, recovered, wrapped, blob, received, sealed, accountId, deviceId, privateKey, number, answer, publicKey, commitment, digits: String
+        let accountKey, keyId, recordId, recovered, wrapped, blob, received, sealed, accountId, deviceId, privateKey, publicKey: String
         let decrypted: Value
     }
     private let key = AccountKey.new()
@@ -29,59 +29,28 @@ import XCTest
         XCTAssertThrowsError(try key.decrypt(XCTUnwrap(Data(base64URL: v.blob)), .clipboard, id: v.recordId))
         XCTAssertEqual(try AccountKey(wrapped: XCTUnwrap(Data(base64URL: v.wrapped)), recoveryCode: "abcd efgh jkmn pqrs tvwx yzoi 2345").id, v.recovered)
         func data(_ text: String) throws -> Data { try XCTUnwrap(Data(base64URL: text)) }
-        var request = KeyRequest(accountID: v.accountId, deviceID: v.deviceId, own: try .init(rawRepresentation: data(v.privateKey)), number: try data(v.number))
-        XCTAssertEqual(request.commitment.base64URL, v.commitment)
-        let (shown, digits) = try request.reveal(answer: data(v.answer))
-        XCTAssertEqual([shown.publicKey.base64URL, shown.number.base64URL, digits], [v.publicKey, v.number, v.digits])
+        let request = KeyRequest(accountID: v.accountId, deviceID: v.deviceId, own: try .init(rawRepresentation: data(v.privateKey)))
+        XCTAssertEqual(request.publicKey.base64URL, v.publicKey)
         XCTAssertEqual(try request.receive(data(v.sealed)).id, v.received)
-        XCTAssertThrowsError(try request.reveal(answer: data(v.answer)), "only once")
     }
 
-    func testThePhoneHandsTheKeyOverAndNobodyComesBetween() throws {
-        var mac = KeyRequest(accountID: "a", deviceID: "d")
-        let phone = KeyRequest.Grant(accountID: "a", deviceID: "d", commitment: mac.commitment)
-        let (shown, digits) = try mac.reveal(answer: phone.answer)
-        XCTAssertEqual(digits.count, 6)
-        XCTAssertEqual(try phone.digits(shown), digits)
-        XCTAssertEqual(try mac.receive(phone.seal(key, for: shown)), key)
-        // Another public key than the one it bound itself to.
-        var other = KeyRequest(accountID: "a", deviceID: "d")
-        let theirs = try other.reveal(answer: phone.answer).shown
-        XCTAssertThrowsError(try phone.seal(key, for: theirs)) { XCTAssertEqual($0 as? SyncError, .notTheDevice) }
-        // Somebody in between answers the Mac himself: the digits differ.
-        var fooled = KeyRequest(accountID: "a", deviceID: "d")
-        XCTAssertNotEqual(try fooled.reveal(answer: Data(repeating: 1, count: 32)).digits, digits)
+    func testWhatWasLockedForOneDeviceIsOfNoUseToAnother() throws {
+        let mac = KeyRequest(accountID: "a", deviceID: "d"), sealed = try KeyRequest.seal(key, for: mac.publicKey, accountID: "a", deviceID: "d")
+        XCTAssertEqual(try mac.receive(sealed), key)
+        XCTAssertThrowsError(try KeyRequest(accountID: "a", deviceID: "d").receive(sealed))
+        XCTAssertThrowsError(try mac.receive(KeyRequest.seal(key, for: mac.publicKey, accountID: "a", deviceID: "another")))
+        XCTAssertThrowsError(try KeyRequest.seal(key, for: Data(count: 3), accountID: "a", deviceID: "d"))
         XCTAssertEqual(SyncDevice(name: String(repeating: "长👩‍👩‍👧", count: 20), platform: .macos).name.utf16.count, 55)
         XCTAssertEqual(SyncDevice(name: " \n", platform: .macos).name, "macos")
     }
 
-    /// Both roles, over the wire.
-    func testThePhoneMakesTheKeyAndLetsAComputerIn() async throws {
+    func testThePhoneMakesTheKey() async throws {
         let client = CloudClient(base: FakeCloud.base), code = AccountKey.newRecoveryCode()
         do { try await client.requestKey(Data(count: 32), token: "Mac"); XCTFail("There is no key yet") } catch { XCTAssertEqual((error as? CloudFailure)?.code, "no_key") }
         try await client.setKey(key, recoveryCode: code, token: "iPhone")
         let back = try await client.key(recoveryCode: code, token: "Mac")
         XCTAssertEqual(back, key)
         do { try await client.setKey(.new(), recoveryCode: code, token: "iPhone"); XCTFail("There is another key") } catch { XCTAssertEqual((error as? CloudFailure)?.code, "key_exists") }
-
-        var asking = KeyRequest(accountID: "account", deviceID: "Mac")
-        try await client.requestKey(asking.commitment, token: "Mac")
-        let new = try await client.waiting(token: "iPhone")[0]
-        XCTAssertEqual([new.name, new.platform, new.answered.rawValue], ["Mac", "macos", "no"])
-        XCTAssertNil(new.shown)
-        let grant = KeyRequest.Grant(accountID: "account", deviceID: new.id, commitment: Data(base64URL: new.commitment)!)
-        try await client.answer(grant, new.id, token: "iPhone")
-        let answer = try await client.keyAnswer(token: "Mac")!
-        let (shown, digits) = try asking.reveal(answer: Data(base64URL: answer.answer!)!)
-        try await client.reveal(shown, token: "Mac")
-        let waiting = try await client.waiting(token: "iPhone")[0]
-        XCTAssertEqual(waiting.answered, .here)
-        XCTAssertEqual(try grant.digits(waiting.shown!), digits)
-        try await client.approve(grant.seal(key, for: waiting.shown!), new.id, token: "iPhone")
-        let sealed = try await client.keyAnswer(token: "Mac")!
-        XCTAssertEqual(try asking.receive(Data(base64URL: sealed.sealed!)!), key)
-        let nobody = try await client.waiting(token: "iPhone")
-        XCTAssertEqual(nobody, [])
         // Nobody has the key or the code any more.
         let new2 = AccountKey.new(), code2 = AccountKey.newRecoveryCode()
         try await client.startOver(with: new2, recoveryCode: code2, token: "iPhone")
@@ -90,31 +59,31 @@ import XCTest
         XCTAssertEqual(second, new2)
     }
 
-    @MainActor func testTheGiverComparesDigitsWithTheNewDevice() async throws {
-        let client = CloudClient(base: FakeCloud.base)
+    func testAComputerGetsTheKeyByItself() async throws {
+        let client = CloudClient(base: FakeCloud.base), phone = CloudSession(client: client, token: "iPhone", key: key, device: "iPhone")
         try await client.setKey(key, recoveryCode: AccountKey.newRecoveryCode(), token: "iPhone")
-        let giver = KeyGiver(CloudSession(client: client, token: "iPhone", key: key, device: "iPhone"), accountID: "account")
         var steps: [CloudClient.Asking] = []
         let asking = Task { try await client.askForKey(accountID: "account", deviceID: "Mac", token: "Mac") { steps.append($0) } }
-        var visitors: [KeyGiver.Visitor] = []
-        while visitors.isEmpty {
+        var names: [String] = []
+        while names.isEmpty {
             try await Task.sleep(for: .milliseconds(100))
-            visitors = try await giver.look().visitors
+            names = try await phone.letOthersIn(accountID: "account")
         }
-        XCTAssertEqual(visitors.map(\.name), ["Mac"])
-        XCTAssertEqual(steps, [.waiting, .digits(visitors[0].digits, on: "iPhone")])
-        // Another phone that did not answer has nobody to compare.
-        let other = KeyGiver(CloudSession(client: client, token: "iPad", key: key, device: "iPad"), accountID: "account")
-        let nobody = try await other.look()
-        XCTAssertEqual(nobody.visitors, [])
-        XCTAssertTrue(nobody.isDone)
-        let stillThere = try await giver.look()
-        XCTAssertFalse(stillThere.isDone)
-        try await giver.allow(visitors[0])
-        let received = try await asking.value
+        XCTAssertEqual(names, ["Mac"])
+        let received = try await asking.value, nobody = try await phone.letOthersIn(accountID: "account")
         XCTAssertEqual(received, key)
-        let after = try await giver.look()
-        XCTAssertTrue(after.visitors.isEmpty && after.isDone)
+        XCTAssertEqual(steps, [.waiting])
+        XCTAssertEqual(nobody, [])
+
+        // Another device was faster, or this one asked again since the phone looked.
+        try await client.requestKey(KeyRequest(accountID: "account", deviceID: "Mac").publicKey, token: "Mac")
+        let old = try await client.waiting(token: "iPhone")[0]
+        try await client.requestKey(KeyRequest(accountID: "account", deviceID: "Mac").publicKey, token: "Mac")
+        do { try await client.giveKey(Data(count: 92), to: old, token: "iPhone"); XCTFail("That was for the old one") } catch { XCTAssertEqual((error as? CloudFailure)?.code, "no_request") }
+        // Whoever sends no key at all gets nothing, and the others do not wait for him.
+        try await client.requestKey(Data(count: 3), token: "Mac")
+        let nonsense = try await phone.letOthersIn(accountID: "account")
+        XCTAssertEqual(nonsense, [])
     }
 
     func testAPurchaseIsBroughtAsItWasSigned() async throws {

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::cloud_client::{CloudClient, CloudFailure, CloudNews};
 use crate::fake_cloud::{FakeCloud, Record};
-use crate::key_handover::{ask_for_key, Asking, KeyGiver};
+use crate::key_handover::{ask_for_key, Asking};
 use crate::models::{AppSettings, AssociationRule, AssociationSource, LexiconEntry};
 use crate::store::LexiconStore;
 use crate::sync_engine::{ClipShelf, CloudSession, SharedClip, SyncEngine, SyncHalt, SyncOutcome};
@@ -30,11 +30,7 @@ struct Vectors {
     account_id: String,
     device_id: String,
     private_key: String,
-    number: String,
-    answer: String,
     public_key: String,
-    commitment: String,
-    digits: String,
     decrypted: Value,
 }
 
@@ -56,13 +52,9 @@ fn every_device_encrypts_the_same_way() {
     assert_eq!(serde_json::from_slice::<Value>(&text).unwrap(), v.decrypted);
     assert!(key.decrypt(&bytes(&v.blob), SyncCollection::Clipboard, &v.record_id).is_err());
     assert_eq!(AccountKey::unwrapped(&bytes(&v.wrapped), "abcd efgh jkmn pqrs tvwx yzoi 2345").unwrap().id(), v.recovered);
-    let secret = |text: &str| bytes(text).try_into().unwrap();
-    let mut request = KeyRequest::with_secrets(&v.account_id, &v.device_id, secret(&v.private_key), secret(&v.number));
-    assert_eq!(to_base64_url(&request.commitment()), v.commitment);
-    let (shown, digits) = request.reveal(&bytes(&v.answer)).unwrap();
-    assert_eq!([to_base64_url(&shown.public_key), to_base64_url(&shown.number), digits], [v.public_key, v.number, v.digits]);
+    let request = KeyRequest::with_secret(&v.account_id, &v.device_id, bytes(&v.private_key).try_into().unwrap());
+    assert_eq!(to_base64_url(&request.public_key()), v.public_key);
     assert_eq!(request.receive(&bytes(&v.sealed)).unwrap().id(), v.received);
-    assert!(request.reveal(&bytes(&v.answer)).is_err(), "only once");
 }
 
 #[test]
@@ -84,20 +76,13 @@ fn what_one_device_wraps_another_opens() {
 }
 
 #[test]
-fn the_phone_hands_the_key_over_and_nobody_comes_between() {
-    let key = AccountKey::generate();
-    let mut computer = KeyRequest::new("a", "d");
-    let phone = KeyGrant::new("a", "d", &computer.commitment());
-    assert!(computer.receive(&[0; 80]).is_err(), "nothing before the answer");
-    let (shown, digits) = computer.reveal(&phone.answer).unwrap();
-    assert_eq!(digits.len(), 6);
-    assert_eq!(phone.digits(&shown).unwrap(), digits);
-    assert_eq!(computer.receive(&phone.seal(&key, &shown).unwrap()).unwrap(), key);
-    // Another public key than the one it bound itself to.
-    let theirs = KeyRequest::new("a", "d").reveal(&phone.answer).unwrap().0;
-    assert_eq!(phone.seal(&key, &theirs), Err(SyncError::NotTheDevice));
-    // Somebody in between answers the computer himself: the digits differ.
-    assert_ne!(KeyRequest::new("a", "d").reveal(&[1; 32]).unwrap().1, digits);
+fn what_was_locked_for_one_device_is_of_no_use_to_another() {
+    let (key, computer) = (AccountKey::generate(), KeyRequest::new("a", "d"));
+    let sealed = seal_for("a", "d", &computer.public_key(), &key).unwrap();
+    assert_eq!(computer.receive(&sealed).unwrap(), key);
+    assert!(KeyRequest::new("a", "d").receive(&sealed).is_err());
+    assert!(computer.receive(&seal_for("a", "another", &computer.public_key(), &key).unwrap()).is_err());
+    assert_eq!(seal_for("a", "d", &[0; 32], &key), Err(SyncError::NotTheDevice));
     assert_eq!(AccountKey::unwrapped(&[], "清语"), Err(SyncError::NotACode));
     let name = |name: &str| SyncDevice::new(name, SyncPlatform::Windows).name;
     assert_eq!(name(&"长👩‍👩‍👧".repeat(20)).encode_utf16().count(), 55);
@@ -607,87 +592,59 @@ async fn a_word_has_the_same_number_as_on_the_mac() {
     assert!(cloud.state().records.contains_key(&format!("lexicon {id}")));
 }
 
-/// Both roles, over the wire.
 #[tokio::test]
-async fn the_phone_makes_the_key_and_lets_a_computer_in() {
+async fn the_phone_makes_the_key() {
     let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
     let (client, code) = (CloudClient::new(&cloud.base).unwrap(), AccountKey::new_recovery_code());
-    let mut asking = KeyRequest::new("account", "other");
-    assert_eq!(client.request_key(&asking.commitment(), "pc").await.unwrap_err().code, "no_key");
+    assert_eq!(client.request_key(&KeyRequest::new("account", "other").public_key(), "pc").await.unwrap_err().code, "no_key");
     client.set_key(key.id(), &key.wrapped(&code).unwrap(), "phone").await.unwrap();
     assert_eq!(AccountKey::unwrapped(&client.recovery("pc").await.unwrap(), &code).unwrap().bytes(), key.bytes());
     let other = AccountKey::generate();
     assert_eq!(client.set_key(other.id(), &other.wrapped(&code).unwrap(), "phone").await.unwrap_err().code, "key_exists");
-
-    client.request_key(&asking.commitment(), "pc").await.unwrap();
-    let new = client.waiting("phone").await.unwrap().remove(0);
-    assert_eq!((new.name.as_str(), new.answered.as_str(), new.shown()), ("PC", "no", None));
-    let grant = KeyGrant::new("account", &new.device_id, &from_base64_url(&new.commitment).unwrap());
-    client.answer(&grant, &new.device_id, "phone").await.unwrap();
-    let answer = client.key_answer("pc").await.unwrap().unwrap().answer.unwrap();
-    let (shown, digits) = asking.reveal(&from_base64_url(&answer).unwrap()).unwrap();
-    client.reveal(&shown, "pc").await.unwrap();
-    let waiting = client.waiting("phone").await.unwrap().remove(0);
-    let shown = waiting.shown().unwrap();
-    assert_eq!((waiting.answered.as_str(), grant.digits(&shown).unwrap()), ("here", digits));
-    client.approve(&grant.seal(&key, &shown).unwrap(), &new.device_id, "phone").await.unwrap();
-    let sealed = client.key_answer("pc").await.unwrap().unwrap().sealed.unwrap();
-    assert_eq!(asking.receive(&from_base64_url(&sealed).unwrap()).unwrap().bytes(), key.bytes());
-    assert_eq!(client.waiting("phone").await.unwrap(), []);
     // Nobody has the key or the code any more.
     client.start_over(other.id(), &other.wrapped("0000-0000-0000-0000-0000-0000-0001").unwrap(), "phone").await.unwrap();
     assert!(AccountKey::unwrapped(&client.recovery("pc").await.unwrap(), &code).is_err());
 }
 
-/// The same as every device does it.
 #[tokio::test]
-async fn the_owner_compares_the_digits() {
+async fn a_computer_gets_the_key_by_itself() {
     let (cloud, key) = (FakeCloud::start().await, AccountKey::generate());
     let (client, pause) = (CloudClient::new(&cloud.base).unwrap(), Duration::from_millis(20));
     let steps = Arc::new(Mutex::new(Vec::new()));
-    let ask = |device: &'static str| {
+    let ask = || {
         let (client, steps) = (client.clone(), steps.clone());
         tokio::spawn(async move {
             let nap = |pause| async move { tokio::time::sleep(pause).await == () };
-            ask_for_key(&client, ("account", device, "pc"), pause, nap, |step| steps.lock().unwrap().push(step)).await
+            ask_for_key(&client, ("account", "other", "pc"), pause, nap, |step| steps.lock().unwrap().push(step)).await
         })
     };
-    let asking = ask("other");
+    let asking = ask();
     tokio::time::sleep(pause * 5).await;
     assert_eq!(steps.lock().unwrap()[0], Asking::NobodyHasOne);
     client.set_key(key.id(), b"locked", "phone").await.unwrap();
-    let giver = KeyGiver::new(CloudSession { client: client.clone(), token: "phone".into(), key: key.clone(), device: "iPhone".into() }, "account");
-    let see = || async {
+    let phone = CloudSession { client: client.clone(), token: "phone".into(), key: key.clone(), device: "iPhone".into() };
+    let names = async {
         loop {
-            let (mut visitors, done) = giver.look().await.unwrap();
-            if let Some(visitor) = visitors.pop() {
-                assert!(!done);
-                return visitor;
+            let names = phone.let_others_in("account").await.unwrap();
+            if !names.is_empty() {
+                return names;
             }
             tokio::time::sleep(pause).await;
         }
     };
-    let visitor = see().await;
-    assert_eq!((visitor.name.as_str(), visitor.platform.as_str()), ("PC", "windows"));
-    assert_eq!(steps.lock().unwrap().iter().skip_while(|step| **step == Asking::NobodyHasOne).cloned().collect::<Vec<_>>(), [Asking::Waiting, Asking::Digits { digits: visitor.digits.clone(), on: Some("iPhone".into()) }]);
-    // Another device did not answer, so it has nothing to compare.
-    let other = KeyGiver::new(CloudSession { client: client.clone(), token: "tablet".into(), key: key.clone(), device: "iPad".into() }, "account");
-    assert_eq!(other.look().await.unwrap(), (vec![], true));
-    assert_eq!(other.allow("other").await.unwrap_err(), SyncError::NotTheDevice.into());
-    giver.allow("other").await.unwrap();
+    assert_eq!(names.await, ["PC"]);
     assert_eq!(asking.await.unwrap().unwrap().unwrap().bytes(), key.bytes());
-    assert_eq!(giver.look().await.unwrap(), (vec![], true));
+    assert_eq!(steps.lock().unwrap().last(), Some(&Asking::Waiting));
+    assert!(phone.let_others_in("account").await.unwrap().is_empty());
 
-    // A device that shows another key than it promised is not even offered.
-    let asking = ask("somebody else");
-    let refused = async {
-        for _ in 0..20 {
-            assert_eq!(giver.look().await.unwrap().0, vec![]);
-            tokio::time::sleep(pause).await;
-        }
-    };
-    refused.await;
-    asking.abort();
+    // Another device was faster, or this one asked again since the phone looked.
+    client.request_key(&KeyRequest::new("account", "other").public_key(), "pc").await.unwrap();
+    let old = client.waiting("phone").await.unwrap().remove(0);
+    client.request_key(&KeyRequest::new("account", "other").public_key(), "pc").await.unwrap();
+    assert_eq!(client.give_key(&old, b"sealed", "phone").await.unwrap_err().code, "no_request");
+    // Whoever sends no key at all gets nothing, and the others do not wait for him.
+    client.request_key(b"short", "pc").await.unwrap();
+    assert!(phone.let_others_in("account").await.unwrap().is_empty());
 }
 
 #[tokio::test]

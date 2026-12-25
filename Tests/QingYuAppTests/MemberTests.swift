@@ -135,15 +135,11 @@ import XCTest
         await member.refresh()
         XCTAssertTrue(member.isActive)
         XCTAssertNil(member.lastSync)
-        // It asks for the key by itself. Both show the same digits, and the owner agrees on the phone.
+        // It asks for the key by itself, and the phone gives it without anybody pressing anything.
         try await wait(for: { member.keyStep == .asking(.waiting) }, "asks")
         try await Task.sleep(for: .milliseconds(300))
-        _ = try await phone("asked")
-        var digits = ""
-        try await wait(for: { if case .asking(.digits(let now, _)) = member.keyStep { digits = now }; return !digits.isEmpty }, "digits")
-        let there = try await phone("asked")
-        XCTAssertTrue(there.contains("\"\(digits)\""), "\(there) \(digits)")
-        _ = try await phone("allow")
+        let given = try await phone("give")
+        XCTAssertTrue(given.contains("[\""), given)
         try await wait(for: { member.keyStep == nil && member.lastSync != nil }, "has the key")
         XCTAssertNotNil(vault.read()?.key)
         try await Task.sleep(for: .seconds(1))

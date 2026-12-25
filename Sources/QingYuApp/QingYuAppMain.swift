@@ -351,8 +351,6 @@ private enum PreviewSnapshotRenderer {
         guard settingsShot("member", section: .member),
               settingsShot("member-dark", section: .member, dark: true),
               settingsShot("member-browser", section: .member, { $0.member.pose(.signingIn) }),
-              settingsShot("member-digits", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.digits("241257", on: "iPhone")), member: account(active: true)) }),
-              settingsShot("member-visitor", section: .member, { $0.member.pose(.signedIn, member: account(active: true), lastSync: Date(), visitor: .init(id: "", name: "iPhone", platform: "ios", digits: "241257")) }),
               settingsShot("member-asking", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.waiting), member: account(active: true)) }),
               settingsShot("member-idle-dark", section: .member, dark: true, { $0.member.pose(.signedIn, provider: .google, keyStep: .idle, member: account(active: true)) }),
               settingsShot("member-no-phone", section: .member, { $0.member.pose(.signedIn, keyStep: .asking(.nobodyHasOne), member: account(active: true)) }),

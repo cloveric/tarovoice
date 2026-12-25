@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use qingyu_core::{
-    ask_for_key, from_base64_url, to_base64_url, AccountKey, Asking, CloudClient, CloudFailure, CloudMember, CloudNews, CloudSession, KeyGiver,
-    KeyTrouble, LexiconStore, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform, Visitor,
+    ask_for_key, from_base64_url, to_base64_url, AccountKey, Asking, CloudClient, CloudFailure, CloudMember, CloudNews, CloudSession,
+    KeyTrouble, LexiconStore, SharedClip, SignInProvider, SyncDevice, SyncEngine, SyncError, SyncHalt, SyncOutcome, SyncPlatform,
     WebSignIn, WebSignInFailure,
 };
 use qingyu_platform::{computer_name, Clipboard, ClipboardWatch, MemberVault};
@@ -46,8 +46,6 @@ pub enum MemberPhase {
 pub enum KeyStep {
     Idle,
     Asking,
-    /// The owner compares them with the ones on the device that has the key. `on`: its name.
-    Digits { digits: String, on: Option<String> },
     /// 清语 was never opened with this account on a phone.
     NobodyHasOne,
 }
@@ -100,8 +98,6 @@ pub struct MemberView {
     pub clips: Vec<SharedClip>,
     /// So many words are gone here that the owner has to say whether they shall go everywhere.
     pub deleted_words: Option<usize>,
-    /// A new device that shows the same digits as this computer.
-    pub visitor: Option<Visitor>,
 }
 
 impl MemberView {
@@ -138,7 +134,6 @@ struct Session {
 struct Shared {
     cloud: CloudSession,
     engine: tokio::sync::Mutex<SyncEngine>,
-    giver: KeyGiver,
 }
 
 #[derive(Default)]
@@ -148,12 +143,13 @@ struct State {
     /// Counts the attempts to sign in, so that one that was cancelled does not succeed any more.
     attempt: u64,
     signing_in: Option<JoinHandle<()>>,
-    /// Right after signing in nobody has to press anything more on this computer.
+    /// Nobody has to press anything on this computer, unless the first try came to nothing.
     asks_by_itself: bool,
     asking: Option<JoinHandle<()>>,
     listening: Option<JoinHandle<()>>,
     waiting: Option<JoinHandle<()>>,
-    looking: Option<JoinHandle<()>>,
+    /// The devices that got the key from this one, until the owner was told.
+    let_in: Vec<String>,
 }
 
 struct Inner {
@@ -168,8 +164,6 @@ struct Inner {
     wake: Box<dyn Fn() + Send + Sync>,
     /// Between two questions to the server.
     pause: Duration,
-    /// The phone is more likely to be in the owner's hand, so it may answer first.
-    politeness: Duration,
     state: Mutex<State>,
     /// A membership that just began ends the pause before the server is asked again.
     began: Notify,
@@ -232,7 +226,6 @@ impl MemberAccount {
             data_directory,
             wake: Box::new(wake),
             pause,
-            politeness: pause * 15 / 2,
             state: Mutex::default(),
             began: Notify::new(),
             page_seen: Mutex::default(),
@@ -306,7 +299,7 @@ impl MemberAccount {
 
     // MARK: Getting the key
 
-    /// Asks the owner's other devices, and waits for ten minutes at most.
+    /// Asks the owner's other devices, and waits for a day at most.
     pub fn ask_for_key(&self) {
         if let Some(session) = self.0.session() {
             self.0.ask_for_key(&session);
@@ -333,21 +326,9 @@ impl MemberAccount {
         });
     }
 
-    /// Another device shows the same digits, or it is not the owner's.
-    pub fn answer_visitor(&self, visitor: &Visitor, allow: bool) {
-        let Some(session) = self.0.session() else { return };
-        let (inner, id) = (self.0.clone(), visitor.id.clone());
-        self.0.update(|view| view.visitor = None);
-        self.0.runtime.spawn(async move {
-            let Some(shared) = &session.shared else { return };
-            let answered = if allow { shared.giver.allow(&id).await } else { shared.giver.refuse(&id).await.map_err(Into::into) };
-            match answered {
-                Err(KeyTrouble::Cloud(failure)) => inner.failed(&session, failure).await,
-                Err(KeyTrouble::Sync(error)) => inner.update_in(&session, |view| view.problem = Some(error.into())),
-                Ok(()) => {}
-            }
-            inner.refresh(&session).await;
-        });
+    /// The names of the devices that joined with the help of this one since the last time.
+    pub fn take_let_in(&self) -> Vec<String> {
+        std::mem::take(&mut lock(&self.0.state).let_in)
     }
 
     /// The page is on the screen.
@@ -555,8 +536,8 @@ impl Inner {
                 self.give_back(&session);
                 return Err(problem);
             }
-            state.asks_by_itself = true;
         }
+        state.asks_by_itself = true;
         state.view = Arc::new(MemberView { phase: MemberPhase::SignedIn, provider: Some(session.login.provider), ..MemberView::default() });
         self.follow(&mut state, session);
         drop(state);
@@ -574,8 +555,7 @@ impl Inner {
                 device: device_name(),
             };
             let engine = tokio::sync::Mutex::new(SyncEngine::new(cloud.clone(), &login.account_id, self.store.clone()));
-            let giver = KeyGiver::new(cloud.clone(), &login.account_id);
-            Ok::<_, MemberProblem>(Shared { cloud, engine, giver })
+            Ok::<_, MemberProblem>(Shared { cloud, engine })
         });
         let wishes = Wishes { all_clips: true, ..Wishes::default() };
         Ok(Arc::new(Session { shared: shared.transpose()?, login, client, turn: Mutex::new(Turn { wishes, ..Turn::default() }) }))
@@ -639,7 +619,6 @@ impl Inner {
         let show = |asking| {
             let step = match asking {
                 Asking::Waiting => KeyStep::Asking,
-                Asking::Digits { digits, on } => KeyStep::Digits { digits, on },
                 Asking::NobodyHasOne => KeyStep::NobodyHasOne,
             };
             self.update_in(session, |view| view.key_step = Some(step));
@@ -649,29 +628,14 @@ impl Inner {
 
     // MARK: Letting another device in
 
-    /// Goes on until nobody waits any more: the other device needs a moment to show its digits.
-    fn look(self: &Arc<Self>, session: &Arc<Session>) {
-        let mut state = lock(&self.state);
-        if session.shared.is_none() || state.looking.as_ref().is_some_and(|before| !before.is_finished()) {
-            return;
+    /// Whoever has signed in gets the key.
+    async fn let_others_in(&self, session: &Arc<Session>) {
+        let Some(shared) = &session.shared else { return };
+        let names = shared.cloud.let_others_in(&session.login.account_id).await.unwrap_or_default();
+        if !names.is_empty() {
+            lock(&self.state).let_in.extend(names);
+            (self.wake)();
         }
-        let (inner, session) = (self.clone(), session.clone());
-        state.looking = Some(self.runtime.spawn(async move {
-            tokio::time::sleep(inner.politeness).await;
-            for _ in 0..400 {
-                let Some(shared) = session.shared.as_ref().filter(|_| inner.is_current(&session)) else { return };
-                if let Ok((visitors, done)) = shared.giver.look().await {
-                    let first = visitors.into_iter().next();
-                    if lock(&inner.state).view.visitor != first {
-                        inner.update_in(&session, |view| view.visitor = first);
-                    }
-                    if done {
-                        return;
-                    }
-                }
-                tokio::time::sleep(inner.pause * 3 / 4).await;
-            }
-        }));
     }
 
     /// `None`: the key is another one now, so what this computer knows of the server is worth nothing. The words are still here.
@@ -681,13 +645,13 @@ impl Inner {
         if !state.session.as_ref().is_some_and(|now| Arc::ptr_eq(now, session)) {
             return;
         }
-        for task in [state.asking.take(), state.waiting.take(), state.looking.take()].into_iter().flatten() {
+        for task in [state.asking.take(), state.waiting.take()].into_iter().flatten() {
             task.abort();
         }
         let kept = self.keep(&login);
         let new = self.new_session(login);
         let view = Arc::make_mut(&mut state.view);
-        (view.clips, view.last_sync, view.deleted_words, view.syncing, view.problem, view.visitor) = (Vec::new(), None, None, false, None, None);
+        (view.clips, view.last_sync, view.deleted_words, view.syncing, view.problem) = (Vec::new(), None, None, false, None);
         match (key.is_none(), kept, new) {
             (false, Err(problem), _) | (_, _, Err(problem)) => {
                 (view.key_step, view.recovery, view.problem) = (Some(KeyStep::Idle), None, Some(problem));
@@ -707,7 +671,7 @@ impl Inner {
 
     fn stop(&self, state: &mut State) {
         state.attempt += 1;
-        for task in [state.signing_in.take(), state.asking.take(), state.listening.take(), state.waiting.take(), state.looking.take()].into_iter().flatten() {
+        for task in [state.signing_in.take(), state.asking.take(), state.listening.take(), state.waiting.take()].into_iter().flatten() {
             task.abort();
         }
         if let Some(clipboard) = &self.clipboard {
@@ -746,7 +710,7 @@ impl Inner {
                     loop {
                         match tokio::time::timeout(Duration::from_secs(300), events.next()).await {
                             Ok(Some(CloudNews::Changed)) => self.sync(session),
-                            Ok(Some(CloudNews::KeyRequest)) => self.look(session),
+                            Ok(Some(CloudNews::KeyRequest)) => self.let_others_in(session).await,
                             Ok(None) => break,
                             Err(_) => self.refresh(session).await,
                         }
@@ -790,7 +754,7 @@ impl Inner {
                     self.ask_for_key(session);
                 }
                 if active {
-                    self.look(session);
+                    self.let_others_in(session).await;
                 }
                 true
             }

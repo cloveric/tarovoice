@@ -38,7 +38,7 @@ pub struct State {
     pub answer: Option<Answer>,
     pub key_id: Option<String>,
     pub recovery: Option<String>,
-    /// Of the device that needs the key: its `commitment`, `answer`, `publicKey`, `number` and `sealed`.
+    /// Of the device that needs the key: its `publicKey`, and `sealed` once somebody gave it the key.
     pub waiting: Option<Value>,
 }
 
@@ -180,17 +180,10 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
         "POST /v1/session/web" if body["code"] == "code" => (200, json!({ "accountId": "account", "deviceId": "this", "deviceToken": "token", "keyId": state.key_id })),
         "PUT /v1/key/request" if state.key_id.is_none() => (409, json!({ "error": "no_key" })),
         "PUT /v1/key/request" => {
-            state.waiting = Some(json!({ "commitment": body["commitment"], "answer": null, "sealed": null, "by": null }));
+            state.waiting = Some(json!({ "publicKey": body["publicKey"], "sealed": null, "keyId": null }));
             (200, json!({ "expiresAt": "2001-01-01T00:00:00.000Z" }))
         }
         "GET /v1/key/request" if state.waiting.is_some() => (200, state.waiting.clone().unwrap()),
-        "PUT /v1/key/request/reveal" => match &mut state.waiting {
-            Some(waiting) if !waiting["answer"].is_null() && waiting["publicKey"].is_null() => {
-                (waiting["publicKey"], waiting["number"]) = (body["publicKey"].clone(), body["number"].clone());
-                (204, Value::Null)
-            }
-            _ => (404, json!({ "error": "no_request" })),
-        },
         "DELETE /v1/key/request" => {
             state.waiting = None;
             (204, Value::Null)
@@ -205,25 +198,20 @@ fn handle(state: &mut State, request: &str, query: &str, body: &Value) -> (u16, 
         }
         "GET /v1/key/requests" => match &state.waiting {
             Some(waiting) if waiting["sealed"].is_null() => {
-                let answered = if waiting["answer"].is_null() { "no" } else { "here" };
-                (200, json!({ "requests": [{ "deviceId": "other", "name": "PC", "platform": "windows", "commitment": waiting["commitment"], "answered": answered,
-                    "publicKey": waiting["publicKey"], "number": waiting["number"] }] }))
+                (200, json!({ "requests": [{ "deviceId": "other", "name": "PC", "platform": "windows", "publicKey": waiting["publicKey"] }] }))
             }
             _ => (200, json!({ "requests": [] })),
         },
-        // The new device has asked again since.
-        "POST /v1/key/requests/other/answer" if state.waiting.as_ref().is_none_or(|waiting| waiting["commitment"] != body["commitment"]) => {
-            (404, json!({ "error": "no_request" }))
-        }
-        "POST /v1/key/requests/other/answer" | "POST /v1/key/requests/other/approve" => {
+        "POST /v1/key/requests/other" => {
             let key_id = json!(state.key_id);
-            let waiting = state.waiting.as_mut().unwrap();
-            if request.ends_with("answer") {
-                (waiting["answer"], waiting["by"]) = (body["answer"].clone(), json!("iPhone"));
-            } else {
-                (waiting["sealed"], waiting["keyId"]) = (body["sealed"].clone(), key_id);
+            match &mut state.waiting {
+                Some(waiting) if waiting["sealed"].is_null() && waiting["publicKey"] == body["publicKey"] => {
+                    (waiting["sealed"], waiting["keyId"]) = (body["sealed"].clone(), key_id);
+                    (204, Value::Null)
+                }
+                // The new device has asked again since, or another device was faster.
+                _ => (404, json!({ "error": "no_request" })),
             }
-            (204, Value::Null)
         }
         "POST /v1/membership/purchases" => {
             state.active = true;
