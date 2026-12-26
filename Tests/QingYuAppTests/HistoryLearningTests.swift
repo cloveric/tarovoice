@@ -41,13 +41,25 @@ final class HistoryLearningTests: XCTestCase {
                                    finalText: before, selectedStyle: .raw, asrEngineLabel: "stub", asrLatencyMs: 1)
         record.revisedText = after
         XCTAssertTrue(vm.store.appendHistory(record))
-        for pinned in [true, false] {
+        for (pinned, alreadyLearned) in [(true, false), (false, false), (false, true)] {
             var legacy = [("发给时任", "发给方任"), ("任者", "任哲")].map { alias, term in
                 var entry = LexiconEntry(term: term, category: .custom, aliases: [alias])
                 entry.historyAliases = [alias]
                 return entry
             }
             legacy[0].pinned = pinned
+            if alreadyLearned {
+                var full = LexiconEntry(term: "方任哲", category: .custom, aliases: ["时任者"])
+                full.historyAliases = full.aliases
+                legacy.append(full)
+                for i in [0, 1, 2] {
+                    var protected = legacy
+                    if i == 0 { protected[i].pinned = true }
+                    if i == 1 { protected[i].note = "Edited" }
+                    if i == 2 { protected[i].enabled = false }
+                    XCTAssertTrue(HistoryCorrection.review(record, draft: after, entries: protected).isEmpty)
+                }
+            }
             vm.store.replaceEntries(legacy)
             let pairs = HistoryCorrection.review(record, draft: after, entries: legacy)
             XCTAssertEqual(pairs.map(\.from), ["时任者"])
@@ -59,6 +71,8 @@ final class HistoryLearningTests: XCTestCase {
             } else {
                 let loaded = LexiconStore(dataDirectory: dir, seedIfEmpty: false)
                 XCTAssertEqual(loaded.entries.map(\.term), ["方任哲"])
+                XCTAssertTrue(HistoryCorrection.review(record, draft: after, entries: loaded.entries).isEmpty)
+                if alreadyLearned { XCTAssertEqual(loaded.entries.first, legacy.last) }
                 let raw = "发给时任者。发给时任秘书。"
                 let result = ChineseFormatter.format(rawText: raw, scene: .general, settings: loaded.settings,
                                                      entries: loaded.entries, externalPolishedText: raw)

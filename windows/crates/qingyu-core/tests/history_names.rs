@@ -83,7 +83,7 @@ fn resaving_a_split_name_only_consolidates_the_original_fragments() {
     CommonWords::install(include_bytes!(
         "../../../../Sources/QingYuApp/Resources/common-words.txt"
     ));
-    for pinned in [true, false] {
+    for (pinned, already_learned) in [(true, false), (false, false), (false, true)] {
         let id = Uuid::new_v4();
         let dir = std::env::temp_dir().join(format!("history-fragments-{id}"));
         let mut store = LexiconStore::open(Some(dir.clone()), false);
@@ -115,6 +115,22 @@ fn resaving_a_split_name_only_consolidates_the_original_fragments() {
             })
             .collect();
         legacy[0].pinned = pinned;
+        if already_learned {
+            let mut full = LexiconEntry::new("方任哲");
+            full.category = LexiconCategory::Custom;
+            full.aliases = vec!["时任者".into()];
+            full.history_aliases = full.aliases.clone();
+            legacy.push(full);
+            for i in 0..3 {
+                let mut protected = legacy.clone();
+                match i {
+                    0 => protected[i].pinned = true,
+                    1 => protected[i].note = "Edited".into(),
+                    _ => protected[i].enabled = false,
+                }
+                assert!(Correction::review(&record, after, &protected).is_empty());
+            }
+        }
         store.replace_entries(legacy.clone());
         let pairs = Correction::review(&record, after, &legacy);
         assert!(store.append_history(record));
@@ -133,6 +149,10 @@ fn resaving_a_split_name_only_consolidates_the_original_fragments() {
             assert!(legacy.iter().all(|e| loaded.entries.contains(e)));
         } else {
             assert_eq!(loaded.entries.len(), 1);
+            assert!(Correction::review(&loaded.history[0], after, &loaded.entries).is_empty());
+            if already_learned {
+                assert_eq!(loaded.entries.first(), legacy.last());
+            }
             let raw = "发给时任者。发给时任秘书。";
             let result = ChineseFormatter::format(
                 raw,

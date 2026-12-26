@@ -1183,7 +1183,7 @@ impl LexiconStore {
         if text.trim().is_empty() { return None; }
         let i = self.history.iter().position(|r| r.id == id)?;
         let original = self.history[i].clone();
-        let pairs = crate::history::Correction::review(&original, text, &self.entries);
+        let pairs = crate::history::Correction::review_with_learning(&original, text, &self.entries, &self.learned);
         let repair = crate::edit_learning::repair(self.history[i].display_text(), text, &self.history[i].raw_text, &self.entries);
         let mut changed = self.history.clone();
         changed[i].revised_text = (text != self.history[i].final_text).then(|| text.to_owned());
@@ -1193,10 +1193,12 @@ impl LexiconStore {
             return Some(self.learn(&[pair], false, false).len());
         }
         let mut next = self.entries.clone();
-        let saved: Vec<_> = pairs.iter().filter(|p| selected.contains(p) && p.teach(&mut next)).collect();
-        let n = saved.len();
-        for pair in saved {
-            pair.consolidate_fragments(&original, text, &mut next, &self.learned);
+        let mut n = 0;
+        for pair in pairs.iter().filter(|p| selected.contains(p)) {
+            let added = pair.teach(&mut next);
+            let ids = pair.fragment_ids(&original, text, &next, &self.learned);
+            if let Some(ids) = ids { next.retain(|e| !ids.contains(&e.id)); }
+            if added || ids.is_some() { n += 1; }
         }
         if n > 0 {
             if !self.write_json(&next, ENTRIES_FILE) { return Some(0); }

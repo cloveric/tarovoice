@@ -23,7 +23,8 @@ public struct HistoryCorrection: Hashable, Sendable {
             && ChineseFormatter.numberOrNegationRisk(from: old, to: new) == nil
     }
 
-    public static func review(_ record: HistoryRecord, draft: String, entries: [LexiconEntry]) -> [Self] {
+    public static func review(_ record: HistoryRecord, draft: String, entries: [LexiconEntry],
+                              learned: [LearnedCorrection] = []) -> [Self] {
         let replay = record.revisedText != nil && draft == record.displayText
         let before = replay ? record.finalText : record.displayText
         if let repair = EditLearning.repair(before: before, after: draft, raw: record.rawText, entries: entries) {
@@ -41,7 +42,13 @@ public struct HistoryCorrection: Hashable, Sendable {
             }
         }
         if replay {
-            pairs.removeAll { pair in entries.contains { $0.term == pair.to && $0.historyAliases?.contains(where: { $0.lowercased() == pair.from.lowercased() }) == true } }
+            // A complete alias can coexist with a longer, obsolete fragment that wins at
+            // insertion time. Keep the correction available until the fragments are gone.
+            pairs.removeAll { pair in
+                let known = entries.contains { $0.term == pair.to &&
+                    $0.historyAliases?.contains(where: { $0.lowercased() == pair.from.lowercased() }) == true }
+                return known && pair.fragmentIDs(of: record, draft: draft, entries: entries, learned: learned).isEmpty
+            }
         }
         return pairs
     }
@@ -144,12 +151,14 @@ public struct HistoryCorrection: Hashable, Sendable {
     /// learning the preceding verb as part of the first half. A longer fragment
     /// would then beat the full name. Only consolidate on an explicit re-save of
     /// that exact revision. Leave independent, edited and automatic rules alone.
-    func consolidateFragments(of record: HistoryRecord, draft: String, entries: inout [LexiconEntry],
-                              learned: [LearnedCorrection]) {
+    func fragmentIDs(of record: HistoryRecord, draft: String, entries: [LexiconEntry],
+                     learned: [LearnedCorrection]) -> Set<UUID> {
         guard record.revisedText == draft, from.count == 3, to.count == 3,
               PinyinHelper.isPureCJK(from), PinyinHelper.isPureCJK(to),
               from.first != to.first, from.last != to.last,
-              from.dropFirst().first == to.dropFirst().first else { return }
+              from.dropFirst().first == to.dropFirst().first,
+              entries.contains(where: { $0.term == to && $0.enabled && $0.aliases.contains(from) &&
+                  $0.historyAliases?.contains(from) == true && $0.rejectedAliases?.contains(from) != true }) else { return [] }
         func unmodified(_ e: LexiconEntry) -> Bool {
             e.enabled && !e.pinned && e.category == .custom && e.note.isEmpty &&
                 e.aliases.count == 1 && e.historyAliases == e.aliases &&
@@ -157,7 +166,7 @@ public struct HistoryCorrection: Hashable, Sendable {
                 !learned.contains { $0.entryID == e.id || ($0.to == e.term && e.aliases.contains($0.from)) }
         }
         let suffix = entries.filter { $0.term == to.suffix(2) && $0.aliases.first == String(from.suffix(2)) && unmodified($0) }
-        guard suffix.count == 1 else { return }
+        guard suffix.count == 1 else { return [] }
         let prefix = entries.filter { entry in
             guard let alias = entry.aliases.first, (2...4).contains(alias.count),
                   alias.hasSuffix(from.prefix(2)), unmodified(entry) else { return false }
@@ -165,8 +174,8 @@ public struct HistoryCorrection: Hashable, Sendable {
             return entry.term == left + to.prefix(2)
                 && record.finalText.contains(left + from) && draft.contains(left + to)
         }
-        guard prefix.count == 1, prefix[0].id != suffix[0].id else { return }
-        entries.removeAll { $0.id == prefix[0].id || $0.id == suffix[0].id }
+        guard prefix.count == 1, prefix[0].id != suffix[0].id else { return [] }
+        return [prefix[0].id, suffix[0].id]
     }
 
     /// A learned name can be left with no aliases after undoing its last bad rule.
