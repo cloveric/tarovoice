@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>清語 · Mac・Windows 対応の多言語音声入力 | TaroVoice</title>
-  <meta name="description" content="Mac と Windows で使えるローカル音声入力。SenseVoice と Qwen3-ASR で日本語を入力でき、X-ASR では中国語と英語をリアルタイムでプレビューできます。">
+  <meta name="description" content="キーを押して話すと、整った文章がカーソルの位置に入ります。Mac と Windows で使えるローカル音声入力。直した人名や用語を覚え、口調や言語も切り替えられます。">
   <meta property="og:title" content="清語 | TaroVoice">
-  <meta property="og:description" content="Mac と Windows で使えるローカル音声入力。SenseVoice と Qwen3-ASR で日本語を入力でき、X-ASR では中国語と英語をリアルタイムでプレビューできます。">
+  <meta property="og:description" content="キーを押して話すと、整った文章がカーソルの位置に入ります。Mac と Windows で使えるローカル音声入力。直した人名や用語を覚え、口調や言語も切り替えられます。">
   <meta property="og:image" content="https://raw.githubusercontent.com/cloveric/tarovoice/main/docs/assets/hero-banner-ja.png">
   <meta property="og:type" content="website">
   <link rel="alternate" hreflang="en" href="../index.html">
@@ -19,7 +19,7 @@
 <header>
   <nav class="wrap">
     <a class="brand" href="index.html"><img src="../assets/app-icon-macos.png" width="39" height="39" alt="">清語 <small>TaroVoice</small></a>
-    <a class="wide" href="#features">整形例</a>
+    <a class="wide" href="#try">整形例</a>
     <a class="wide" href="#providers">認識エンジン</a>
     <a class="wide" href="#install">導入手順</a>
     <a href="../index.html" lang="en">English</a>
@@ -29,19 +29,37 @@
   <div class="wrap pair hero">
     <div>
       <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
-      <h1>話すだけで、<br><em>文字になる。</em></h1>
-      <p>Mac では <kbd>Option</kbd> + <kbd>スペース</kbd>、Windows では <kbd>Alt</kbd> + <kbd>スペース</kbd> で録音を開始します。もう一度押すと、辞書に登録した表記で文章を入力します。中国語と英語には X-ASR のプレビューも使えます。Mac ではカーソルのそばか録音バーに、Windows では対応する入力欄に下書きが表示されます。</p>
-      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg">Mac 版をダウンロード <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">導入手順 →</a></div>
-      <small>v0.11.1 &nbsp; · &nbsp; Mac DMG（公証済み） &nbsp; · &nbsp; Windows EXE（未署名）<br>日本語・英語・簡体字中国語に対応 · Mac は SwiftUI、Windows は純 Rust + egui。</small>
+      <h1>話すだけで、<br><em>文章になる。</em></h1>
+      <p>キーを押して話し、放すだけ。整った文章がカーソルの位置に入ります。清語は直した人名や用語を覚え、音声認識も整形もパソコンの中で完結できます。</p>
+      <p class="keys">初期設定は、Mac が <kbd>Option</kbd> <kbd>スペース</kbd>、Windows が <kbd>Alt</kbd> <kbd>スペース</kbd>。押して開始、もう一度押して終了です。押している間だけ話す方式にも変えられます。</p>
+      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg">Mac 版をダウンロード <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">導入手順 →</a></div>
+      <small>v0.11.2 &nbsp; · &nbsp; Mac DMG（公証済み） &nbsp; · &nbsp; Windows EXE（未署名）<br>日本語・英語・簡体字中国語に対応 · Mac は SwiftUI、Windows は純 Rust + egui。</small>
     </div>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="../assets/panels-dark-ja.png">
-      <img src="../assets/panels-light-ja.png" width="1920" height="1520" alt="自動入力がオンになったデスクトップとメニューバーのパネル">
-    </picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/platforms-dark-ja.webp"><img src="../assets/home/platforms-ja.webp" width="2000" height="1280" alt="Mac の「キーと翻訳」と Windows の「テーマ」"></picture>
   </div>
 </header>
 <main class="wrap">
-  <section class="pair" id="features">
+  <section id="features">
+    <p class="eyebrow">できること</p>
+    <h2>話すだけ。あとは清語が。</h2>
+    <div class="cards">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-dictate-dark-ja.webp"><img loading="lazy" src="../assets/home/card-dictate-ja.webp" width="960" height="808" alt="キーを押して、話すだけ。どのアプリでもカーソルの位置に入力され、キーも押し方も変えられます。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-live-dark-ja.webp"><img loading="lazy" src="../assets/home/card-live-ja.webp" width="960" height="808" alt="話しながら、文字が見える。X-ASR なら中国語と英語をその場で表示します。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-learn-dark-ja.webp"><img loading="lazy" src="../assets/home/card-learn-ja.webp" width="960" height="808" alt="一度直せば、次から正しく。入力欄で美崎を美咲に直すと、次からは正しい書き方で入力します。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-polish-dark-ja.webp"><img loading="lazy" src="../assets/home/card-polish-ja.webp" width="960" height="808" alt="話し言葉を、送れる文章に。口ぐせを消し、言い直しは最後だけ残します。整え方は 3 段階。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-tone-dark-ja.webp"><img loading="lazy" src="../assets/home/card-tone-ja.webp" width="960" height="808" alt="口調も、言語も切り替え。口調、翻訳、翻訳＋口調にそれぞれキーを。7 種類の口調と 4 言語。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-local-dark-ja.webp"><img loading="lazy" src="../assets/home/card-local-ja.webp" width="960" height="808" alt="声は、自分のパソコンの中だけ。4 つのローカルモデルはオフラインで動き、8 種類の API も選べます。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-language-dark-ja.webp"><img loading="lazy" src="../assets/home/card-language-ja.webp" width="960" height="808" alt="話した言語のまま、文字に。日本語、英語、中国語を混ぜて話せ、AI 整形後も元の言語のままです。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-history-dark-ja.webp"><img loading="lazy" src="../assets/home/card-history-ja.webp" width="960" height="808" alt="話した言葉をなくさない。マイク切断、スリープ、強制終了のあとも、録音を 7 日間やり直せます。"></picture>
+    </div>
+  </section>
+  <section id="pearl">
+    <p class="eyebrow">テーマ</p>
+    <h2>声に合わせて光る珠。</h2>
+    <p>話している間、デスクトップに浮かんで声に合わせて動きます。8 色から選べ、ライトもダークも。画面の色も変わります。</p>
+    <div class="strip"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/pearls-dark-ja.webp"><img loading="lazy" src="../assets/home/pearls-ja.webp" width="2000" height="472" alt="一列に並んだ 8 色のガラスの珠"></picture></div>
+  </section>
+  <section class="pair" id="try">
     <div>
       <p class="eyebrow">ローカルでの整形例</p>
       <h2>どこが変わるか、見比べる。</h2>
@@ -67,13 +85,15 @@
       </div>
     </div>
   </section>
-  <section class="pair" id="screenshots">
-    <img loading="lazy" src="../assets/edit-ja.png" width="1240" height="960" alt="変更箇所ごとに元に戻せる編集画面">
-    <div>
-      <p class="eyebrow">原文と比較</p>
-      <h2>直したいところだけ、元に戻す。</h2>
-      <p>「変更」を開き、API の表記を残したまま GitHub の変更だけを取り消せます。よく使う人名や専門用語は辞書に登録できます。</p>
-      <a href="../assets/lexicon-light-ja.png">ユーザー辞書を見る ↗</a>
+  <section id="screenshots">
+    <p class="eyebrow">すべてのページ</p>
+    <h2>一行に一つ。</h2>
+    <p>左に名前、右にスイッチ。あまり使わない項目はたたんであります。</p>
+    <div class="cards pages">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/shortcuts-dark-ja.webp"><img loading="lazy" src="../assets/pages/shortcuts-ja.webp" width="1600" height="1067" alt="キーと翻訳"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/learning-dark-ja.webp"><img loading="lazy" src="../assets/pages/learning-ja.webp" width="1600" height="1067" alt="学習・予測と辞書"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/theme-dark-ja.webp"><img loading="lazy" src="../assets/pages/theme-ja.webp" width="1600" height="1067" alt="テーマ"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/history-dark-ja.webp"><img loading="lazy" src="../assets/pages/history-ja.webp" width="1600" height="1067" alt="履歴"></picture>
     </div>
   </section>
   <section class="pair" id="providers">
@@ -83,13 +103,13 @@
       <p>日本語の音声入力には軽量な SenseVoice または Qwen3-ASR がおすすめです。TaroBird のサービスも利用できます。中国語と英語なら X-ASR で入力中の文章を確認できます。お持ちの API キーでクラウド認識を利用したり、端末内で AI 整形を行ったりすることもできます。</p>
       <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">ローカル設定 ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/docs/PROVIDERS.md">オンライン設定 ↗</a></div>
     </div>
-    <a href="../assets/engines-xasr-ja.png"><img loading="lazy" src="../assets/engines-xasr-ja.png" width="2440" height="1616" alt="X-ASR を選ぶと表示される「入力欄でリアルタイムプレビュー」のスイッチ"></a>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/engines-dark-ja.webp"><img loading="lazy" src="../assets/pages/engines-ja.webp" width="1600" height="1067" alt="「認識と文章整形」のページ。SenseVoice、Paraformer、X-ASR、Qwen3-ASR が並ぶ"></picture>
   </section>
   <section id="install">
     <p class="eyebrow">使い方</p>
     <h2>3 ステップで音声入力。</h2>
     <ol>
-      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg">清語をダウンロード ↓</a></h3>Mac は DMG を開いて「アプリケーション」にドラッグ、Windows は <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe">インストーラー</a> を実行します。旧版は先に終了してください。</li>
+      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg">清語をダウンロード ↓</a></h3>Mac は DMG を開いて「アプリケーション」にドラッグ、Windows は <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe">インストーラー</a> を実行します。旧版は先に終了してください。</li>
       <li><h3>認識エンジンを選ぶ</h3>Qwen、SenseVoice、Paraformer、X-ASR またはオンライン認識を選びます。ローカル設定用の手順は初期画面でコピーできます。モデルと API キーは付属していません。例文だけで整形を試すこともできます。</li>
       <li><h3>ショートカットを押す</h3>マイクの使用を許可します。Mac で直接入力するにはアクセシビリティの許可も必要です。Mac では Option + スペース、Windows では Alt + スペースで録音を開始・終了します。</li>
     </ol>
@@ -97,7 +117,7 @@
   </section>
   <section id="status">
     <h2>ソースコードとテストを公開。</h2>
-    <p>Mac 版は SwiftUI と AppKit（サードパーティ製 Swift パッケージ不使用）、Windows 版は純 Rust + egui で構築されています。v0.11.1 は Swift テスト、Python 30 件、Windows 版の Rust テスト一式（共通 AI 品質ケース 173 件を含む）のテストに合格しました。自動テストではクラウド API をオフラインで模擬し、回帰テストには合成音声を使用しています。</p>
+    <p>Mac 版は SwiftUI と AppKit（サードパーティ製 Swift パッケージ不使用）、Windows 版は純 Rust + egui で構築されています。v0.11.2 は Swift テスト、Python 30 件、Windows 版の Rust テスト一式（共通 AI 品質ケース 173 件を含む）のテストに合格しました。自動テストではクラウド API をオフラインで模擬し、回帰テストには合成音声を使用しています。</p>
     <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/DEVELOPMENT.md">ビルドとテスト ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">プライバシーとセキュリティ ↗</a></div>
   </section>
 </main>

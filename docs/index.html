@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QingYu · Multilingual dictation for Mac &amp; Windows | TaroVoice</title>
-  <meta name="description" content="Local voice typing for Mac and Windows. Preview English and Chinese with X-ASR, dictate in Japanese with SenseVoice or Qwen3-ASR, and save corrections to your dictionary.">
+  <meta name="description" content="Hold a key, talk, and tidy text lands at your cursor. Local voice typing for Mac and Windows that remembers the names you correct and can switch tone or language.">
   <meta property="og:title" content="QingYu | TaroVoice">
-  <meta property="og:description" content="Local voice typing for Mac and Windows. Preview English and Chinese with X-ASR, dictate in Japanese with SenseVoice or Qwen3-ASR, and save corrections to your dictionary.">
+  <meta property="og:description" content="Hold a key, talk, and tidy text lands at your cursor. Local voice typing for Mac and Windows that remembers the names you correct and can switch tone or language.">
   <meta property="og:image" content="https://raw.githubusercontent.com/cloveric/tarovoice/main/docs/assets/hero-banner-en.png">
   <meta property="og:type" content="website">
   <link rel="alternate" hreflang="en" href="index.html">
@@ -19,7 +19,7 @@
 <header>
   <nav class="wrap">
     <a class="brand" href="index.html"><img src="assets/app-icon-macos.png" width="39" height="39" alt="">QingYu <small>TaroVoice</small></a>
-    <a class="wide" href="#features">Examples</a>
+    <a class="wide" href="#try">Examples</a>
     <a class="wide" href="#providers">Engines</a>
     <a class="wide" href="#install">Install</a>
     <a href="zh-CN/index.html" lang="zh-CN">简体中文</a>
@@ -29,19 +29,37 @@
   <div class="wrap pair hero">
     <div>
       <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
-      <h1>Just speak.<br><em>See it in text.</em></h1>
-      <p>Press <kbd>Option</kbd> <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> <kbd>Space</kbd> on Windows to start and again to finish. With X-ASR, read a floating preview on Mac or see a live draft in supported Windows editors. When you stop, QingYu applies your saved spellings and inserts the finished text.</p>
-      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg">Download for Mac <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">Setup guide →</a></div>
-      <small>v0.11.1 &nbsp; · &nbsp; macOS DMG (notarized) &nbsp; · &nbsp; Windows EXE (unsigned)<br>English, Simplified Chinese and Japanese · Native SwiftUI on Mac, pure Rust + egui on Windows.</small>
+      <h1>Say it.<br><em>It’s written.</em></h1>
+      <p>Hold a key, talk, let go. Your words land at the cursor, tidied up. QingYu remembers the names you correct and can run entirely on your computer.</p>
+      <p class="keys">Out of the box, press <kbd>Option</kbd> <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> <kbd>Space</kbd> on Windows to start and again to finish. You can switch to hold-to-talk.</p>
+      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg">Download for Mac <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">Setup guide →</a></div>
+      <small>v0.11.2 &nbsp; · &nbsp; macOS DMG (notarized) &nbsp; · &nbsp; Windows EXE (unsigned)<br>English, Simplified Chinese and Japanese · Native SwiftUI on Mac, pure Rust + egui on Windows.</small>
     </div>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/panels-dark-en.png">
-      <img src="assets/panels-light-en.png" width="1920" height="1520" alt="QingYu desktop and menu bar panels with direct insertion on">
-    </picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/platforms-dark-en.webp"><img src="assets/home/platforms-en.webp" width="2000" height="1280" alt="Keys &amp; Translation on a Mac next to the Theme page on Windows"></picture>
   </div>
 </header>
 <main class="wrap">
-  <section class="pair" id="features">
+  <section id="features">
+    <p class="eyebrow">What it does</p>
+    <h2>You talk. It handles the rest.</h2>
+    <div class="cards">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-dictate-dark-en.webp"><img loading="lazy" src="assets/home/card-dictate-en.webp" width="960" height="808" alt="Hold a key, talk, done. Words land at your cursor, and you choose the key and how it works."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-live-dark-en.webp"><img loading="lazy" src="assets/home/card-live-en.webp" width="960" height="808" alt="Read along as you speak. With X-ASR, Chinese and English appear as you talk."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-learn-dark-en.webp"><img loading="lazy" src="assets/home/card-learn-en.webp" width="960" height="808" alt="Fix it once and it sticks. Correct Prya to Priya where you type, and QingYu writes it your way next time."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-polish-dark-en.webp"><img loading="lazy" src="assets/home/card-polish-en.webp" width="960" height="808" alt="From spoken to ready to send. Fillers go, only your final word stays, and there are three levels."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-tone-dark-en.webp"><img loading="lazy" src="assets/home/card-tone-en.webp" width="960" height="808" alt="Another tone, another language. Give tone, translation or both a key each. Seven tones, four languages."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-local-dark-en.webp"><img loading="lazy" src="assets/home/card-local-en.webp" width="960" height="808" alt="Your voice stays on your computer. Four local models work offline, and there are eight API options."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-language-dark-en.webp"><img loading="lazy" src="assets/home/card-language-en.webp" width="960" height="808" alt="Written in the language you spoke. Mix English, Chinese and Japanese, and AI polish keeps each one as you said it."></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-history-dark-en.webp"><img loading="lazy" src="assets/home/card-history-en.webp" width="960" height="808" alt="Nothing you say gets lost. Retry a recording for 7 days after a lost microphone, sleep or a crash."></picture>
+    </div>
+  </section>
+  <section id="pearl">
+    <p class="eyebrow">Theme</p>
+    <h2>A pearl that glows with your voice.</h2>
+    <p>It floats on your desktop while you speak and moves with what it hears. Eight colors, light or dark, and the window takes on the one you pick.</p>
+    <div class="strip"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/pearls-dark-en.webp"><img loading="lazy" src="assets/home/pearls-en.webp" width="2000" height="472" alt="Eight glass pearls in a row, from dawn to smoky crystal"></picture></div>
+  </section>
+  <section class="pair" id="try">
     <div>
       <p class="eyebrow">Local formatting examples</p>
       <h2>See what changes.</h2>
@@ -67,13 +85,15 @@
       </div>
     </div>
   </section>
-  <section class="pair" id="screenshots">
-    <img loading="lazy" src="assets/edit-en.png" width="1240" height="960" alt="Edit review with per-change undo controls">
-    <div>
-      <p class="eyebrow">Review the original</p>
-      <h2>Keep the words you meant.</h2>
-      <p>Open Edits to undo the change to GitHub while keeping the corrected spelling of API. Add names and project terms to your personal dictionary.</p>
-      <a href="assets/lexicon-light-en.png">View the dictionary ↗</a>
+  <section id="screenshots">
+    <p class="eyebrow">Every page</p>
+    <h2>One thing per row.</h2>
+    <p>The name on the left, the switch on the right. What you rarely need stays folded.</p>
+    <div class="cards pages">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/shortcuts-dark-en.webp"><img loading="lazy" src="assets/pages/shortcuts-en.webp" width="1600" height="1067" alt="Keys &amp; Translation"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/learning-dark-en.webp"><img loading="lazy" src="assets/pages/learning-en.webp" width="1600" height="1067" alt="Learning &amp; Words"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/theme-dark-en.webp"><img loading="lazy" src="assets/pages/theme-en.webp" width="1600" height="1067" alt="Theme"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/history-dark-en.webp"><img loading="lazy" src="assets/pages/history-en.webp" width="1600" height="1067" alt="History"></picture>
     </div>
   </section>
   <section class="pair" id="providers">
@@ -83,13 +103,13 @@
       <p>Use X-ASR for live previews in English and Chinese. Choose SenseVoice for lightweight CPU dictation or reuse a Qwen3-ASR service from TaroBird. Both support Japanese. You can also connect a cloud provider with your own key. AI polish is optional and can run locally.</p>
       <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">Local setup ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/docs/PROVIDERS.md">Provider guide ↗</a></div>
     </div>
-    <a href="assets/engines-xasr-en.png"><img loading="lazy" src="assets/engines-xasr-en.png" width="2440" height="1616" alt="X-ASR selected in local speech settings, with the Live preview in the text field switch"></a>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/engines-dark-en.webp"><img loading="lazy" src="assets/pages/engines-en.webp" width="1600" height="1067" alt="Speech &amp; Style page with SenseVoice, Paraformer, X-ASR and Qwen3-ASR side by side"></picture>
   </section>
   <section id="install">
     <p class="eyebrow">Getting started</p>
     <h2>Your first dictation in three steps.</h2>
     <ol>
-      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg">Download QingYu ↓</a></h3>Open the DMG and drag QingYu to Applications on Mac, or run the <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe">Windows installer</a>. Quit any older copy first.</li>
+      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg">Download QingYu ↓</a></h3>Open the DMG and drag QingYu to Applications on Mac, or run the <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe">Windows installer</a>. Quit any older copy first.</li>
       <li><h3>Select a speech engine</h3>Choose Qwen, SenseVoice, Paraformer, X-ASR or a cloud provider. For local setup, copy the AI prompt from the welcome screen. No model or API key is bundled. Try a built-in text example first if you prefer.</li>
       <li><h3>Press the shortcut</h3>Allow microphone access. On Mac, also allow Accessibility for direct insertion. Press Option + Space on Mac or Alt + Space on Windows, then press again to finish.</li>
     </ol>
@@ -97,7 +117,7 @@
   </section>
   <section id="status">
     <h2>Open source and reproducible.</h2>
-    <p>Built with SwiftUI and AppKit on Mac (no third-party Swift packages) and pure Rust + egui on Windows. Version 0.11.1 passed the Swift tests, 30 Python tests and the Windows Rust test suite (including 173 shared AI polish quality cases). Automated tests use offline mocks for cloud APIs. The synthetic baseline is for regression testing.</p>
+    <p>Built with SwiftUI and AppKit on Mac (no third-party Swift packages) and pure Rust + egui on Windows. Version 0.11.2 passed the Swift tests, 30 Python tests and the Windows Rust test suite (including 173 shared AI polish quality cases). Automated tests use offline mocks for cloud APIs. The synthetic baseline is for regression testing.</p>
     <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/DEVELOPMENT.md">Build and test ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">Privacy and security ↗</a></div>
   </section>
 </main>

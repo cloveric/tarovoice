@@ -1,10 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="244" height="56" viewBox="0 0 244 56" role="img" aria-label="下载 Mac 版 · Apple 芯片   ·   5.0 MB DMG">
-  <title>下载 Mac 版 · Apple 芯片   ·   5.0 MB DMG</title>
-  <rect x=".5" y=".5" width="243" height="55" rx="13" fill="#292421" stroke="#766961"/>
-  <rect x="11" y="10" width="36" height="36" rx="10" fill="#e45412"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="56" viewBox="0 0 244 56" role="img" aria-label="下载 Mac 版 · Apple 芯片   ·   5.6 MB DMG">
+  <title>下载 Mac 版 · Apple 芯片   ·   5.6 MB DMG</title>
+  <linearGradient id="pearl" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb27d"/><stop offset=".55" stop-color="#f08fb0"/><stop offset="1" stop-color="#a87be0"/></linearGradient>
+  <rect x=".5" y=".5" width="243" height="55" rx="13" fill="#2b2636" stroke="#6d6379"/>
+  <rect x="11" y="10" width="36" height="36" rx="10" fill="url(#pearl)"/>
   <path d="M29 18v13m-5-5 5 5 5-5m-14 5v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" text-anchor="middle">
     <text x="143" y="25" fill="#fff" font-size="16" font-weight="650">下载 Mac 版</text>
-    <text x="143" y="42" fill="#e0d8d3" font-size="11.5" font-weight="500">Apple 芯片   ·   5.0 MB DMG</text>
+    <text x="143" y="42" fill="#dcd5e4" font-size="11.5" font-weight="500">Apple 芯片   ·   5.6 MB DMG</text>
   </g>
 </svg>

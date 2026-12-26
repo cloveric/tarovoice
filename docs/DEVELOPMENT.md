@@ -13,10 +13,10 @@
 ```sh
 dist/QingYu.app/Contents/MacOS/QingYuApp --render-previews .build/preview-ja --language ja
 (cd windows && cargo build -p qingyu-app)
-PYTHON=/path/to/python ./scripts/render-readme.sh --home-only
+PYTHON=/path/to/python ./scripts/render-readme.sh
 ```
 
-最后一条命令刷新三个 README 用的图片（`docs/assets/home/*.webp`，含深色版）。去掉 `--home-only` 会同时刷新网站和正文链接用的 PNG 截图。其中的 Windows 界面由 Windows 版程序在 macOS 上自行渲染，`PYTHON` 要指向装有 Pillow 的 Python。英文文件名带 `-en`，日文带 `-ja`，中文没有语言后缀。发布时请同时核对三个 README 和网站的安装包版本、语言说明及截图。
+最后一条命令刷新三个 README 和网站用的全部图片：`docs/assets/home` 里是横幅、功能卡和长图，`docs/assets/pages` 里是每一页的截图，都有深色版。横幅 `live*.webp` 会动，`hero-banner*.webp` 是给「减少动态效果」用的静态版，`docs/assets/hero-banner*.png` 用作分享链接的配图。三种语言依次用低优先级渲染。其中的 Windows 界面由 Windows 版程序在 macOS 上自行渲染，`PYTHON` 要指向装有 Pillow 的 Python。英文文件名带 `-en`，日文带 `-ja`，中文没有语言后缀。发布时请同时核对三个 README 和网站的安装包版本、语言说明及截图。
 
 ## 从源码编译与打包（需 macOS 14+ 与 Xcode 命令行工具）
 

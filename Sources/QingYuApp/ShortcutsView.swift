@@ -98,7 +98,7 @@ private struct HoldPicker: View {
     }
 }
 
-private struct DictationKeyRow: View {
+struct DictationKeyRow: View {
     @ObservedObject var viewModel: AppViewModel
 
     var body: some View {
@@ -286,7 +286,7 @@ struct HomeTranslationRow: View {
     }
 }
 
-private struct ActionShortcutRow: View {
+struct ActionShortcutRow: View {
     @ObservedObject var viewModel: AppViewModel
     let action: DictationAction
     let main: Bool
@@ -395,7 +395,7 @@ private struct ActionShortcutRow: View {
     }
 }
 
-private struct CancelShortcutRow: View {
+struct CancelShortcutRow: View {
     @ObservedObject var viewModel: AppViewModel
 
     var body: some View {
