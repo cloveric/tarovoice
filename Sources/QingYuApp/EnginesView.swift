@@ -563,7 +563,7 @@ struct EnginesView: View {
                 SettingRowDivider()
                 SettingRow(uiText("语气风格"), tone == .counseling
                     ? uiText("温和地表达感受和需要，尊重对方的节奏")
-                    : uiText("只改口吻，不改事实和数字")) {
+                    : uiText("请 AI 调整口吻，保留事实和数字")) {
                     Menu {
                         ForEach(RewriteToneStyle.allCases) { style in
                             Button {

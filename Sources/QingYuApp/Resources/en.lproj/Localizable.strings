@@ -1121,7 +1121,7 @@
 "已关闭，使用本机规则整理。原有设置会保留" = "Off. Local rules tidy the text. Your settings are kept.";
 "收起" = "Hide";
 "更换" = "Change";
-"只改口吻，不改事实和数字" = "Changes the tone only, never facts or numbers";
+"请 AI 调整口吻，保留事实和数字" = "Ask AI to adjust the tone and keep facts and numbers intact.";
 "嗯，明天下午两点，不对，三点开评审会，我觉得那个文档还得再改一下，然后我晚点发群里。" = "Um, the review is tomorrow at two, no, three. I think, you know, the doc still needs some changes, and then I'll send it to the group later.";
 "明天下午三点开评审会，我觉得文档还得再改一下，然后我晚点发群里。" = "The review is tomorrow at three. I think the doc still needs some changes, and then I'll send it to the group later.";
 "明天下午三点开评审会。文档还需要再改一下，我晚点发到群里。" = "The review is tomorrow at three. The doc still needs some changes; I'll send it to the group later.";

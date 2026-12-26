@@ -916,7 +916,7 @@ fn render_effect_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         let note = if tone == RewriteToneStyle::Counseling {
             ui_text("温和地表达感受和需要，尊重对方的节奏")
         } else {
-            ui_text("只改口吻，不改事实和数字")
+            ui_text("请 AI 调整口吻，保留事实和数字")
         };
         let mut picked = None;
         setting_row(
