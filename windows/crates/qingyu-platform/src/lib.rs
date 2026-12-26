@@ -9,6 +9,8 @@ pub mod secrets;
 pub mod tray;
 pub mod updater;
 pub mod window_style;
+mod window_context;
+pub use window_context::WindowContextCapture;
 
 #[cfg(windows)]
 pub(crate) mod win_util;

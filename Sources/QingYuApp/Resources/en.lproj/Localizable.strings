@@ -828,9 +828,8 @@
 "AI 后端润色（后处理）" = "AI Backend Polish (Post-processing)";
 "AI 润色 · 请核对" = "AI edit · Please review";
 "AI 润色中…" = "Polishing with AI…";
-"AI 润色失败（{0}），已保留规则版" = "AI polish failed ({0}); kept rule version";
+"AI 润色失败（{0}），已保留听写内容" = "AI polish failed ({0}). Kept the dictated text.";
 "AI 润色已完成，可在「其他候选」中切换" = "AI polish ready under Alternatives";
-"AI 润色改动较大，已保留在「其他候选」供核对" = "AI polish changed significantly; kept under Alternatives to review";
 "AI 润色（{0}）" = "AI edit ({0})";
 "AI 语义润色" = "AI semantic polish";
 "API Key 包含非法字符" = "API key contains invalid characters";
@@ -970,7 +969,7 @@
 "已开启 AI 润色（{0} · 全部句子自动触发）" = "AI polish on ({0} · auto for all sentences)";
 "已开启 AI 润色（{0} · ≥{1} 秒自动触发）" = "AI polish on ({0} · auto at ≥{1} s)";
 "已取消润色" = "Polish cancelled";
-"已保留上一段规则版到历史与剪贴板" = "Saved previous rule text to history and clipboard";
+"上一段听写已保存到历史与剪贴板" = "Saved the previous dictation to history and the clipboard";
 "替换粘贴失败，已复制" = "Replace paste failed; copied";
 "替换粘贴和复制均失败" = "Replace paste and copy failed";
 "原窗口撤销后未能完成粘贴，已将文本复制到剪贴板，请手动 Ctrl+V。" = "Could not paste after undoing in the target window; copied to clipboard — press Ctrl+V.";
@@ -978,9 +977,7 @@
 " · 正在润色" = " · Polishing";
 "默认推荐 gemini-3.5-flash-lite（支持 minimal 最低思考档，约 0.7–0.8 秒响应）。可选 gemini-4-helium（低档思考约 5–6 秒，直出会先出规则版再提示切换）；其他新模型通常会先思考，响应偏慢。" = "Default: gemini-3.5-flash-lite (minimal thinking, ~0.7–0.8 s). Optional: gemini-4-helium (low thinking, ~5–6 s; direct insert shows rules first and offers a swap). Other newer models usually think first and respond slower.";
 "默认推荐最新一代 qwen3.8-flash；如需更快更省钱，可选旧代纯文本模型 qwen-flash（Qwen 3，2025-07-28）；qwen-plus 适合长段复杂整理。" = "Default: latest qwen3.8-flash. For faster, lower-cost edits, pick the older text-only qwen-flash (Qwen 3, 2025-07-28); qwen-plus suits longer, complex text.";
-"AI 改动较大，已用规则版" = "AI edit too large; used rules";
 "成功 · {0} · {1} ms" = "OK · {0} · {1} ms";
-"提示：连接成功，但结果会被退回规则版（{0}）。" = "Note: Connected, but this output will fall back to local rules ({0}).";
 "试写区已修改，未覆盖后续输入（已复制到剪贴板）" = "The text in Try Dictation changed. Later edits were kept (copied to clipboard).";
 "已取消识别" = "Transcription cancelled";
 "已取消识别，录音已暂存，可点击「重试识别」重新转写。" = "Transcription cancelled. Audio is saved; click Retry to transcribe again.";
@@ -1081,7 +1078,6 @@
 "自然润色" = "Natural Polish";
 "补充要求" = "Custom rule";
 "轻度保真" = "Light Faithful";
-"连接成功，但结果会被退回规则版（{0}）" = "Connected, but output would fall back to local rules ({0})";
 "逗号、句号、问号、感叹号统一留空（仍保护小数点、版本号与网址）。" = "Replaces commas, periods, ? and ! with spaces (protects decimals, versions & URLs).";
 "逗号与句号改为空格，保留问号和感叹号（保护小数点、版本号与网址）。" = "Replaces commas and periods with spaces while keeping ? and ! (protects decimals, versions & URLs).";
 "通用排版与标点" = "Shared Typography & Punctuation";
@@ -1110,8 +1106,6 @@
 "{0} · 仅聊天场景" = "{0} · Chat only";
 "{0} · 除代码外均生效" = "{0} · All except code";
 "前往「识别与润色」调整" = "Adjust in Speech & Style";
-"防跑偏自动拦截" = "Strict drift guard";
-"默认关闭，直接采用 AI 润色结果（仅防空输出）；开启后在数字、时间、否定或字数大幅变化时自动退回本地规则版" = "Off by default to keep AI tone & creative rewrites (blocks empty output only); when on, falls back to local rules on number, time, negation, or major length shifts";
 "语音识别" = "Speech recognition";
 "正在使用" = "In use";
 "在线" = "Cloud";
@@ -1127,21 +1121,17 @@
 "已关闭，使用本机规则整理。原有设置会保留" = "Off. Local rules tidy the text. Your settings are kept.";
 "收起" = "Hide";
 "更换" = "Change";
-"只改口吻，不改事实和数字" = "Changes the tone only, never facts or numbers";
+"请 AI 调整口吻，保留事实和数字" = "Ask AI to adjust the tone and keep facts and numbers intact.";
 "嗯，明天下午两点，不对，三点开评审会，我觉得那个文档还得再改一下，然后我晚点发群里。" = "Um, the review is tomorrow at two, no, three. I think, you know, the doc still needs some changes, and then I'll send it to the group later.";
 "明天下午三点开评审会，我觉得文档还得再改一下，然后我晚点发群里。" = "The review is tomorrow at three. I think the doc still needs some changes, and then I'll send it to the group later.";
 "明天下午三点开评审会。文档还需要再改一下，我晚点发到群里。" = "The review is tomorrow at three. The doc still needs some changes; I'll send it to the group later.";
 "明天下午三点评审会；文档改完后发群。" = "Review tomorrow at three. Send the doc to the group once revised.";
 "原话" = "Spoken";
-"防跑偏已开" = "Drift guard on";
-"防跑偏未开" = "Drift guard off";
 "更多设置" = "More settings";
 "展开" = "Show";
 "代码和超过 1500 字的内容不触发" = "Never runs for code or text over 1,500 characters";
 "最多等待" = "Longest wait";
-"超时先用规则版，润色好后可一键替换" = "On timeout, local rules go in first and you can swap in the polished text later";
-"防跑偏拦截" = "Drift guard";
-"数字、时间或否定词变化较大时，退回规则版" = "Falls back to local rules if numbers, times or negations change too much";
+"超时先上屏，润色完成后可一键替换" = "If time runs out, insert now and switch to the polished text when ready";
 "可选，最多 200 字" = "Optional, up to 200 characters";
 "使用中" = "In use";
 "已配置" = "Configured";
@@ -1245,7 +1235,7 @@
 "右 Command" = "Right Command";
 
 "识别语言（留空自动）" = "Language (blank for auto)";
-"润色改变了原语种，已保留为候选" = "The rewrite changed languages. Saved as an alternative.";
+"润色改变了原语种" = "The rewrite changed the language";
 "取消听写" = "Cancel dictation";
 "恢复 Esc" = "Reset to Esc";
 "更改按键" = "Change key";
@@ -1332,7 +1322,6 @@
 "翻译失败（{0}）" = "Translation failed ({0})";
 "翻译失败" = "Translation failed";
 "翻译已完成，可在「其他候选」中切换" = "Translation ready under Alternatives";
-"译文语种不对，已放在「其他候选」供核对" = "The result is in the wrong language. Check it under Alternatives.";
 "翻译中…" = "Translating…";
 "取消翻译" = "Cancel translation";
 "重新翻译" = "Translate again";
@@ -1346,7 +1335,6 @@
 "现在不能润色" = "Can’t polish right now";
 "润色失败（{0}）" = "Polish failed ({0})";
 "识别设置刚刚变了，这段没有发给大模型" = "Speech settings changed, so this was not sent to the language model";
-"AI 改动较大" = "AI changed too much";
 "更多快捷键" = "More shortcuts";
 "添加翻译或风格" = "Add translation or tone";
 "用这些键说话，说完直接得到译文或对应的风格，也可以两样一起。原来的快捷键不受影响。由「识别与润色」里的 AI 润色服务生成。" = "Speak with one of these keys to get a translation, a tone, or both at once. Your usual shortcut works as before. The AI polish service in Speech & Style writes the result.";
@@ -1363,6 +1351,8 @@
 "处理拿不准的词" = "Checked a doubtful word";
 "我改过的词自动记住" = "Remember the words I correct";
 "上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。" = "Reads the field for about a minute. With AI polish on, only the words you changed are sent to it. Never reads passwords or private apps.";
+"参考当前窗口" = "Use window context";
+"在本机对照前文和可见文字，区分词库里的人名和术语。" = "Match nearby text to names and terms in your dictionary, on this device.";
 "读音很像的词直接改对" = "Fix words that sound alike";
 "对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。" = "Every change can be undone. With AI polish on, it also settles names heard as ordinary words.";
 "最近记住" = "Lately";

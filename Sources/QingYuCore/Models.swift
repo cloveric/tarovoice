@@ -607,6 +607,7 @@ public struct CandidateItem: Identifiable, Equatable, Sendable {
 }
 
 public struct CandidateSession: Identifiable, Equatable, Sendable {
+    public var spellingContext = SpellingContext()
     public var id: UUID
     public var rawText: String
     public var editedText: String
@@ -1335,9 +1336,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var rewriteMinDurationSeconds: Int = 10
     /// Direct-insert wait budget in seconds before falling back to local rules (default 2.5 s).
     public var rewriteDirectTimeoutSeconds: Double = 2.5
-    /// When enabled, rejects AI rewrites whose numbers, times, negations, or length diverge too far from raw speech.
-    /// Off by default so expressive tone styles (romantic, poetic, humorous, warm) and creative rewrites pass through freely.
-    public var rewriteStrictGuard: Bool = false
 
     public var privateAppBundleIDs: [String] = [
         "com.apple.keychainaccess",
@@ -1378,6 +1376,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var learnFromEdits: Bool = true
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     public var fixSoundAlikes: Bool = true
+    /// Match existing terms against the current window while recording. Never serialized with a transcript.
+    public var useWindowContext: Bool = false
     public var restoreClipboard: Bool = true
     /// A line on the desktop after every insertion. The text itself is there to see, so it is off.
     public var showPasteNotice: Bool = false
@@ -1625,7 +1625,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         rewriteMinDurationSeconds = max(1, min(180, decodedMinDur))
         let decodedTimeout = (try? c.decodeIfPresent(Double.self, forKey: .rewriteDirectTimeoutSeconds)) ?? d.rewriteDirectTimeoutSeconds
         rewriteDirectTimeoutSeconds = max(0.5, min(10.0, decodedTimeout))
-        rewriteStrictGuard = (try? c.decodeIfPresent(Bool.self, forKey: .rewriteStrictGuard)) ?? d.rewriteStrictGuard
+
         privateAppBundleIDs = (try? c.decodeIfPresent([String].self, forKey: .privateAppBundleIDs)) ?? d.privateAppBundleIDs
         if ((try? c.decodeIfPresent(Int.self, forKey: .privateAppDefaultsVersion)) ?? 0) < 1 {
             // Password managers only. Existing users may rely on online polish in their terminal.
@@ -1649,6 +1649,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         autoLearnCorrections = (try? c.decodeIfPresent(Bool.self, forKey: .autoLearnCorrections)) ?? d.autoLearnCorrections
         learnFromEdits = (try? c.decodeIfPresent(Bool.self, forKey: .learnFromEdits)) ?? d.learnFromEdits
         fixSoundAlikes = (try? c.decodeIfPresent(Bool.self, forKey: .fixSoundAlikes)) ?? d.fixSoundAlikes
+        useWindowContext = (try? c.decodeIfPresent(Bool.self, forKey: .useWindowContext)) ?? d.useWindowContext
         restoreClipboard = (try? c.decodeIfPresent(Bool.self, forKey: .restoreClipboard)) ?? d.restoreClipboard
         showPasteNotice = (try? c.decodeIfPresent(Bool.self, forKey: .showPasteNotice)) ?? d.showPasteNotice
         guardFocusChange = (try? c.decodeIfPresent(Bool.self, forKey: .guardFocusChange)) ?? d.guardFocusChange

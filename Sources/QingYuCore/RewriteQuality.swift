@@ -35,7 +35,7 @@ extension ChineseFormatter {
             && (b.kana >= 3 || (b.words >= a.words + 2 && b.han * 2 < a.han)
                 || (a.letters == 0 && b.han == 0 && b.letters >= 2)) // “好的” became “OK”
         guard lostEnglish || lostJapanese || lostChinese else { return nil }
-        return requestsTranslation(instruction) ? nil : uiText("润色改变了原语种，已保留为候选")
+        return requestsTranslation(instruction) ? nil : uiText("润色改变了原语种")
     }
 
     // Only inspect the custom setting. A separate exception ("don't translate
@@ -170,11 +170,12 @@ extension ChineseFormatter {
     }
 
     /// Near misses of a known name (“terroberg”). Ordinary words are never among them.
-    static func soundEdits(in text: String, entries: [LexiconEntry], settings: AppSettings, aliases: [TextEditItem]) -> [TextEditItem] {
+    static func soundEdits(in text: String, entries: [LexiconEntry], settings: AppSettings, aliases: [TextEditItem],
+                           context: SpellingContext = .init()) -> [TextEditItem] {
         guard settings.fixSoundAlikes, let words = CommonWords.shared else { return [] }
         var taken = protectedRanges(text) + aliases.flatMap { $0.aliasRanges ?? [] }
         let names = nameRanges(in: text)
-        var learned: [TextEditItem] = []
+        var learned = context.nameEdits(in: text, entries: entries, words: words, names: names, taken: &taken)
         // Names are normally protected. Only a unique, taught homophone may override that.
         for span in names where span.length == 3 && !taken.contains(where: { NSIntersectionRange($0, span).length > 0 }) {
             let heard = (text as NSString).substring(with: span)
@@ -182,7 +183,7 @@ extension ChineseFormatter {
             learned.append(SoundAlike.edit(heard, entry, [span]))
             taken.append(span)
         }
-        return learned + SoundAlike.edits(in: text, entries: entries, words: words, excluding: taken + names)
+        return learned + SoundAlike.edits(in: text, entries: entries, words: words, excluding: taken + names, context: context)
     }
 
     /// Words in the prepared text that may be a misheard name. The model decides, the rules never replace these.
@@ -191,7 +192,7 @@ extension ChineseFormatter {
         return SoundAlike.hints(in: prepared, entries: entries, words: words, excluding: protectedRanges(prepared))
     }
 
-    /// The original as the model read it, so that a name it took from a hint is not counted as a changed number.
+    /// A model accepting a bilingual name hint may switch scripts just for that name.
     static func adoptingHints(_ hints: [SoundAlike.Hint], in original: String, from result: String) -> String {
         hints.reduce(original) { text, hint in
             result.contains(hint.meant) && !text.contains(hint.meant)
@@ -241,8 +242,8 @@ extension ChineseFormatter {
         }
     }
 
-    /// Relaxed accuracy guard strictly for LLM rewrite outputs.
-    /// Returns `nil` when acceptable to apply directly, or a short reason string when downgraded to a candidate.
+    /// Standalone diagnostic used by the evaluation suite. This does not decide
+    /// which text to insert. Dictation accepts rewrites of any size.
     public static func llmRewriteQualityNote(
         from original: String,
         to replacement: String,

@@ -492,12 +492,15 @@ public final class DictationPipeline {
         polishRejected: Bool = false,
         llmStatusNote: String? = nil,
         action: DictationAction? = nil,
+        spellingContext: SpellingContext = .init(),
         sessionID: UUID = UUID()
     ) async -> CandidateSession {
         let activeBundleID = target?.bundleID ?? activeBundleID
         let settings = store.settings
         let effectiveScene = self.effectiveScene(requested: sceneOverride, activeAppName: activeAppName, activeBundleID: activeBundleID)
         let privateApp = isPrivateApp(bundleID: activeBundleID)
+        let context = !privateApp && settings.useWindowContext && settings.fixSoundAlikes && action?.language == nil
+            ? spellingContext : SpellingContext()
         let cleanExternal = privateApp ? nil : externalPolishedText?.trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveExternal = (cleanExternal?.isEmpty == false) ? cleanExternal : nil
 
@@ -512,7 +515,8 @@ public final class DictationPipeline {
                 settings: settings,
                 entries: entries,
                 externalPolishedText: effectiveExternal,
-                action: action
+                action: action,
+                context: context
             )
             let associations = settings.enableAssociations
                 ? ChineseFormatter.predictAssociations(
@@ -527,7 +531,7 @@ public final class DictationPipeline {
         }.value
         let ruleMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
 
-        return CandidateSession(
+        var session = CandidateSession(
             id: sessionID,
             rawText: rawText,
             editedText: formatted.primaryText,
@@ -558,6 +562,8 @@ public final class DictationPipeline {
             llmStatusNote: llmStatusNote,
             action: action
         )
+        session.spellingContext = context
+        return session
     }
 
     public func buildSession(
@@ -635,6 +641,7 @@ public final class DictationPipeline {
             polishRejected: session.polishRejected,
             llmStatusNote: session.llmStatusNote,
             action: session.action,
+            spellingContext: session.spellingContext,
             sessionID: session.id
         )
     }

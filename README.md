@@ -101,9 +101,15 @@ Open **History → Edit** to compare what the model heard with what was inserted
 
 A one-character change can use the words around it. You can also reopen a saved edit, add a missed term or undo the learning while keeping the revised text. Existing messages stay unchanged. You can also simply correct the word in the text field you are typing in.
 
+If an earlier version learned a name in two pieces, reopen that edit, leave the full name checked and click **Add to dictionary**. QingYu can merge the two matching fragments even if the full name is already in your dictionary. **Undo learning** restores the entries and keeps your edited text.
+
+**Two names that sound alike?** In **Learning & Words**, turn on **Fix words that sound alike** and **Use window context**. If both 林辰宇 and 林晨雨 are in your dictionary, a mention in the current draft can help QingYu choose the spelling. It uses only what is ready when you stop speaking.
+
 ## AI polish
 
 Local formatting works on its own. SenseVoice is a good choice for quick replies. For longer thoughts, try **AI polish** to fix punctuation and catch errors in context. It adds a model round trip. Once enabled, it runs on every eligible utterance by default. Existing length and duration preferences stay in place. Pick **Light Faithful**, **Natural Polish** or **Concise Summary** and add a tone or custom instruction if you want one.
+
+AI polish uses the returned wording even for a substantial rewrite. You can still review the original. If the model unexpectedly translates the text, the original language takes priority.
 
 - **On your device** · Ollama, LM Studio, llama.cpp or MLX.
 - **With your own key** · DeepSeek, Qwen, Doubao, Gemini, OpenAI, Groq or your own compatible server.
@@ -138,6 +144,7 @@ QingYu stays quiet once the text is in. To see when it has sent the paste shortc
 
 - **Audio** stays on your device with a local engine. Cloud transcription needs consent for each provider. Recognition requests omit your personal dictionary.
 - **Text** can go to a separate service when you enable online AI polish. Spelling hints repeat at most ten matching terms already in the corrected transcript, and at most eight dictionary entries that sound like a word in it. Choose a local model for offline polish.
+- **Window context** is off by default. During dictation the desktop app can match text before the caret, the window title and visible messages above the text field against your dictionary. These matches stay on this device and don't enter the recognition or polish request. Apps that expose no such text work as before.
 - **Your corrections.** To see which word you replaced, QingYu reads the text field for about a minute after inserting text, up to three while you keep editing. The comparison stays in memory on your computer. Only the misheard word and its correction are saved. With AI polish on, just the words you changed go to that service, which decides whether they are worth remembering. Password fields and private apps are never read. Turn it off in **Learning & Words**.
 - **Private apps** use local recognition and formatting, skip history and ask before insertion. Keys can live in the system credential store, the current session or environment variables. [Data handling](SECURITY.md)
 

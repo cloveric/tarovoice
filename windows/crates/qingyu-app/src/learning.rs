@@ -351,11 +351,15 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tx, seen) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            for (stream, verdict) in listener.incoming().zip(["[\"时砚\"]", "[null]", "sorry"]) {
-                let (mut stream, mut body, mut chunk) = (stream.unwrap(), String::new(), [0u8; 8192]);
+        let server = std::thread::spawn(move || {
+            // Do not let incoming().zip(...) block waiting for a fourth connection.
+            for verdict in ["[\"时砚\"]", "[null]", "sorry"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let (mut body, mut chunk) = (String::new(), [0u8; 8192]);
                 while !body.contains("]}") && !body.ends_with("}") {
                     let n = stream.read(&mut chunk).unwrap();
+                    assert!(n > 0, "incomplete loopback request");
                     body.push_str(&String::from_utf8_lossy(&chunk[..n]));
                 }
                 let reply = serde_json::json!({"choices": [{"finish_reason": "stop", "message": {"content": verdict}}]}).to_string();
@@ -392,6 +396,7 @@ mod tests {
         let log = state.store.lock().unwrap().learned.clone();
         assert!(log.iter().any(|i| i.to.contains("大球") && i.declined && i.state == LearnedState::Waiting), "{log:?}");
         correct(&mut state, "上午看 gutuup 吧", "上午看 GitHub 吧");
+        server.join().unwrap();
         assert!(knows(&state, "gutuup", "GitHub"), "the rules decide when the model does not");
     }
 

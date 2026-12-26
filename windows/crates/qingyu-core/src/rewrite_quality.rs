@@ -72,7 +72,7 @@ impl ChineseFormatter {
         if !(lost_english || lost_japanese || lost_chinese) || Self::requests_translation(instruction) {
             return None;
         }
-        Some(ui_text("润色改变了原语种，已保留为候选"))
+        Some(ui_text("润色改变了原语种"))
     }
 
     // Only inspect the custom setting, not instructions spoken in dictation.
@@ -162,7 +162,7 @@ impl ChineseFormatter {
                     || (coding_mode && is_case_only_ascii));
                 item
             })
-            .chain(Self::sound_edits(trimmed, entries, settings, &alias_plan, words))
+            .chain(Self::sound_edits(trimmed, entries, settings, &alias_plan, words, &Default::default()))
             .collect();
         let prepared = applying_aliases(&applied_aliases, trimmed);
 
@@ -254,7 +254,7 @@ impl ChineseFormatter {
         (prepared, terms)
     }
 
-    /// Relaxed accuracy guard strictly for LLM rewrite outputs (default `Natural` intensity, no tone style).
+    /// Standalone evaluation diagnostic. Never used to choose the inserted text.
     pub fn llm_rewrite_quality_note(original: &str, replacement: &str) -> Option<String> {
         Self::llm_rewrite_quality_note_with_options(
             original,

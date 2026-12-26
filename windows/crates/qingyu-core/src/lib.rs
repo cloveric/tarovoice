@@ -20,6 +20,8 @@ pub mod rewrite_presets;
 pub mod rewrite_quality;
 pub mod scene;
 mod sound_alike;
+mod spelling_context;
+pub use spelling_context::SpellingContext;
 pub mod store;
 pub mod update_check;
 mod word_judge;

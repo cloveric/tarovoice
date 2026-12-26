@@ -667,9 +667,8 @@ fn polish_page_separates_switching_from_browsing() {
         assert_eq!(page.state.settings.rewrite_intensity, tier);
     }
     page.click("展开");
-    let guarded = page.state.settings.rewrite_strict_guard;
-    page.flip("防跑偏拦截");
-    assert_eq!(page.state.settings.rewrite_strict_guard, !guarded);
+    assert!(page.shows("补充要求"));
+    assert!(!page.shows("防跑偏拦截"));
 
     page.flip("AI 润色");
     assert!(!page.state.settings.ai_polish_enabled);
@@ -954,6 +953,36 @@ fn title_row_buttons_do_not_move_the_window() {
 }
 
 #[test]
+fn reopening_a_known_name_repairs_shadowing_fragments_and_can_be_undone() {
+    use qingyu_core::{LexiconCategory, LexiconEntry};
+    let mut page = Page::open(AppTab::History);
+    let mut record = page.state.history[0].clone();
+    record.id = uuid::Uuid::new_v4();
+    record.final_text = "发给时任者。".into();
+    record.raw_text = record.final_text.clone();
+    record.revised_text = Some("发给方任哲。".into());
+    let legacy: Vec<_> = [("发给时任", "发给方任"), ("任者", "任哲"), ("时任者", "方任哲")]
+        .into_iter().map(|(old, new)| {
+            let mut entry = LexiconEntry::new(new);
+            entry.category = LexiconCategory::Custom;
+            entry.aliases = vec![old.into()];
+            entry.history_aliases = entry.aliases.clone();
+            entry
+        }).collect();
+    page.state.store.lock().unwrap().replace_entries(legacy.clone());
+    page.state.store.lock().unwrap().append_history(record);
+    page.state.sync_from_store();
+    page.frame(Vec::new());
+    page.click("修订");
+    page.frame(Vec::new());
+    page.click("记入词库");
+    assert_eq!(page.state.entries, &legacy[2..]);
+    page.click("撤销学习");
+    assert_eq!(page.state.entries, legacy);
+    assert_eq!(page.state.history[0].display_text(), "发给方任哲。");
+}
+
+#[test]
 fn editing_history_teaches_a_phrase_and_undo_preserves_revision() {
     let mut page = Page::open(AppTab::History);
     let mut record = page.state.history[0].clone();
@@ -1059,8 +1088,10 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
     page.state.undo_lexicon_action();
     assert!(!aliases(&page, "Bot").contains(&"boat".to_owned()));
 
-    let switches: [(&str, fn(&AppSettings) -> bool); 6] = [
+    assert!(!page.stored().use_window_context);
+    let switches: [(&str, fn(&AppSettings) -> bool); 7] = [
         ("我改过的词自动记住", |s| s.learn_from_edits),
+        ("参考当前窗口", |s| s.use_window_context),
         ("读音很像的词直接改对", |s| s.fix_sound_alikes),
         ("模糊音匹配", |s| s.enable_fuzzy_pinyin),
         ("中文联想与续写", |s| s.enable_associations),
@@ -1072,6 +1103,9 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
         page.click_at(pos2(SCREEN.x - 24.0 - 16.0 - 20.0, page.rect(title).center().y));
         let after = page.stored();
         assert_eq!(on(&after), !on(&before), "{title}");
+        if title == "读音很像的词直接改对" {
+            assert!(!page.shows("参考当前窗口"));
+        }
         for (other, on) in switches.iter().filter(|(other, _)| *other != title) {
             assert_eq!(on(&after), on(&before), "{title} changed {other}");
         }

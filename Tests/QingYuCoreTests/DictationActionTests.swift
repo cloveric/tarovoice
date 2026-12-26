@@ -52,7 +52,6 @@ final class DictationActionTests: XCTestCase {
 
     func testTranslationIsUsedWhereOrdinaryPolishWouldHoldItBack() {
         var settings = AppSettings()
-        settings.rewriteStrictGuard = true // Compares lengths and Chinese negations, which a translation always changes.
         settings.punctuationStyle = .minimal
         let raw = "嗯，明天下午三点半开会，不要迟到。"
         let result = "We're meeting at 3:30 p.m. tomorrow, so don't be late."
@@ -92,19 +91,18 @@ final class DictationActionTests: XCTestCase {
     func testAStyleShortcutUsesItsOwnStyleAndTheOrdinaryRules() {
         var settings = AppSettings()
         settings.rewriteToneStyle = .none
-        settings.rewriteStrictGuard = true
         settings.punctuationStyle = .spaced
         let raw = "明天下午三点开会，记得带资料，别迟到了。"
-        // Much longer than the original: fine for a warm style, too much for plain tidying.
+        // Both ordinary polish and the style shortcut accept large changes.
         let warm = "明天下午三点我们开会哦，记得提前带上需要用的资料，路上慢些走，注意时间别迟到啦。"
         func format(_ text: String, _ action: DictationAction?) -> FormatOutput {
             ChineseFormatter.format(rawText: raw, scene: .chat, settings: settings, entries: [], externalPolishedText: text, action: action)
         }
-        XCTAssertNotEqual(format(warm, nil).primaryStyle, .aiPolished)
+        XCTAssertEqual(format(warm, nil).primaryStyle, .aiPolished)
         let done = format(warm, .style(.warm))
         XCTAssertEqual(done.primaryStyle, .aiPolished)
         XCTAssertFalse(done.primaryText.contains("，"), "the chosen punctuation still applies")
-        XCTAssertNotEqual(format("明天下午五点开会。", .style(.warm)).primaryStyle, .aiPolished, "facts are still checked")
+        XCTAssertEqual(format("明天下午五点开会。", .style(.warm)).primaryStyle, .aiPolished)
         let plain = ChineseFormatter.format(rawText: "你好。", scene: .general, settings: AppSettings(), entries: [],
                                             externalPolishedText: "你好。", action: .style(.cold))
         XCTAssertEqual(plain.primaryStyle, .aiPolished, "nothing needed changing")

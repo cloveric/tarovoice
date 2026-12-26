@@ -198,8 +198,10 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1403);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1403);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1393);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1393);
+    assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::En, false), "Use window context");
+    assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::Ja, false), "現在のウインドウを参照");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::Ja, false), "サービスと設定");
     assert_eq!(ui_text_for("心理咨询", InterfaceLanguage::En, false), "Counseling");
@@ -749,13 +751,23 @@ fn test_formatter_fillers_enumeration_spoken_numbers_and_reapply() {
         "请核对 3.14 版本和 100% 覆盖率。本地端口 8412，不要改动。"
     );
 
-    // Negation & number safety blocks auto-apply on LLM rewrite when strict guard is enabled.
+    // Local alias checks do not apply to AI replies.
     assert!(ChineseFormatter::number_or_negation_risk("不要发，不要删", "不要发，删").is_some());
     assert!(ChineseFormatter::number_or_negation_risk("-3.14", "3.14").is_some());
-    let mut strict_hi = auto_hi.clone();
-    strict_hi.rewrite_strict_guard = true;
-    let blocked = ChineseFormatter::format("不要删", SceneMode::General, &strict_hi, &[], Some("删"));
-    assert_eq!(blocked.primary_text, "不要删");
+    let polished = ChineseFormatter::format("不要删", SceneMode::General, &auto_hi, &[], Some("删"));
+    assert_eq!(polished.primary_text, "删");
+}
+
+#[test]
+fn alias_ranges_keep_case_boundaries_and_unicode_folding() {
+    use crate::formatter::find_alias_matches;
+    let text = "Rivnax, RIVNAX. rivnax.dev @rivnax /rivnax a-rivnax rivnax9 rivnax_";
+    assert_eq!(find_alias_matches(text, "rivNax", &[]), [(0, 6), (8, 14)]);
+    assert_eq!(find_alias_matches(text, "rivNax", &[(1, 2)]), [(8, 14)]);
+    assert_eq!(find_alias_matches("C++ c++ C+ Cpp", "c++", &[]), [(0, 3), (4, 7)]);
+    assert_eq!(find_alias_matches("A G Y, a g y", "a G y", &[]), [(0, 5), (7, 12)]);
+    // The Kelvin sign folds to ASCII k but takes three UTF-8 bytes.
+    assert_eq!(find_alias_matches("给Kite。", "kite", &[]), [(3, 9)]);
 }
 
 #[test]
@@ -2103,22 +2115,13 @@ fn ai_polish_presets_migration_and_eval_cases() {
         "预算约 15 万元，否则届时讨论完毕。"
     );
 
-    // Default (rewrite_strict_guard = false) lets expressive/creative rewrites pass through freely,
-    // blocking only empty/punctuation-only output.
-    assert!(!def.rewrite_strict_guard);
+    // A usable reply is accepted even when the amount or length changes.
     let bad = "预算约 50 万元，否则届时讨论不完。";
     let passed_by_default = ChineseFormatter::format(raw, SceneMode::General, &def, &[], Some(bad));
     assert_eq!(passed_by_default.primary_style, CandidateStyle::AiPolished);
     assert_eq!(passed_by_default.primary_text, bad);
     let punct_only = ChineseFormatter::format(raw, SceneMode::General, &def, &[], Some("。。。"));
     assert_ne!(punct_only.primary_style, CandidateStyle::AiPolished);
-
-    // When strict drift guard is enabled, divergent rewrites are downgraded to candidate.
-    let mut strict_def = def.clone();
-    strict_def.rewrite_strict_guard = true;
-    let rejected = ChineseFormatter::format(raw, SceneMode::General, &strict_def, &[], Some(bad));
-    assert_ne!(rejected.primary_style, CandidateStyle::AiPolished);
-    assert!(rejected.candidates.iter().any(|c| c.style == CandidateStyle::AiPolished && c.text == bad));
 }
 
 #[tokio::test]
@@ -2301,8 +2304,7 @@ async fn ai_polish_mock_server_retry_errors_probe_and_ddc() {
     assert_eq!(test_out.model, "deepseek-flash");
     assert!(test_out.quality_note.is_none());
 
-    let mut strict_fmt = AppSettings::default();
-    strict_fmt.rewrite_strict_guard = true;
+    let old: AppSettings = serde_json::from_str(r#"{"rewriteStrictGuard":true}"#).unwrap();
     let strict_lrw = OpenAICompatibleLLMRewriteProvider::from_resolved(
         deepseek.clone(),
         lcfg,
@@ -2311,10 +2313,10 @@ async fn ai_polish_mock_server_retry_errors_probe_and_ddc() {
         vec![],
         std::time::Duration::from_secs(3),
     )
-    .with_settings(strict_fmt);
+    .with_settings(old);
     let strict_test_out = strict_lrw.test_connection().await;
     assert!(strict_test_out.ok);
-    assert!(strict_test_out.quality_note.is_some());
+    assert!(strict_test_out.quality_note.is_none());
 
     // 2. Truncated (finish_reason = length), 401, 404.
     let (err_url, _) = spawn_mock_server(|req| match req.target.as_str() {
@@ -2678,25 +2680,18 @@ fn test_v071_intensity_custom_instruction_punctuation_and_split_english() {
         "我刚看了一下，没问题，你方便直接发吗？"
     );
 
-    // Round-2 P2-5: Manual opt-in of a strict-guard downgraded LLM candidate when rule text had no punctuation still applies punctuation style
-    let mut strict_s = s.clone();
-    strict_s.rewrite_strict_guard = true;
+    // A substantial rewrite also uses the chosen punctuation style.
     let manual_out = ChineseFormatter::format(
         "下午三点开会",
         SceneMode::General,
-        &strict_s,
+        &s,
         &[],
         Some("下午四点开会，记得准时参加。"),
     );
-    assert_ne!(manual_out.primary_style, CandidateStyle::AiPolished);
-    let mut manual_enabled = manual_out.edits.clone();
-    for e in &mut manual_enabled {
-        if e.kind == EditKind::LlmRewrite {
-            e.applied = true;
-        }
-    }
+    assert_eq!(manual_out.primary_style, CandidateStyle::AiPolished);
+    assert_eq!(manual_out.primary_text, "下午四点开会 记得准时参加");
     assert_eq!(
-        ChineseFormatter::recompute_text("下午三点开会", &manual_enabled, &s, SceneMode::General),
+        ChineseFormatter::recompute_text("下午三点开会", &manual_out.edits, &s, SceneMode::General),
         "下午四点开会 记得准时参加"
     );
 }
@@ -2734,16 +2729,24 @@ fn history_context_learning_roundtrip() {
 }
 
 #[test]
-fn strict_polish_keeps_clause_meaning() {
-    let mut cfg = AppSettings::default();
-    cfg.rewrite_strict_guard = true;
+fn old_strict_setting_cannot_veto_a_usable_rewrite() {
+    let cfg: AppSettings = serde_json::from_str(
+        r#"{"rewriteStrictGuard":true,"aiPolishEnabled":true,"rewriteDirectTimeoutSeconds":3.5}"#,
+    ).unwrap();
+    assert!(cfg.ai_polish_enabled);
+    assert_eq!(cfg.rewrite_direct_timeout_seconds, 3.5);
+    assert!(serde_json::to_value(&cfg).unwrap().get("rewriteStrictGuard").is_none());
     for (old,new) in [
         ("不要删除草稿，也不要发送邮件。","不要删除草稿，也发送邮件。"),
         ("给小林 200 元，给小王 300 元。","给小林 300 元，给小王 200 元。"),
         ("Please do not send the document.","Please send the document."),
         ("本番には送信しないでください。","本番には送信してください。")
     ] {
-        assert_ne!(ChineseFormatter::format(old,SceneMode::General,&cfg,&[],Some(new)).primary_style,CandidateStyle::AiPolished);
+        let result = ChineseFormatter::format(old, SceneMode::General, &cfg, &[], Some(new));
+        assert_eq!(result.primary_style, CandidateStyle::AiPolished);
+        assert_eq!(result.primary_text, new);
+        assert!(result.candidates.iter().any(|c| c.text == old));
+        assert!(!result.edits.iter().any(|e| e.kind == EditKind::LlmRewrite && e.protection_note.is_some()));
     }
 }
 
@@ -3085,11 +3088,11 @@ fn cleanup_keeps_what_was_said() {
 
 /// The regex engine gives up on such input. Ignoring that error used to loop forever.
 #[test]
-fn strict_guard_survives_long_runs_of_digits() {
+fn polish_survives_long_runs_of_digits() {
     let text = "1234567890".repeat(120);
-    let settings = AppSettings { rewrite_strict_guard: true, ..AppSettings::default() };
+    let settings = AppSettings::default();
     let polished = format!("{text}吧");
-    let _ = ChineseFormatter::format(&text, SceneMode::General, &settings, &[], Some(&polished));
+    assert_eq!(ChineseFormatter::format(&text, SceneMode::General, &settings, &[], Some(&polished)).primary_style, CandidateStyle::AiPolished);
 }
 
 #[test]
@@ -3155,7 +3158,6 @@ fn every_language_can_be_written_in_every_tone() {
 #[test]
 fn translation_is_used_where_ordinary_polish_would_hold_it_back() {
     let settings = AppSettings {
-        rewrite_strict_guard: true, // Compares lengths and Chinese negations, which a translation always changes.
         punctuation_style: PunctuationStyle::Minimal,
         ..Default::default()
     };
@@ -3194,20 +3196,19 @@ fn translation_is_used_where_ordinary_polish_would_hold_it_back() {
 #[test]
 fn a_style_shortcut_uses_its_own_style_and_the_ordinary_rules() {
     let settings = AppSettings {
-        rewrite_strict_guard: true,
         punctuation_style: PunctuationStyle::Spaced,
         ..Default::default()
     };
     let raw = "明天下午三点开会，记得带资料，别迟到了。";
-    // Much longer than the original: fine for a warm style, too much for plain tidying.
+    // Both ordinary polish and the style shortcut accept large changes.
     let warm = "明天下午三点我们开会哦，记得提前带上需要用的资料，路上慢些走，注意时间别迟到啦。";
     let style = Some(DictationAction::Style(RewriteToneStyle::Warm));
     let format = |text, action| ChineseFormatter::format_for_action(raw, SceneMode::Chat, &settings, &[], Some(text), action);
-    assert_ne!(format(warm, None).primary_style, CandidateStyle::AiPolished);
+    assert_eq!(format(warm, None).primary_style, CandidateStyle::AiPolished);
     let done = format(warm, style);
     assert_eq!(done.primary_style, CandidateStyle::AiPolished);
     assert!(!done.primary_text.contains('，'), "the chosen punctuation still applies");
-    assert_ne!(format("明天下午五点开会。", style).primary_style, CandidateStyle::AiPolished, "facts are still checked");
+    assert_eq!(format("明天下午五点开会。", style).primary_style, CandidateStyle::AiPolished);
     let plain = ChineseFormatter::format_for_action("你好。", SceneMode::General, &AppSettings::default(), &[], Some("你好。"), style);
     assert_eq!(plain.primary_style, CandidateStyle::AiPolished, "nothing needed changing");
 }
