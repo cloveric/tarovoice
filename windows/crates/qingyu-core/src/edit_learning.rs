@@ -408,6 +408,12 @@ const CONNECTORS: [&str; 58] = [
     "今天", "明天", "昨天", "后天", "上午", "下午", "晚上", "早上", "刚才", "刚刚",
 ];
 
+pub(crate) fn complete_name_change(pair: &EditPair) -> bool {
+    !pair.ordinary && pair.from.chars().next() == pair.to.chars().next()
+        && pair.to.chars().next().is_some_and(|c| crate::formatter::common_surnames().contains(&c))
+        && crate::sound_alike::one_homophone(&pair.from, &pair.to)
+}
+
 fn chinese_pair(old: &str, new: &str, left: &str, right: &str, entries: &[LexiconEntry], words: &CommonWords) -> Option<EditPair> {
     let (old, new): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
     if old.len() != new.len() || old.len() > 6 {
@@ -450,6 +456,16 @@ fn chinese_pair(old: &str, new: &str, left: &str, right: &str, entries: &[Lexico
             return Some(EditPair { ordinary, ..EditPair::new(heard, entry.term.as_str(), range.len() >= 3 && !ordinary) });
         }
         (None, None) => {}
+    }
+
+    // A common two-character word can hide the unchanged final character of a name.
+    if before.len() == 3 && hunk == (0..2) && words.contains(&text(&old)) && !PARTICLES.contains(before[2])
+        && crate::formatter::common_surnames().contains(&before[0])
+        && crate::formatter::common_surnames().contains(&after[0]) && !words.contains(&text(&new)) {
+        let (from, to) = (text(&before), text(&after));
+        if !words.contains(&from) && !words.contains(&to) && plausible(&from, &to, false) && !risky(&from, &to) {
+            return Some(EditPair::new(from, to, true));
+        }
     }
 
     let segments = words.segments(&before);
@@ -589,8 +605,10 @@ impl EditTracker {
             if b <= s {
                 region.range = s + c - b..e + c - b;
             } else if a == e && b == e && c > a && continuing
-                && next[a..c].iter().all(|u| matches!(u, 65..=90 | 97..=122)) {
-                // Retyping a deleted suffix inserts each letter just outside the old range.
+                && (next[a..c].iter().all(|u| matches!(u, 65..=90 | 97..=122))
+                    || c - s <= region.typed.len() && PinyinHelper::is_pure_cjk(&String::from_utf16_lossy(&next[a..c]))
+                        && PinyinHelper::is_pure_cjk(&String::from_utf16_lossy(&region.typed[e-s..c-s]))) {
+                // Follow IME commits up to the original Han span, not the next sentence.
                 region.range = s..c;
                 region.replacing_tail = true;
             } else if a < e {

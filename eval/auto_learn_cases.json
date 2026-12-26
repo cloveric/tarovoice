@@ -1,6 +1,7 @@
 {
   "about": "Shared by the macOS and Windows tests. learn: before is what was typed, after what the owner left. A pair is [from, to, certain], with \"ordinary\" when from is a word of its own. model: a polish model reads every sentence. sound: corrections made without being asked. hints: pairs the polish model may use where they fit. judge: what a reply of the model makes of a correction.",
   "learn": [
+    {"name": "a whole name beginning with a common word", "before": "方舟辰。", "after": "房秋辰。", "pairs": [["方舟辰", "房秋辰", true]]},
     {"name": "misheard name", "before": "我们先把 terroberg 发出去", "after": "我们先把 TaroBird 发出去", "pairs": [["terroberg", "TaroBird", true]]},
     {"name": "far off, but what was heard is no word", "before": "请打开 Terriver，然后看一下今天的进度。", "after": "请打开 TaroBird，然后看一下今天的进度。", "raw": "请打开 terriver 然后看一下今天的进度", "pairs": [["Terriver", "TaroBird", true]]},
     {"name": "far off, other first sound", "before": "请打开 cheribert 看一下", "after": "请打开 TaroBird 看一下", "pairs": [["cheribert", "TaroBird", true]]},
@@ -48,6 +49,17 @@
     {"name": "abbreviations", "before": "这个 MVP 要重启", "after": "这个 MBP 要重启", "pairs": [["MVP", "MBP", false, "ordinary"]]}
   ],
   "sound": [
+    {"text": "请林老师过来", "terms": ["林老诗<林老施"], "result": "请林老师过来"},
+    {"text": "方舟者", "terms": ["房秋哲<方舟哲"], "result": "方舟者"},
+    {"text": "林晨宇。", "terms": ["林辰宇<林陈宇"], "result": "林辰宇"},
+    {"text": "发给林晨宇吧", "terms": ["林辰宇<林陈宇"], "result": "发给林辰宇吧"},
+    {"text": "林陈雨", "terms": ["林辰宇<林陈宇"], "result": "林辰宇"},
+    {"text": "林晨宇", "terms": ["林辰宇"], "result": "林晨宇"},
+    {"text": "林晨宇", "terms": ["林辰宇<林陈宇", "林宸宇"], "result": "林晨宇"},
+    {"text": "林晨宇", "terms": ["林辰宇<林陈宇", "林晨宇"], "result": "林晨宇"},
+    {"text": "林志宇", "terms": ["林辰宇<林陈宇"], "result": "林志宇"},
+    {"text": "林晨宇", "terms": ["林辰宇~林陈宇"], "result": "林晨宇"},
+    {"text": "林海晨", "terms": ["林凯辰<林海辰"], "result": "林凯辰"},
     {"text": "Traobird", "terms": ["TaroBird<Tro bird"], "result": "TaroBird"},
     {"text": "Troberg.", "terms": ["TaroBird<Tro bird"], "result": "TaroBird"},
     {"text": "Traobird", "terms": ["TaroBird"], "result": "Traobird"},

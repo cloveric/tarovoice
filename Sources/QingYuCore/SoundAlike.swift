@@ -76,7 +76,7 @@ public enum SoundAlike {
             + chineseEdits(in: text, entries: entries, words: words, blocked: blocked)
     }
 
-    private static func edit(_ original: String, _ entry: LexiconEntry, _ ranges: [NSRange]) -> TextEditItem {
+    static func edit(_ original: String, _ entry: LexiconEntry, _ ranges: [NSRange]) -> TextEditItem {
         var item = TextEditItem(id: "", kind: .aliasCorrection, risk: .medium, original: original,
                                 replacement: entry.term, reason: uiText("读音和词库里的「\(entry.term)」很像"), applied: true)
         item.aliasRanges = ranges
@@ -87,16 +87,45 @@ public enum SoundAlike {
         entry.rejectedAliases?.contains { $0.caseInsensitiveCompare(heard) == .orderedSame } == true
     }
 
+    static func oneHomophone(_ a: String, _ b: String) -> Bool {
+        a.count == 3 && b.count == 3 && PinyinHelper.isPureCJK(a) && PinyinHelper.isPureCJK(b)
+            && zip(a, b).filter { $0 != $1 }.count == 1
+            && PinyinHelper.compareChinesePinyin(a, b, allowFuzzy: false) == .exact
+    }
+
+    /// A three-character name with one new homophone. A taught pronunciation
+    /// counts too, but a different given name or an ambiguous match does not.
+    static func nameVariant(_ heard: String, entries: [LexiconEntry], words: CommonWords) -> LexiconEntry? {
+        guard heard.count == 3, let first = heard.first, ChineseFormatter.commonSurnames.contains(first),
+              PinyinHelper.isPureCJK(heard), !words.contains(heard),
+              !ChineseFormatter.personTitles.contains(String(heard.dropFirst())),
+              !(heard.last == "者" && words.contains(String(heard.prefix(2)))) else { return nil }
+        var candidate: LexiconEntry?
+        for entry in entries where entry.enabled {
+            if entry.term == heard || entry.aliases.contains(heard) || entry.heardAs?.contains(heard) == true { return nil }
+            guard entry.term.count == 3, let surname = entry.term.first, ChineseFormatter.commonSurnames.contains(surname),
+                  PinyinHelper.isPureCJK(entry.term) else { continue }
+            let taught = (entry.historyAliases ?? []).filter(entry.aliases.contains)
+            guard oneHomophone(heard, entry.term) || taught.contains(where: { oneHomophone(heard, $0) }) else { continue }
+            guard candidate == nil, !taught.isEmpty, !rejects(entry, heard),
+                  ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil else { return nil }
+            candidate = entry
+        }
+        return candidate
+    }
+
     /// A dictated name by itself has no surrounding language to identify. Only use
     /// a unique name the owner has taught, never an arbitrary dictionary neighbour.
     /// A learned pronunciation can corroborate a spelling just outside the usual limit.
     static func isolatedName(in text: String, entries: [LexiconEntry], words: CommonWords,
                              blocked: [NSRange]) -> TextEditItem? {
         let heard = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？")))
-        guard (6...32).contains(heard.count), heard.allSatisfy({ $0.isASCII && $0.isLetter }),
-              !words.contains(heard), let range = text.range(of: heard) else { return nil }
+        guard !heard.isEmpty, let range = text.range(of: heard) else { return nil }
         let span = NSRange(range, in: text)
         guard !blocked.contains(where: { NSIntersectionRange($0, span).length > 0 }) else { return nil }
+        if let name = nameVariant(heard, entries: entries, words: words) { return edit(heard, name, [span]) }
+        guard (6...32).contains(heard.count), heard.allSatisfy({ $0.isASCII && $0.isLetter }),
+              !words.contains(heard) else { return nil }
         let key = letters(heard)
         var match: LexiconEntry?
         for entry in entries where entry.enabled {

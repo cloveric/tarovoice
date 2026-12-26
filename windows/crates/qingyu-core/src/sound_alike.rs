@@ -99,7 +99,7 @@ pub(crate) fn edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, b
     out
 }
 
-fn edit(original: &str, entry: &LexiconEntry, range: Span) -> TextEditItem {
+pub(crate) fn edit(original: &str, entry: &LexiconEntry, range: Span) -> TextEditItem {
     let reason = ui_text_fmt("读音和词库里的「{0}」很像", &[&entry.term]);
     let mut item = TextEditItem::new(
         "", EditKind::AliasCorrection, EditRisk::Medium, original, entry.term.as_str(), reason, true, None, false,
@@ -137,16 +137,45 @@ fn latin_words(text: &str) -> Vec<Span> {
     out
 }
 
+pub(crate) fn one_homophone(a: &str, b: &str) -> bool {
+    a.chars().count() == 3 && b.chars().count() == 3
+        && PinyinHelper::is_pure_cjk(a) && PinyinHelper::is_pure_cjk(b)
+        && a.chars().zip(b.chars()).filter(|(x, y)| x != y).count() == 1
+        && PinyinHelper::compare_chinese_pinyin(a, b, false) == crate::pinyin::MatchQuality::Exact
+}
+
+/// One new homophone of a taught three-character name or its learned pronunciation.
+pub(crate) fn name_variant<'a>(heard: &str, entries: &'a [LexiconEntry], words: &CommonWords) -> Option<&'a LexiconEntry> {
+    let name = |s: &str| s.chars().count() == 3 && PinyinHelper::is_pure_cjk(s)
+        && s.chars().next().is_some_and(|c| crate::formatter::common_surnames().contains(&c));
+    if !name(heard) || words.contains(heard) { return None; }
+    if crate::formatter::PERSON_TITLES.contains(&heard.chars().skip(1).collect::<String>().as_str())
+        || heard.strip_suffix('者').is_some_and(|stem| words.contains(stem)) { return None; }
+    let mut candidate = None;
+    for entry in entries.iter().filter(|e| e.enabled) {
+        if entry.term == heard || entry.aliases.iter().chain(&entry.heard_as).any(|a| a == heard) { return None; }
+        if !name(&entry.term) { continue; }
+        let mut taught = entry.history_aliases.iter().filter(|a| entry.aliases.contains(a)).peekable();
+        let learned = taught.peek().is_some();
+        if !one_homophone(heard, &entry.term) && !taught.any(|s| one_homophone(heard, s)) { continue; }
+        if candidate.is_some() || !learned || rejects(entry, heard)
+            || ChineseFormatter::number_or_negation_risk(heard, &entry.term).is_some() { return None; }
+        candidate = Some(entry);
+    }
+    candidate
+}
+
 /// With no surrounding language, only correct a unique name the owner has taught.
 /// A learned pronunciation can corroborate a slightly more distant spelling.
 pub(crate) fn isolated_name(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Option<TextEditItem> {
     let heard = text.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c));
-    if !(6..=32).contains(&heard.len()) || !heard.bytes().all(|b| b.is_ascii_alphabetic()) || words.contains(heard) {
-        return None;
-    }
     let start = text.find(heard)?;
     let span = (start, start + heard.len());
     if blocked.iter().any(|b| b.0 < span.1 && span.0 < b.1) { return None; }
+    if let Some(name) = name_variant(heard, entries, words) { return Some(edit(heard, name, span)); }
+    if !(6..=32).contains(&heard.len()) || !heard.bytes().all(|b| b.is_ascii_alphabetic()) || words.contains(heard) {
+        return None;
+    }
     let key = letters(heard);
     let mut found = None;
     for entry in entries.iter().filter(|e| e.enabled) {

@@ -725,7 +725,7 @@ public final class LexiconStore {
             if i != nil { item.count += 1 }
             item.lastSeen = now
             item.declined = pair.declined ? true : nil
-            if item.count > 1 || (pair.certain && (!hasty || target?.term == pair.to)) {
+            if item.count > 1 || (pair.certain && (!hasty || target?.term == pair.to || EditLearning.completeNameChange(pair))) {
                 if Self.teach(&item, in: &next, contextual: pair.ordinary && withModel) { news.append(item) }
             }
             if let i { log.remove(at: i) }

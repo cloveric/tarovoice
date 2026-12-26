@@ -28,7 +28,7 @@ public enum ChineseFormatter {
         "无需", "不用", "并非", "禁止", "取消", "拒绝", "无法", "无须", "无", "切勿", "请勿", "别", "没", "未", "非", "不", "勿"
     ]
 
-    private static let commonSurnames: Set<Character> = Set(
+    static let commonSurnames: Set<Character> = Set(
         "赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜"
         + "谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳唐罗薛伍余"
         + "顾孟平黄和穆萧尹姚邵湛汪祁毛狄米贝明臧计成戴宋庞熊纪舒屈项祝董梁"
@@ -41,7 +41,7 @@ public enum ChineseFormatter {
         + "连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧"
     )
 
-    private static let personTitles: [String] = [
+    static let personTitles: [String] = [
         "老师", "经理", "主任", "总监", "博士", "教授", "先生", "女士", "小姐",
         "同学", "医生", "大夫", "律师", "队长", "局长", "总", "工", "哥", "姐", "叔", "姨"
     ]
