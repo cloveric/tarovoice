@@ -2082,7 +2082,7 @@ final class AppViewModel: ObservableObject {
                     candidateWarning = notice // Stays until the text is handled. Nobody may be watching.
                     refreshFloatingPanelSizeIfVisible()
                 }
-                if !deleteOnSuccess {
+                if !deleteOnSuccess, !(inSandbox && selectedSection == .home) {
                     showBanner(uiText("已完成识别（\(ruleSession.asrLatencyMs) ms）"))
                 }
             } catch {
@@ -2830,7 +2830,8 @@ final class AppViewModel: ObservableObject {
                 )
             } else {
                 hudMode = .hidden
-                showBanner(uiText("已放到首页"))
+                // On the first page the words themselves are to be seen.
+                if selectedSection != .home { showBanner(uiText("已放到首页")) }
             }
             return
         }

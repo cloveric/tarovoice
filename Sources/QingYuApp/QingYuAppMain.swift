@@ -907,6 +907,13 @@ private enum PreviewSnapshotRenderer {
         return true
     }
 
+    /// `--only name,name` draws just these. All of them take minutes.
+    private static let only: Set<String>? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "--only"), i + 1 < args.count else { return nil }
+        return Set(args[i + 1].split(separator: ",").map(String.init))
+    }()
+
     /// The main window as it looks on screen, window buttons included.
     private static func saveMainWindow(_ vm: AppViewModel, width: CGFloat, height: CGFloat, dark: Bool = false, to url: URL) -> Bool {
         // No fixed frame here: it would be laid out below the title bar and stick out at the top.
@@ -916,6 +923,7 @@ private enum PreviewSnapshotRenderer {
 
     private static func saveOffscreenWindow<V: View>(_ view: V, size: NSSize, dark: Bool, transparent: Bool = false,
                                                      titled: Bool = false, to url: URL) -> Bool {
+        if let only, !only.contains(url.deletingPathExtension().lastPathComponent) { return true }
         guard let png = capture(view, size: size, dark: dark, transparent: transparent, titled: titled)?
             .representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url, options: .atomic)) != nil

@@ -43,7 +43,7 @@ for path in sorted(source.glob("*.png")):
 PY
     if $home_only; then return; fi
 
-    "$app" --render-previews "$dir" --language "$lang"
+    "$app" --render-previews "$dir" --language "$lang" --only panels-light,panels-dark,edit,engines-xasr,v03-home-light,v03-lexicon-light,v03-engines-light,v03-hud-light,v03-hud-dark,welcome-local,lexicon-learning,shortcuts-added,small-theme
     cp "$dir/home/hero-banner.png" "$out/assets/hero-banner$suffix.png"
     for name in panels-light panels-dark edit engines-xasr; do
         cp "$dir/$name.png" "$out/assets/$name$suffix.png"
@@ -53,6 +53,10 @@ PY
     done
     cp "$dir/welcome-local.png" "$out/assets/onboarding-light$suffix.png"
     cp "$dir/lexicon-learning.png" "$out/assets/learning$suffix.png"
+    cp "$dir/small-theme.png" "$out/assets/theme$suffix.png"
+    # The page without the sidebar.
+    "$python" -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).crop((492, 20, 2432, 1204)).save(sys.argv[2])' \
+        "$dir/shortcuts-added.png" "$out/assets/shortcuts$suffix.png"
 }
 jobs=()
 for lang in en zh-Hans ja; do render "$lang" & jobs+=($!); done

@@ -1274,8 +1274,8 @@ public enum PunctuationStyle: String, CaseIterable, Codable, Identifiable, Senda
     public var summary: String {
         switch self {
         case .standard: return uiText("正常中文全角标点；聊天场景单句仍省略末尾句号。")
-        case .spaced: return uiText("逗号与句号改为空格，保留问号和感叹号（保护小数点、版本号与网址）。")
-        case .minimal: return uiText("逗号、句号、问号、感叹号统一留空（仍保护小数点、版本号与网址）。")
+        case .spaced: return uiText("逗号句号换成空格，问号感叹号照旧")
+        case .minimal: return uiText("逗号、句号、问号、感叹号都换成空格")
         }
     }
 }
