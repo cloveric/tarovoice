@@ -816,7 +816,7 @@ pub fn render_candidate_hud(
                         }
                         if r.has_focus() || is_desktop {
                             let commit_key = ui.input_mut(|i| {
-                                (i.modifiers.ctrl || i.modifiers.command) && i.consume_key(i.modifiers, Key::Enter)
+                                i.consume_key(egui::Modifiers::COMMAND, Key::Enter)
                             });
                             let esc_key = ui.input_mut(|i| {
                                 i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, Key::Escape)

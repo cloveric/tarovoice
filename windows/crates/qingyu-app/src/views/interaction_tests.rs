@@ -875,6 +875,16 @@ fn the_arrow_keys_walk_through_what_is_unfolded() {
 }
 
 #[test]
+fn ctrl_f_works_when_ctrl_is_up_again_by_the_end_of_the_frame() {
+    let mut page = Page::open(AppTab::Lexicon);
+    let ctrl = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+    let key = |pressed| Event::Key { key: egui::Key::F, physical_key: None, pressed, repeat: false, modifiers: ctrl };
+    page.frame(vec![key(true), key(false)]);
+    page.frame(vec![Event::Text("api".into())]);
+    assert_eq!(page.state.lexicon_search, "api");
+}
+
+#[test]
 fn predictions_are_managed_under_the_words() {
     let mut page = Page::open(AppTab::Lexicon);
     page.screen.y = 2400.0;

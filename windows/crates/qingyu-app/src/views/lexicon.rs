@@ -91,10 +91,11 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
 
     if no_modal {
         let (ctrl_f, ctrl_n, ctrl_z) = ui.input_mut(|i| {
-            let m = i.modifiers.ctrl || i.modifiers.command;
-            let f = m && i.consume_key(i.modifiers, Key::F);
-            let n = m && i.consume_key(i.modifiers, Key::N);
-            let z = !search_focused && m && i.consume_key(i.modifiers, Key::Z);
+            // As it was when the key went down. By the end of a slow frame, Ctrl may be up again.
+            let ctrl = egui::Modifiers::COMMAND;
+            let f = i.consume_key(ctrl, Key::F);
+            let n = i.consume_key(ctrl, Key::N);
+            let z = !search_focused && i.consume_key(ctrl, Key::Z);
             (f, n, z)
         });
         if ctrl_f {
