@@ -17,7 +17,7 @@ grep -aq -- --render-homepage "$app" || { echo "Rebuild QingYu.app from this che
 mkdir -p .build
 out="$(mktemp -d "$PWD/.build/readme.XXXXXXXX")"
 trap 'rm -rf "$out"' EXIT
-mkdir -p "$out/assets/home" "$out/assets/pages"
+mkdir -p "$out/assets/home" "$out/assets/pages" "$out/assets/window"
 
 # One language after the other at low priority, so that the computer stays usable meanwhile.
 for lang in en zh-Hans ja; do
@@ -63,6 +63,8 @@ for path in sorted(source.glob("*.png")):
     Image.open(path).save(target / "home" / f"{path.stem}{suffix}.webp", quality=90, method=6, exact=False)
 for path in sorted(source.glob("pages/*.png")):
     window(fit(Image.open(path), 1600), path.stem.endswith("-dark")).save(target / "pages" / f"{path.stem}{suffix}.webp", quality=88, method=6)
+for path in sorted(source.glob("tints/*.png")):
+    window(fit(Image.open(path), 1600), path.stem.endswith("-dark")).save(target / "window" / f"{path.stem}{suffix}.webp", quality=82, method=6)
 for folder in sorted(source.glob("live*")):
     frames = [fit(Image.open(path).convert("RGBA"), 1600) for path in sorted(folder.glob("*.png"))]
     # The last frames turn into the first one, so the loop has no jump.
@@ -73,7 +75,8 @@ for folder in sorted(source.glob("live*")):
                    duration=1000 // 15, loop=0, quality=75, method=4, alpha_quality=80)
 PY
 done
-mkdir -p docs/assets/home docs/assets/pages
+mkdir -p docs/assets/home docs/assets/pages docs/assets/site/window
 cp "$out/assets/home/"*.webp docs/assets/home/
 cp "$out/assets/pages/"*.webp docs/assets/pages/
+cp "$out/assets/window/"*.webp docs/assets/site/window/
 cp "$out/assets/"*.png docs/assets/

@@ -32,6 +32,9 @@ jobs:
       - name: Check that every file names the same version
         run: python3 scripts/check-version.py
 
+      - name: Check that the website is built from its words
+        run: python3 scripts/build-site.py --check
+
       - name: Run Python eval harness, resident worker and phone bridge tests
         run: python3 -B -m unittest discover -s eval -p 'test*.py'
 

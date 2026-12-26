@@ -18,6 +18,18 @@ PYTHON=/path/to/python ./scripts/render-readme.sh
 
 最后一条命令刷新三个 README 和网站用的全部图片：`docs/assets/home` 里是横幅、功能卡和长图，`docs/assets/pages` 里是每一页的截图，都有深色版。横幅 `live*.webp` 会动，`hero-banner*.webp` 是给「减少动态效果」用的静态版，`docs/assets/hero-banner*.png` 用作分享链接的配图。三种语言依次用低优先级渲染。其中的 Windows 界面由 Windows 版程序在 macOS 上自行渲染，`PYTHON` 要指向装有 Pillow 的 Python。英文文件名带 `-en`，日文带 `-ja`，中文没有语言后缀。发布时请同时核对三个 README 和网站的安装包版本、语言说明及截图。
 
+## 网站
+
+`docs/` 就是网站，由 GitHub Pages 直接发布。三种语言的页面都由 `scripts/site/page.html`（版式）和 `scripts/site/words.json`（文字，每条依次是中、英、日）生成，不要直接改 `docs/**/index.html`：
+
+```bash
+python3 scripts/build-site.py            # 改完文字、版式或 README 的下载版本后运行
+python3 scripts/build-site.py --check    # 只检查有没有漏跑
+python3 -m http.server -d docs           # 本机预览
+```
+
+标题和例句用的字体只带页面上出现的字。改了 `written.*` 或 `spoken.*` 的文字，要加 `--fonts 目录` 重新裁一次，目录里放 [Google Fonts](https://github.com/google/fonts) 的 `NotoSansSC`、`NotoSerifSC`、`NotoSansJP`、`NotoSerifJP`、`SourceSans3`、`SourceSerif4`（`.ttf`）。那颗珠用的是 App 的着色器，改 `pearl.wgsl` 时也要改 `docs/assets/site/pearl.js`。
+
 ## 从源码编译与打包（需 macOS 14+ 与 Xcode 命令行工具）
 
 ```bash

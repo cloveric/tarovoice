@@ -38,3 +38,11 @@ The Windows app is built with a changed copy of wgpu-hal (windows/vendor/wgpu-ha
 - wgpu-hal, https://github.com/gfx-rs/wgpu
   Copyright (c) 2021 The gfx-rs developers, MIT License or Apache License 2.0
   Both licences are in that folder, and windows/vendor/README.md says what was changed.
+
+The website (docs/assets/site) uses letters cut out of these fonts, under the SIL Open Font License 1.1
+(docs/assets/site/OFL.txt):
+
+- Noto Sans SC, Noto Serif SC, Noto Sans JP, Noto Serif JP, Source Sans 3, https://github.com/adobe-fonts
+  Copyright 2010-2021 Adobe (http://www.adobe.com/), with Reserved Font Name "Source"
+- Source Serif 4, https://github.com/adobe-fonts/source-serif
+  Copyright 2014 The Source Serif 4 Project Authors

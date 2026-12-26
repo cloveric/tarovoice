@@ -1,0 +1,215 @@
+/* What is spoken is set in a light sans, what is written in a serif. Everything else is the reader's own system font.
+   The colours are those of the app: PearlColour in Sources/QingYuApp/Pearl.swift. */
+@font-face { font-family:'Spoken zh'; src:url(spoken-zh.woff2) format('woff2'); font-display:swap }
+@font-face { font-family:'Spoken en'; src:url(spoken-en.woff2) format('woff2'); font-display:swap }
+@font-face { font-family:'Spoken ja'; src:url(spoken-ja.woff2) format('woff2'); font-display:swap }
+@font-face { font-family:'Written zh'; src:url(written-zh.woff2) format('woff2'); font-display:swap }
+@font-face { font-family:'Written en'; src:url(written-en.woff2) format('woff2'); font-display:swap }
+@font-face { font-family:'Written ja'; src:url(written-ja.woff2) format('woff2'); font-display:swap }
+
+:root {
+  color-scheme:light dark;
+  --ink:#34313e; --soft:#55525f; --faint:#656271; --line:#34313e1c; --key:#fff; --key-edge:#34313e14; --key-shade:#5a4a7826;
+  --ground:#fdfbfc; --words:#7d4c93; --mark:#e79a97; --lit:#fff1dc,#ffdce2,#e9ddfb,#d6ecf3; --on-lit:#34313e;
+  --side:clamp(22px,5.5vw,72px); --col:350px;
+  font:400 17px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI Variable Text','Segoe UI','PingFang SC','Microsoft YaHei UI',sans-serif;
+  background:var(--ground); color:var(--ink);
+  transition:background-color .7s ease;
+  -webkit-text-size-adjust:100%; scroll-behavior:smooth;
+}
+html:lang(zh) { --spoken:'Spoken zh','PingFang SC','Microsoft YaHei UI Light',sans-serif; --written:'Written zh','Songti SC','SimSun',serif; --big:min(6.9vw,104px); --text:clamp(20px,1.75vw,26px) }
+html:lang(en) { --spoken:'Spoken en','Helvetica Neue',sans-serif; --written:'Written en','Hiragino Mincho ProN','Yu Mincho',Georgia,serif; --big:min(6.6vw,100px); --text:clamp(20px,1.7vw,25px) }
+html:lang(ja) { --spoken:'Spoken ja','Hiragino Sans','Yu Gothic UI',sans-serif; --written:'Written ja','Hiragino Mincho ProN','Yu Mincho',serif; --big:min(5vw,76px); --text:clamp(19px,1.6vw,24px);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI Variable Text','Segoe UI','Hiragino Sans','Yu Gothic UI',sans-serif }
+
+[data-pearl=sea] { --ground:#fafcfd; --words:#1560ae; --mark:#1b7fdb; --lit:#ddf6f2,#c9ebf8,#bbdcfa,#b4ccf4 }
+[data-pearl=jade] { --ground:#fafcfb; --words:#0b6e52; --mark:#12936f; --lit:#f6f3d2,#dcf0cf,#bfe8d2,#a9dccb }
+[data-pearl=peach] { --ground:#fdfbfa; --words:#a8473f; --mark:#f06f6b; --lit:#fff2e2,#ffe0d0,#ffcfc8,#fbc0c8 }
+[data-pearl=violet] { --ground:#fbfbfe; --words:#6536c8; --mark:#7a4be0; --lit:#fbe4f1,#ebd6fb,#d6c8f9,#c4bef2 }
+[data-pearl=amber] { --ground:#fdfcf9; --words:#9a5200; --mark:#e28416; --lit:#fff3d0,#ffe3a8,#ffd08c,#f9bc82 }
+[data-pearl=moon] { --ground:#fbfcfd; --words:#46597c; --mark:#8fa3c4; --lit:#fff,#f8f3f3,#eceef6,#dfe6f2 }
+[data-pearl=smoke] { --ground:#fafbfb; --words:#343743; --mark:#343743; --lit:#5a5d6b,#454856,#343743,#262833; --on-lit:#f7f7fb }
+@media (prefers-color-scheme:dark) {
+  :root { --ink:#f2f1f8; --soft:#cdcbd8; --faint:#a5a3b2; --line:#f2f1f824; --key:#ffffff14; --key-edge:#ffffff1f; --key-shade:#0005; --ground:#231a20; --words:#e3bdf2 }
+  [data-pearl=sea] { --ground:#131d27; --words:#8fc7ff }
+  [data-pearl=jade] { --ground:#13201a; --words:#7eddb8 }
+  [data-pearl=peach] { --ground:#261a18; --words:#ffb0a6 }
+  [data-pearl=violet] { --ground:#1d192a; --words:#cdb4ff }
+  [data-pearl=amber] { --ground:#241d12; --words:#ffc774 }
+  [data-pearl=moon] { --ground:#1a1e26; --words:#c3d2ee }
+  [data-pearl=smoke] { --ground:#171719; --words:#d5d7e2; --mark:#8b8f9f }
+}
+
+*,::before,::after { box-sizing:border-box }
+body,h1,h2,h3,p,ol,dl,dd,figure { margin:0; padding:0 }
+ol { list-style:none }
+body { overflow-x:clip }
+img { display:block; max-width:100%; height:auto }
+a { color:inherit; text-decoration-color:var(--line); text-underline-offset:.28em; transition:color .2s }
+a:hover { color:var(--words); text-decoration-color:currentColor }
+:focus-visible { outline:2px solid var(--words); outline-offset:4px; border-radius:6px }
+small { font-size:14px; line-height:1.6; color:var(--faint) }
+i { font-style:normal }
+.on-win, [data-os=win] .on-mac { display:none }
+[data-os=win] .on-win { display:inline }
+.skip { position:absolute; left:-999px }
+.skip:focus { left:var(--side); top:12px; z-index:9 }
+.spoken { font-family:var(--spoken); font-weight:300 }
+.written, h2, dd, .proof p { font-family:var(--written); font-weight:500 }
+
+dd[lang=en] { font-family:'Written en',Georgia,serif }
+dd[lang=ja] { font-family:'Written ja','Hiragino Mincho ProN','Yu Mincho',serif }
+
+/* A key, as in the app. A lit one takes the light of the pearl. */
+.key {
+  display:inline-flex; align-items:center; justify-content:center; padding:0 26px; min-height:54px; border:0; border-radius:15px;
+  font-family:inherit; font-size:17px; font-weight:600; line-height:1.2; color:var(--ink); text-decoration:none; white-space:nowrap; cursor:pointer;
+  background:var(--key); box-shadow:0 0 0 1px var(--key-edge),0 2px 3px var(--key-edge),0 10px 24px -8px var(--key-shade);
+  transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .18s;
+}
+.key:hover { color:var(--ink); transform:translateY(-1px) }
+.key:active, .key.down { transform:translateY(2px) scale(.985); box-shadow:0 0 0 1px var(--key-edge),0 1px 2px var(--key-edge) }
+.key.lit, .key.down, .get .mac, [data-os=win] .get .win { color:var(--on-lit); background:linear-gradient(100deg,var(--lit)) }
+[data-os=win] .get .mac { color:var(--ink); background:var(--key) }
+kbd.key { min-height:40px; min-width:104px; padding:0 14px; border-radius:11px; font-size:15px; gap:.35em; cursor:default; transform:none!important }
+kbd { font-family:inherit; font-size:.94em; font-weight:600; color:var(--ink) }
+
+nav { display:flex; align-items:center; gap:clamp(16px,2.4vw,34px); padding:22px var(--side); font-size:15px }
+nav a { text-decoration:none; color:var(--soft) }
+.brand { display:flex; align-items:center; gap:11px; margin-right:auto; font-size:19px; font-weight:600; color:var(--ink) }
+
+/* The first screen: speech on the left, the pearl, writing on the right. */
+.stage { position:relative; display:grid; grid-template-columns:minmax(0,1fr) calc(var(--r)*2.5) minmax(0,1fr); --r:clamp(84px,11.2vw,166px); padding:0 var(--side); user-select:none; -webkit-user-select:none }
+.pearl { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:0; transition:opacity .5s }
+.pearl.ready { opacity:1 }
+.stage > :not(.pearl) { position:relative }
+h1, .takes, .takes li { display:contents }
+.takes li[hidden] { display:none }
+h1 { font-size:var(--big); line-height:1.15; font-weight:300 }
+h1 span { font-size:var(--big); line-height:1.15; grid-row:1; align-self:end; letter-spacing:-.02em; white-space:nowrap }
+h1 .spoken { grid-column:1; justify-self:end }
+h1 .written { grid-column:3 }
+.seat { width:calc(var(--r)*2); aspect-ratio:1; justify-self:center }
+.stage .seat { grid-column:2; grid-row:1/3; margin:calc(var(--r)*.42) 0 calc(var(--r)*.62) }
+/* A picture of it where it cannot be drawn. */
+:is(html:not(.js),.plain) .seat::before { content:''; position:absolute; left:calc(var(--r)*-.8); top:calc(var(--r)*-.6); width:calc(var(--r)*3.6); aspect-ratio:1; background:url(pearl/still.webp) center/contain no-repeat }
+.stage { grid-template-rows:1fr 1fr }
+.takes p { grid-row:2; font-size:var(--text); line-height:1.65; padding-top:.9em; max-width:100%; min-height:6.4em }
+.takes .spoken { grid-column:1; justify-self:end; color:var(--soft) }
+.takes .written { grid-column:3 }
+html:lang(zh) .takes .spoken { width:calc(var(--big)*3.86) } html:lang(en) .takes .spoken { width:calc(var(--big)*3.5); text-align:right } html:lang(ja) .takes .spoken { width:calc(var(--big)*5.8) }
+.takes .written { width:17em }
+.takes i { opacity:0; transition:opacity .22s }
+.takes i.on { opacity:1 }
+.takes .written i { transition:opacity .3s,filter .3s; filter:blur(3px) }
+.takes .written i.on { filter:none }
+.try { grid-column:1/-1; display:grid; justify-items:center; gap:14px; text-align:center }
+.try small { text-wrap:balance }
+.try .key { min-width:9.5em; touch-action:none }
+.try .held, .try .held-now .idle { display:none }
+.try .held-now .held { display:inline }
+.lead { display:grid; justify-items:center; gap:22px; padding:clamp(36px,5.5vh,64px) var(--side) 0; text-align:center }
+.lead p { font-size:19px; color:var(--soft); text-wrap:balance }
+.get { display:flex; flex-wrap:wrap; justify-content:center; gap:16px }
+
+section { width:min(100%,1160px); margin:0 auto; padding:clamp(110px,17vh,190px) var(--side) 0; box-sizing:content-box; max-width:calc(100% - var(--side)*2) }
+h2 { font-size:clamp(32px,4.3vw,58px); line-height:1.28; letter-spacing:-.01em; text-wrap:balance }
+html:lang(en) h2 { font-size:clamp(34px,4.5vw,62px); line-height:1.14; letter-spacing:-.018em }
+html:lang(zh) :is(h2,.lead p,.try small) { word-break:keep-all; overflow-wrap:anywhere }
+html:lang(ja) :is(.lead p,.try small,.body,.takes p) { word-break:auto-phrase }
+html:lang(ja) h2 { font-size:clamp(28px,3.7vw,50px); word-break:auto-phrase }
+h3 { font-size:18px; line-height:1.5; font-weight:600 }
+.body { max-width:36em; margin-top:22px; color:var(--soft); text-wrap:balance }
+
+.said { display:grid; grid-template-columns:var(--col) 1fr; gap:28px; align-items:baseline; margin-top:64px }
+.said span, .proof span { font-size:15px; color:var(--faint) }
+.said p { font-size:clamp(20px,2.1vw,28px); line-height:1.6; color:var(--soft) }
+.rows { margin-top:26px }
+.rows > div { display:grid; grid-template-columns:var(--col) 1fr; gap:28px; align-items:center; padding:26px 0; border-top:1px solid var(--line) }
+.rows dt { display:grid; grid-template-columns:auto 1fr; column-gap:20px; justify-items:start; align-items:center; line-height:1.45 }
+.rows .key { grid-row:1/3 }
+.rows b { font-weight:600; align-self:end }
+.rows small { align-self:start }
+.rows dd { font-size:clamp(20px,2.1vw,28px); line-height:1.55; text-wrap:pretty }
+
+/* A slip of the pen, corrected the way a proofreader does it. */
+.proof { display:grid; grid-template-columns:auto 1fr; column-gap:clamp(20px,4vw,56px); row-gap:20px; align-items:baseline; margin-top:58px }
+.proof p { font-size:clamp(27px,4.3vw,56px); line-height:1.5; text-wrap:pretty }
+.proof del { position:relative; text-decoration:none; color:var(--faint) }
+.proof del::after { content:''; position:absolute; left:-.06em; right:-.06em; top:54%; height:.055em; border-radius:9px; background:var(--mark); transform-origin:0 50% }
+.proof ins, .proof mark { text-decoration:none; background:none; color:var(--words) }
+.proof ins { display:inline-block; margin-left:.16em }
+.js .proof:not(.play) :is(ins,p:nth-of-type(2)) { opacity:0 }
+.js .proof:not(.play) del { color:inherit }
+.js .proof:not(.play) del::after { transform:scaleX(0) }
+.play del { transition:color .4s .6s }
+.play del::after { transition:transform .5s .5s cubic-bezier(.6,0,.2,1) }
+.play ins { transition:opacity .4s 1.05s }
+.play p:nth-of-type(2) { transition:opacity .7s 1.9s }
+.proof .body { grid-column:2; font:inherit; font-size:17px; line-height:1.75; margin-top:18px; text-wrap:balance }
+
+.choice { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:48px -10px 0 }
+.choice button { display:grid; justify-items:center; gap:4px; padding:12px 4px 14px; border:0; border-radius:18px; background:none; color:var(--soft); font:inherit; font-size:15px; line-height:1.4; cursor:pointer; transition:background .25s,color .25s }
+.choice picture { display:contents }
+.choice img { width:min(100%,96px); transition:transform .35s cubic-bezier(.3,1.5,.5,1) }
+.choice button:hover img { transform:translateY(-3px) }
+.choice [aria-pressed=true] { color:var(--ink); font-weight:600; background:var(--key); box-shadow:0 0 0 1px var(--key-edge),0 8px 22px -10px var(--key-shade) }
+.window { position:relative; margin-top:34px; border-radius:1.15%/1.7%; box-shadow:0 1px 2px var(--key-edge),0 40px 90px -34px var(--key-shade),0 14px 34px -18px var(--key-shade) }
+.window picture + picture { position:absolute; inset:0; opacity:0; transition:opacity .6s }
+.window picture.on { opacity:1 }
+.window img { width:100% }
+
+.engines dt { display:block; font-size:21px; font-weight:600 }
+.engines dd { font:inherit; font-size:17px; line-height:1.75; color:var(--soft) }
+.engines > div { padding:20px 0 }
+.three { display:grid; grid-template-columns:repeat(3,1fr); gap:36px clamp(28px,4vw,56px); margin-top:64px }
+.three p { margin-top:8px; font-size:16px; color:var(--soft); text-wrap:pretty }
+
+#download { text-align:center }
+.rest { position:relative; height:290px; --r:78px; margin:0 calc(var(--side)*-1) }
+.rest .seat { margin:0 auto; position:relative; top:64px }
+#download .get { gap:26px 40px; margin-top:38px }
+#download .get p { margin-top:16px; font-size:15px; line-height:1.6; color:var(--soft) }
+.also { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 26px; margin-top:30px; font-size:15px; color:var(--faint) }
+#download .three { text-align:left; padding-top:44px; border-top:1px solid var(--line) }
+
+#faq { display:grid; grid-template-columns:var(--col) 1fr; gap:28px }
+#faq h2 { font-size:clamp(28px,2.8vw,38px) }
+details { border-bottom:1px solid var(--line) }
+summary { display:flex; justify-content:space-between; gap:20px; padding:18px 0; font-size:18px; font-weight:600; cursor:pointer; list-style:none }
+summary::-webkit-details-marker { display:none }
+summary::after { content:''; flex:none; width:9px; height:9px; margin:9px 6px 0; border:solid var(--faint); border-width:0 1.6px 1.6px 0; transform:rotate(45deg); transition:transform .25s }
+[open] summary::after { transform:translateY(4px) rotate(225deg) }
+details p { max-width:38em; padding:0 40px 22px 0; color:var(--soft) }
+
+footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 40px; margin-top:clamp(110px,16vh,180px); padding:30px var(--side) 40px; font-size:14px; color:var(--faint) }
+footer a { text-decoration:none }
+footer a + a { margin-left:20px }
+
+@media (max-width:820px) {
+  :root { font-size:16.5px }
+  .wide { display:none }
+  html:lang(zh) { --big:15vw; --text:19px } html:lang(en) { --big:15.5vw; --text:19px } html:lang(ja) { --big:12.6vw; --text:18px }
+  .stage { grid-template-columns:minmax(0,1fr); grid-template-rows:none; --r:min(23vw,104px) }
+  h1 .spoken { grid-area:1/1; justify-self:start; margin-top:18px }
+  .takes .spoken { grid-area:2/1; justify-self:start }
+  .stage .seat { grid-area:3/1; margin:calc(var(--r)*.34) 0 calc(var(--r)*.78) }
+  h1 .written { grid-area:4/1; justify-self:start }
+  .takes .written { grid-area:5/1 }
+  .takes p.written, html:lang(en) .takes .spoken, html:lang(ja) .takes .spoken, html:lang(zh) .takes .spoken { width:100%; padding-top:.5em; min-height:0 }
+  .takes .spoken { min-height:3.9em } .takes .written { min-height:5.6em }
+  .try { margin-top:20px }
+  .lead { padding-top:44px }
+  .get { width:100% } .lead .key { flex:1 1 230px }
+  .said, .rows > div { grid-template-columns:1fr; gap:12px }
+  .said { margin-top:46px } .rows > div { padding:22px 0 }
+  .proof { grid-template-columns:1fr; row-gap:4px } .proof p { margin-bottom:18px } .proof .body { grid-column:1; font-size:16.5px }
+  html:lang(en) .takes .spoken { text-align:left }
+  .choice { grid-template-columns:repeat(4,1fr) }
+  .three, #faq { grid-template-columns:1fr }
+  .three { gap:28px }
+  #download .get > div, #download .get .key { width:100% }
+  .window { margin-inline:calc(var(--side)*-.5) }
+}
+@media (min-width:821px) and (max-height:780px) { .stage { --r:clamp(84px,min(11.2vw,17vh),166px) } }
+@media (prefers-reduced-motion:reduce) { *,::before,::after { transition-duration:.01ms!important; transition-delay:0s!important; scroll-behavior:auto!important } }
