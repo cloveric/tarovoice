@@ -156,11 +156,11 @@ final class AppViewModelTests: XCTestCase {
         manager.handlePress(true, hold: true)
         manager.handlePress(false, hold: true)
         XCTAssertEqual(submissions, 1)
-        vm.sandboxText = "keep"
+        vm.homeText = "keep"
         vm.hudMode = .transcribing(engineLabel: "test", location: .local)
         vm.cancelDictationByKey()
         XCTAssertEqual(vm.hudMode, .hidden)
-        XCTAssertEqual(vm.sandboxText, "keep")
+        XCTAssertEqual(vm.homeText, "keep")
         XCTAssertTrue(vm.history.isEmpty)
     }
 
@@ -329,7 +329,7 @@ final class AppViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testVocabularyRoundTripAndLiveAssociation() throws {
+    func testVocabularyRoundTrip() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false)
@@ -343,11 +343,9 @@ final class AppViewModelTests: XCTestCase {
         vm.deleteEntry(id: entry.id)
         vm.undoLexiconAction()
         let rule = AssociationRule(trigger: "年末例会", suggestion: "请带好笔记本", weight: 99)
-        vm.sandboxText = rule.trigger
         vm.saveAssociation(rule)
-        let item = try XCTUnwrap(vm.sandboxLiveAssociations.first { $0.displayText.contains(rule.suggestion) })
-        vm.applySandboxLiveAssociation(item)
-        XCTAssertTrue(vm.sandboxText.hasSuffix(rule.suggestion))
+        XCTAssertTrue(ChineseFormatter.predictAssociations(for: rule.trigger, rules: vm.associations, entries: [], history: [])
+            .contains { $0.displayText.contains(rule.suggestion) })
         let restored = LexiconStore(dataDirectory: dir.appendingPathComponent("restore"), seedIfEmpty: false)
         _ = try restored.importJSONData(vm.store.exportJSONData())
         let copy = try XCTUnwrap(restored.entries.first { $0.term == term })
@@ -375,22 +373,24 @@ final class AppViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testSandboxAudioDisplaysOriginalAndKeepsLaterTyping() async {
+    func testWhatIsSaidOnTheFirstPageStaysThere() async {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false)
         defer { vm.shutDown() }
         let session = await vm.pipeline.buildSession(rawText: "嗯，明天开会。")
-        vm.sandboxRawInput = "上一次的原文"
-        vm.finishAudioSession(session, inSandbox: true, rawInputAtStart: vm.sandboxRawInput)
-        XCTAssertEqual(vm.sandboxRawInput, session.rawText)
-        XCTAssertEqual(vm.sandboxText, session.editedText)
+        vm.handleSessionReady(session, inSandbox: true, openPanel: false)
+        XCTAssertEqual(vm.homeText, session.editedText)
+        XCTAssertEqual(vm.history.first?.activeAppName, vm.homeName)
+        vm.dismissHUD()
+        vm.handleSessionReady(session, inSandbox: true, openPanel: false)
+        XCTAssertEqual(vm.homeText, session.editedText + session.editedText)
         vm.dismissHUD()
         vm.settings.commitStyle = .candidateBar
-        vm.sandboxRawInput = "识别中手动输入"
-        vm.finishAudioSession(session, inSandbox: true, rawInputAtStart: "先前内容")
-        XCTAssertEqual(vm.sandboxRawInput, "识别中手动输入")
+        vm.homeText = ""
+        vm.handleSessionReady(session, inSandbox: true, openPanel: false)
         XCTAssertEqual(vm.hudMode, .candidates(session))
+        XCTAssertEqual(vm.homeText, "")
     }
 
     /// The large text size is gone. Settings that still name it are read as before, and it is not written again.
@@ -496,11 +496,11 @@ final class AppViewModelTests: XCTestCase {
         vm.hudMode = .candidates(session)
         vm.isFloatingPanelVisible = true
         vm.commitCurrentResult()
-        XCTAssertEqual(vm.sandboxText, "私密测试")
+        XCTAssertEqual(vm.homeText, "私密测试")
         XCTAssertTrue(vm.history.isEmpty)
-        vm.sandboxText.append("后续输入")
+        vm.homeText.append("后续输入")
         vm.undoLastCommit()
-        XCTAssertEqual(vm.sandboxText, "私密测试后续输入")
+        XCTAssertEqual(vm.homeText, "私密测试后续输入")
         vm.shutDown()
     }
 
@@ -634,25 +634,26 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(vm.settings.hotkeyMode, .toggle)
 
         vm.simulateRawText("明天下午三点开会。")
-        for _ in 0..<100 where vm.sandboxText.isEmpty {
+        for _ in 0..<100 where vm.homeText.isEmpty {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
-        XCTAssertEqual(vm.sandboxText, "明天下午三点开会。")
+        XCTAssertEqual(vm.homeText, "明天下午三点开会。")
     }
 
     @MainActor
-    func testPreviewDoesNotInsertOrRecordHistoryInDirectMode() async throws {
+    func testNothingIsInsertedOrRecordedForAnEmptiedCandidate() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false)
         defer { vm.shutDown() }
-        vm.sandboxText = "已有内容"
-        vm.simulateRawText("默认样例", showPanel: true, previewOnly: true)
+        vm.homeText = "已有内容"
+        vm.settings.commitStyle = .candidateBar
+        vm.simulateRawText("还没确认的话")
         for _ in 0..<100 where vm.hudMode == .hidden { try await Task.sleep(nanoseconds: 5_000_000) }
         guard case .candidates = vm.hudMode else { return XCTFail("Expected an editable preview") }
         vm.updateEditedText(" \n ")
         vm.commitCurrentResult()
-        XCTAssertEqual(vm.sandboxText, "已有内容")
+        XCTAssertEqual(vm.homeText, "已有内容")
         XCTAssertTrue(vm.history.isEmpty)
     }
 
@@ -753,40 +754,40 @@ final class AppViewModelTests: XCTestCase {
 
         // 1. P0-1: Direct-insert timeout fires near 0.5 s instead of waiting 4 s.
         let t0 = Date()
-        vm.simulateRawText("测试直出超时机制", scene: .general, showPanel: false, previewOnly: false)
-        while vm.sandboxText.isEmpty && Date().timeIntervalSince(t0) < 2.5 {
+        vm.simulateRawText("测试直出超时机制")
+        while vm.homeText.isEmpty && Date().timeIntervalSince(t0) < 2.5 {
             try await Task.sleep(nanoseconds: 40_000_000)
         }
         let elapsed = Date().timeIntervalSince(t0)
-        XCTAssertTrue(vm.sandboxText.contains("测试直出超时机制"), "Expected rule text committed on timeout")
+        XCTAssertTrue(vm.homeText.contains("测试直出超时机制"), "Expected rule text committed on timeout")
         XCTAssertLessThan(elapsed, 2.0, "Direct polish timeout should fire near 0.5 s, took \(elapsed) s")
 
         // 2. P1-1: Cancelling during "AI 润色中…" commits rule text instead of dropping it.
         vm.dismissHUD()
-        vm.sandboxText = ""
+        vm.homeText = ""
         vm.settings.rewriteDirectTimeoutSeconds = 5.0
         vm.persistSettings()
-        vm.simulateRawText("取消润色不能丢字", scene: .general, showPanel: false, previewOnly: false)
+        vm.simulateRawText("取消润色不能丢字")
         let waitStart = Date()
         while Date().timeIntervalSince(waitStart) < 1.5 {
             if case .transcribing = vm.hudMode { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         vm.dismissHUD()
-        XCTAssertTrue(vm.sandboxText.contains("取消润色不能丢字"), "Cancelling during pending direct polish must commit rule text")
+        XCTAssertTrue(vm.homeText.contains("取消润色不能丢字"), "Cancelling during pending direct polish must commit rule text")
         XCTAssertTrue(vm.history.contains { $0.finalText.contains("取消润色不能丢字") })
 
         // The explicit dictation shortcut must discard even the rule fallback.
-        vm.sandboxText = ""
+        vm.homeText = ""
         let count = vm.history.count
-        vm.simulateRawText("整段取消不应上屏", scene: .general, showPanel: false, previewOnly: false)
+        vm.simulateRawText("整段取消不应上屏")
         for _ in 0..<75 where !vm.canCancelDictation { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(vm.canCancelDictation)
         vm.cancelDictationByKey()
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(vm.hudMode, .hidden)
         XCTAssertEqual(vm.history.count, count)
-        XCTAssertEqual(vm.sandboxText, "")
+        XCTAssertEqual(vm.homeText, "")
 
         // 3. P1-6: Undoing an LLM rewrite edit marks polishRejected and resets primaryStyle.
         let polishedSession = await vm.pipeline.buildRuleSession(

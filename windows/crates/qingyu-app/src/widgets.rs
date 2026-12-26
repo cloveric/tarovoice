@@ -86,11 +86,6 @@ pub fn page_title_bar(ui: &mut Ui, theme: &Theme, title: &str, actions: impl FnO
     ui.add_space(-ui.spacing().item_spacing.y);
 }
 
-/// What a page is for, as the first line below its title.
-pub fn page_subtitle(ui: &mut Ui, theme: &Theme, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).font(theme.font(TypeScale::Body)).color(theme.ink_secondary)).wrap());
-}
-
 /// Moves the window when `rect` is dragged, and maximizes or restores it on a double click, like a
 /// native title bar. Add it before the controls inside it, which then keep their clicks.
 pub fn window_drag_area(ui: &Ui, rect: Rect, id_salt: &str) {
@@ -183,38 +178,6 @@ pub fn window_buttons(ctx: &egui::Context, theme: &Theme) {
         });
 }
 
-/// `section_card` whose height follows the tallest card of its `group` (two columns side by side).
-///
-/// Natural heights are remembered from the previous pass. `contents` receives the height this card
-/// lacks compared to its neighbor. Pass `fills: true` if the contents use it up themselves, for
-/// example to grow an editor, otherwise the card is padded at the bottom.
-pub fn matched_card(
-    ui: &mut Ui,
-    theme: &Theme,
-    padding: i8,
-    (group, slot): (&str, usize),
-    fills: bool,
-    contents: impl FnOnce(&mut Ui, f32),
-) {
-    let key = Id::new(("matched_card", group));
-    let known: [f32; 2] = ui.data(|d| d.get_temp(key)).unwrap_or_default();
-    let missing = if known[slot] > 0.0 { (known[0].max(known[1]) - known[slot]).max(0.0) } else { 0.0 };
-    section_card(ui, theme, padding, |ui| {
-        contents(ui, missing);
-        let natural = ui.min_rect().height() - if fills { missing } else { 0.0 };
-        if !fills && missing > 0.0 {
-            // `set_min_height` counts from the cursor, not from the top of the card.
-            ui.expand_to_include_y(ui.min_rect().bottom() + missing);
-        }
-        if (natural - known[slot]).abs() > 0.5 {
-            ui.data_mut(|d| d.get_temp_mut_or_default::<[f32; 2]>(key)[slot] = natural);
-            // Lay out again before anything is shown, so the cards never jump.
-            ui.ctx().request_discard("matched card height changed");
-            ui.ctx().request_repaint();
-        }
-    });
-}
-
 pub fn hairline_divider(ui: &mut Ui, color: Color32) {
     let w = ui.available_width().max(1.0);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
@@ -289,9 +252,8 @@ pub fn pill_tag(
 
 pub fn engine_location_badge(ui: &mut Ui, theme: &Theme, loc: EngineLocation, compact: bool) -> Response {
     let (fg, bg) = match loc {
-        EngineLocation::Local => (theme.success, theme.success_soft),
-        EngineLocation::Cloud => (theme.warning, theme.warning_soft),
-        EngineLocation::Simulated => (theme.ink_secondary, theme.surface_subtle),
+        EngineLocation::Simulated => (theme.ink_tertiary, theme.surface_subtle),
+        _ => (theme.place(loc), theme.place_soft(loc)),
     };
     let text = if compact { loc.label() } else { loc.detail_label() };
     pill_tag(ui, theme, &text, fg, bg, Color32::TRANSPARENT, Some(icon_for_location(loc)))
@@ -351,7 +313,7 @@ pub fn suggestion_chip(ui: &mut Ui, theme: &Theme, text: &str, source: &str, cli
     let text = p.layout_no_wrap(text.to_string(), theme.font(TypeScale::Action), theme.ink);
     let source = p.layout_no_wrap(source.to_string(), theme.font(TypeScale::Caption), theme.assoc);
     let size = vec2(
-        (PAD * 2.0 + text.size().x + GAP + source.size().x).ceil(),
+        (PAD * 2.0 + text.size().x + if source.is_empty() { 0.0 } else { GAP + source.size().x }).ceil(),
         (text.size().y + 8.0).max(28.0).round(),
     );
     let (rect, resp) = ui.allocate_exact_size(size, if clickable { Sense::click() } else { Sense::hover() });
@@ -537,32 +499,6 @@ pub fn split_row(
         centered_row(ui, left_w, height, left);
         ui.with_layout(Layout::right_to_left(Align::Center), right);
     });
-}
-
-/// Title of a card (optionally with an icon) and a status tag on the right.
-pub fn title_row(
-    ui: &mut Ui,
-    theme: &Theme,
-    icon: Option<Icon>,
-    title: &str,
-    right_size: Vec2,
-    right: impl FnOnce(&mut Ui),
-) {
-    const ICON: f32 = 16.0;
-    let font = theme.font_bold(TypeScale::Section);
-    let icon_w = if icon.is_some() { ICON + ui.spacing().item_spacing.x } else { 0.0 };
-    split_row(
-        ui,
-        right_size,
-        |ui, w| wrapped_height(ui, title, font.clone(), w - icon_w),
-        |ui| {
-            if let Some(icon) = icon {
-                draw_icon(ui, icon, ICON, theme.ink);
-            }
-            ui.add(egui::Label::new(RichText::new(title).font(font.clone()).color(theme.ink)).wrap());
-        },
-        right,
-    );
 }
 
 pub fn radio_mark(ui: &mut Ui, theme: &Theme, active: bool) {
@@ -1476,6 +1412,25 @@ pub fn keyboard_focus_ring(ctx: &egui::Context, theme: &Theme) {
     }
 }
 
+/// Several lines of text to write, right on what is below it.
+pub fn text_area(ui: &mut Ui, theme: &Theme, id_salt: &str, value: &mut String, placeholder: &str, height: f32, font: egui::FontId) -> Response {
+    ScrollArea::vertical()
+        .id_salt(id_salt)
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let te = TextEdit::multiline(value)
+                .frame(false)
+                .font(font.clone())
+                .text_color(theme.ink)
+                .hint_text(RichText::new(placeholder).font(font).color(theme.ink_tertiary))
+                .desired_width(f32::INFINITY)
+                .min_size(vec2(ui.available_width(), height - 4.0));
+            ui.add(te)
+        })
+        .inner
+}
+
 pub fn styled_multiline_edit(
     ui: &mut Ui,
     theme: &Theme,
@@ -1498,22 +1453,7 @@ pub fn styled_multiline_edit(
         let inner_h = (height - 20.0).max(40.0);
         ui.set_min_height(inner_h);
         ui.set_width(ui.available_width());
-        ScrollArea::vertical()
-            .id_salt(id_salt)
-            .max_height(inner_h)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let font = if mono { theme.font_mono(font_scale) } else { theme.font(font_scale) };
-                let te = TextEdit::multiline(value)
-                    .frame(false)
-                    .font(font.clone())
-                    .text_color(theme.ink)
-                    .hint_text(RichText::new(placeholder).font(font).color(theme.ink_tertiary))
-                    .desired_width(f32::INFINITY)
-                    .min_size(vec2(ui.available_width(), inner_h - 4.0));
-                ui.add(te)
-            })
-            .inner
+        text_area(ui, theme, id_salt, value, placeholder, inner_h, if mono { theme.font_mono(font_scale) } else { theme.font(font_scale) })
     };
     if resp.has_focus() {
         frame.frame.stroke.color = theme.accent;
@@ -1727,46 +1667,43 @@ pub fn picker_width<T>(ui: &Ui, theme: &Theme, items: &[(T, String, bool)], min:
 
 /// Before/after example. Rows are `(label, text, emphasized)`.
 pub fn sample_box(ui: &mut Ui, theme: &Theme, rows: &[(String, String, bool)]) {
-    const PAD: f32 = 13.0;
-    let width = ui.available_width() - PAD * 2.0;
+    Frame::new().fill(theme.surface_subtle).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(13)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        sample_lines(ui, theme, rows);
+    });
+}
+
+/// The same without a box of its own.
+pub fn sample_lines(ui: &mut Ui, theme: &Theme, rows: &[(String, String, bool)]) {
+    let width = ui.available_width();
     let label_font = theme.font(TypeScale::Caption);
     let label_w = rows
         .iter()
         .map(|(label, _, _)| text_width(ui, label, label_font.clone()))
         .fold(62.0_f32, f32::max)
         .min(width * 0.35);
-    Frame::new()
-        .fill(theme.surface_subtle)
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(PAD as i8))
-        .show(ui, |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 10.0;
-            for (label, text, strong) in rows {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    ui.vertical(|ui| {
-                        ui.set_width(label_w);
-                        ui.add_space(1.5);
-                        ui.add(
-                            egui::Label::new(RichText::new(label).font(label_font.clone()).color(theme.ink_tertiary))
-                                .wrap(),
-                        );
-                    });
-                    let (font, color) = if *strong {
-                        (theme.font_bold(TypeScale::Action), theme.ink)
-                    } else {
-                        (theme.font(TypeScale::Action), theme.ink_secondary)
-                    };
-                    ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).wrap());
-                });
-            }
+    ui.spacing_mut().item_spacing.y = 10.0;
+    for (label, text, strong) in rows {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.vertical(|ui| {
+                ui.set_width(label_w);
+                ui.add_space(1.5);
+                ui.add(egui::Label::new(RichText::new(label).font(label_font.clone()).color(theme.ink_tertiary)).wrap());
+            });
+            let (font, color) = if *strong {
+                (theme.font_bold(TypeScale::Action), theme.ink)
+            } else {
+                (theme.font(TypeScale::Action), theme.ink_secondary)
+            };
+            ui.add(egui::Label::new(RichText::new(text).font(font).color(color)).wrap());
         });
+    }
 }
 
 /// Check mark or warning sign with its text, used for the state of a service.
 pub fn status_label(ui: &mut Ui, theme: &Theme, text: &str, ok: bool) {
-    let color = if ok { theme.success } else { theme.warning };
+    let color = if ok { theme.ready() } else { theme.warning };
     let size = vec2(status_label_width(ui, theme, text), 22.0);
     centered_row(ui, size.x, size.y, |ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
@@ -1807,60 +1744,273 @@ pub fn disclosure_header(ui: &mut Ui, theme: &Theme, open: &mut bool, label: &st
     resp
 }
 
-/// Where the names begin in the rows below, and whatever is under them.
-pub const ROW_INSET: f32 = 47.0;
-const LIST_ROW_H: f32 = 48.0;
-
-fn row_name(ui: &Ui, theme: &Theme, rect: Rect, icon: Icon, name: &str) -> f32 {
-    let p = ui.painter();
-    let y = rect.center().y;
-    paint_icon(p, Rect::from_center_size(pos2(rect.left() + 26.0, y), vec2(16.0, 16.0)), icon, theme.ink_tertiary);
-    let name = p.layout_no_wrap(name.to_string(), theme.font_bold(TypeScale::Body), theme.ink);
-    let left = rect.left() + ROW_INSET;
-    let right = left + name.size().x;
-    p.galley(pos2(left, y - name.size().y * 0.5), name, theme.ink);
-    right
+/// The name of a group of settings, above its card. `trailing` takes the end of the line, from the right.
+pub fn part_title(ui: &mut Ui, theme: &Theme, icon: Option<Icon>, title: &str, note: &str, trailing: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    centered_row(ui, width, 24.0, |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add_space(2.0);
+        let ink = if let Some(icon) = icon {
+            draw_icon(ui, icon, 16.0, theme.accent);
+            theme.accent
+        } else {
+            theme.ink
+        };
+        ui.label(RichText::new(title).font(theme.font_bold(TypeScale::Section)).color(ink));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            trailing(ui);
+            if !note.is_empty() {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let room = ui.available_width() - 8.0;
+                    elided_line(ui, note, theme.font(TypeScale::Note), theme.ink_tertiary, room);
+                });
+            }
+        });
+    });
+    ui.add_space(-4.0);
 }
 
-/// One line for what is folded away under it: its name, how much there is, and a few things from it.
-pub fn fold_row(ui: &mut Ui, theme: &Theme, icon: Icon, name: &str, count: usize, sample: &[&str], open: bool) -> bool {
+/// Where the names begin in the rows below, and whatever is under them.
+pub const ROW_INSET: f32 = 47.0;
+const ROW_PAD: f32 = 16.0;
+const LIST_ROW_H: f32 = 48.0;
+const SWITCH: Vec2 = vec2(40.0, 22.0);
+
+fn row_icon(p: &Painter, theme: &Theme, rect: Rect, icon: Icon) {
+    let at = pos2(rect.left() + 26.0, rect.center().y);
+    paint_icon(p, Rect::from_center_size(at, vec2(16.0, 16.0)), icon, theme.ink_tertiary);
+}
+
+/// One setting is one line: a symbol, its name, a few words if the name is not enough, and the control at the end.
+/// The words go below the name where the line is too short for them, and the control below both where it leaves them
+/// too little room. `control` lays out from the right. Returns the line, for a tooltip that says more.
+pub fn line_row(ui: &mut Ui, theme: &Theme, icon: Icon, name: &str, note: &str, size: Vec2, control: impl FnOnce(&mut Ui)) -> Response {
+    let width = ui.available_width();
+    let p = ui.painter().clone();
+    let name_font = theme.font_bold(TypeScale::Body);
+    let note_font = theme.font(TypeScale::Note);
+    let whole = p.layout_no_wrap(name.to_string(), name_font.clone(), theme.ink);
+    let beside = width - ROW_INSET - ROW_PAD - size.x - 12.0;
+    let below = beside < whole.size().x.min(150.0);
+    let room = if below { width - ROW_INSET - ROW_PAD } else { beside };
+    let words = p.layout_no_wrap(note.to_string(), note_font.clone(), theme.ink_tertiary);
+    let one_line = note.is_empty() || whole.size().x + 15.0 + words.size().x <= room;
+    let (whole, words) = if one_line {
+        (whole, words)
+    } else {
+        (p.layout(name.to_string(), name_font, theme.ink, room), p.layout(note.to_string(), note_font, theme.ink_tertiary, room))
+    };
+    let text_h = if one_line { whole.size().y } else { whole.size().y + 2.0 + words.size().y };
+    let text_row = (text_h + 14.0).max(if below { 0.0 } else { size.y + 12.0 }).max(LIST_ROW_H).ceil();
+    let height = text_row + if below { size.y + 10.0 } else { 0.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let line = Rect::from_min_size(rect.min, vec2(width, text_row));
+    if ui.is_rect_visible(rect) {
+        row_icon(&p, theme, line, icon);
+        let left = rect.left() + ROW_INSET;
+        let mid = line.center().y;
+        if one_line {
+            let end = left + whole.size().x;
+            p.galley(pos2(left, mid - whole.size().y * 0.5), whole, theme.ink);
+            if !note.is_empty() {
+                p.galley(pos2(end + 15.0, mid - words.size().y * 0.5 + 0.5), words, theme.ink_tertiary);
+            }
+        } else {
+            let top = mid - text_h * 0.5;
+            let under = top + whole.size().y + 2.0;
+            p.galley(pos2(left, top), whole, theme.ink);
+            p.galley(pos2(left, under), words, theme.ink_tertiary);
+        }
+    }
+    let place = if below {
+        Rect::from_min_size(pos2(rect.left() + ROW_INSET, line.bottom()), size)
+    } else {
+        Rect::from_min_max(pos2(rect.right() - ROW_PAD - size.x, line.center().y - size.y * 0.5), pos2(rect.right() - ROW_PAD, line.center().y + size.y * 0.5))
+    };
+    let layout = if below { Layout::left_to_right(Align::Center) } else { Layout::right_to_left(Align::Center) };
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("line_row", name)).max_rect(place).layout(layout));
+    child.spacing_mut().item_spacing.x = 8.0;
+    control(&mut child);
+    resp
+}
+
+/// A line with a switch. Returns whether it was flipped.
+pub fn switch_row(ui: &mut Ui, theme: &Theme, id: &str, icon: Icon, name: &str, note: &str, on: &mut bool) -> bool {
+    switch_row_with_tip(ui, theme, id, icon, name, note, "", on)
+}
+
+pub fn switch_row_with_tip(ui: &mut Ui, theme: &Theme, id: &str, icon: Icon, name: &str, note: &str, tip: &str, on: &mut bool) -> bool {
+    let mut changed = false;
+    line_row(ui, theme, icon, name, note, SWITCH, |ui| changed = compact_switch(ui, theme, id, on).changed()).hint(tip);
+    changed
+}
+
+/// A line with a few choices side by side. Returns the newly picked one.
+pub fn segments_row<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    icon: Icon,
+    name: &str,
+    note: &str,
+    current: T,
+    items: &[(T, String)],
+    min_segment: f32,
+) -> Option<T> {
+    let height = theme.control_height();
+    let width = segmented_width(ui, theme, items, min_segment).min(ui.available_width() - ROW_INSET - ROW_PAD);
+    let mut value = current;
+    let mut changed = false;
+    line_row(ui, theme, icon, name, note, vec2(width, height), |ui| changed = segmented_control(ui, theme, &mut value, items, width, height));
+    changed.then_some(value)
+}
+
+/// One line for what is folded away under it: its name and how much there is.
+pub fn fold_row(ui: &mut Ui, theme: &Theme, icon: Icon, name: &str, count: Option<usize>, note: &str, open: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW_H), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, name));
     if ui.is_rect_visible(rect) {
-        let y = rect.center().y;
-        let mut x = row_name(ui, theme, rect, icon, name) + 9.0;
         let p = ui.painter();
-        let count = p.layout_no_wrap(count.to_string(), theme.font(TypeScale::Caption), theme.ink_tertiary);
-        let count_w = count.size().x;
-        p.galley(pos2(x, y - count.size().y * 0.5 + 1.0), count, theme.ink_tertiary);
-        x += count_w + 15.0;
+        let y = rect.center().y;
+        row_icon(p, theme, rect, icon);
+        let mut x = rect.left() + ROW_INSET;
+        let mut put = |text: std::sync::Arc<egui::Galley>, gap: f32, ink: Color32, down: f32| {
+            let size = text.size();
+            p.galley(pos2(x, y - size.y * 0.5 + down), text, ink);
+            x += size.x + gap;
+        };
+        put(p.layout_no_wrap(name.to_string(), theme.font_bold(TypeScale::Body), theme.ink), 9.0, theme.ink, 0.0);
+        if let Some(count) = count {
+            put(p.layout_no_wrap(count.to_string(), theme.font(TypeScale::Note), theme.ink_tertiary), 9.0, theme.ink_tertiary, 0.5);
+        }
         let chevron = Rect::from_center_size(pos2(rect.right() - 22.0, y), vec2(12.0, 12.0));
-        if !open {
-            let words = elided_galley(p, &sample.join("  ·  "), theme.font(TypeScale::Note), theme.ink_tertiary, chevron.left() - 12.0 - x);
-            p.galley(pos2(x, y - words.size().y * 0.5), words, theme.ink_tertiary);
+        if !note.is_empty() {
+            let left = x + 6.0;
+            let words = elided_galley(p, note, theme.font(TypeScale::Note), theme.ink_tertiary, chevron.left() - 12.0 - left);
+            p.galley(pos2(left, y - words.size().y * 0.5 + 0.5), words, theme.ink_tertiary);
         }
         paint_icon(p, chevron, if open { Icon::ChevronDown } else { Icon::ChevronRight }, theme.ink_tertiary);
     }
     resp.clicked()
 }
 
-/// A switch laid out like a `fold_row`, so that both make one list.
-pub fn switch_row(ui: &mut Ui, theme: &Theme, id: &str, icon: Icon, name: &str, note: &str, on: &mut bool) -> bool {
-    const SWITCH: Vec2 = vec2(40.0, 22.0);
-    let width = ui.available_width();
-    let note_x = ROW_INSET + text_width(ui, name, theme.font_bold(TypeScale::Body)) + 15.0;
-    let note_w = (width - 16.0 - SWITCH.x - 12.0 - note_x).max(80.0);
-    let note = ui.painter().layout(note.to_string(), theme.font(TypeScale::Note), theme.ink_tertiary, note_w);
-    let height = (note.size().y + 14.0).max(LIST_ROW_H).ceil();
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        row_name(ui, theme, rect, icon, name);
-        ui.painter().galley(pos2(rect.left() + note_x, rect.center().y - note.size().y * 0.5), note, theme.ink_tertiary);
+/// What belongs to a folded line, below its name.
+pub fn fold_body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let margin = Margin { left: ROW_INSET as i8, right: ROW_PAD as i8, top: 0, bottom: 14 };
+    Frame::new()
+        .inner_margin(margin)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// Where to look something up on a page.
+pub fn search_field(ui: &mut Ui, theme: &Theme, id: Id, value: &mut String, prompt: &str, width: f32) -> Response {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    let focused = ui.memory(|m| m.has_focus(id));
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(9), with_alpha(theme.ink, 0.055));
+    if focused {
+        p.rect_stroke(rect, CornerRadius::same(9), Stroke::new(1.0_f32, theme.accent), StrokeKind::Inside);
     }
-    let place = Rect::from_center_size(pos2(rect.right() - 16.0 - SWITCH.x * 0.5, rect.center().y), SWITCH);
-    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("switch_row", id)).max_rect(place));
-    compact_switch(&mut child, theme, id, on).changed()
+    let y = rect.center().y;
+    paint_icon(p, Rect::from_center_size(pos2(rect.left() + 18.0, y), vec2(14.0, 14.0)), Icon::Search, theme.ink_tertiary);
+    let close = Rect::from_center_size(pos2(rect.right() - 16.0, y), vec2(24.0, 24.0));
+    let text = Rect::from_min_max(pos2(rect.left() + 32.0, rect.top()), pos2(close.left() - 2.0, rect.bottom()));
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(text).layout(Layout::left_to_right(Align::Center)));
+    let font = theme.font(TypeScale::Action);
+    let resp = child.add(
+        TextEdit::singleline(value)
+            .id(id)
+            .frame(false)
+            .margin(Margin::ZERO)
+            .font(font.clone())
+            .text_color(theme.ink)
+            .hint_text(RichText::new(prompt).font(font).color(theme.ink_tertiary))
+            .desired_width(text.width()),
+    );
+    if !value.is_empty() {
+        let clear = ui.interact(close, id.with("clear"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(ui_text("清除搜索词"));
+        paint_icon(ui.painter(), close.shrink(4.0), Icon::XCircle, theme.ink_tertiary);
+        if clear.clicked() {
+            value.clear();
+        }
+    }
+    resp
+}
+
+/// One line of a menu. `None` between two groups.
+pub type MenuItem = Option<(String, bool)>;
+
+pub const MENU_H: f32 = 32.0;
+
+/// Width of a `menu_button` that has room for all of these.
+pub fn menu_width<'a>(ui: &Ui, theme: &Theme, titles: impl IntoIterator<Item = &'a str>, min: f32) -> f32 {
+    let font = theme.font_bold(TypeScale::Action);
+    (titles.into_iter().map(|title| text_width(ui, title, font.clone())).fold(min, f32::max) + 44.0).ceil()
+}
+
+/// A key, and behind it everything that can be done with it. Returns the index of what was picked.
+pub fn key_menu(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, items: &[MenuItem]) -> Option<usize> {
+    let width = menu_width(ui, theme, [title], 0.0);
+    menu_button(ui, theme, id, title, tip, width, true, items)
+}
+
+/// One of several, with the others behind it. Returns the newly picked one.
+pub fn choice_menu<T: Copy>(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, width: f32, choices: &[(T, String, bool)]) -> Option<T> {
+    let items: Vec<MenuItem> = choices.iter().map(|(_, name, on)| Some((name.clone(), *on))).collect();
+    menu_button(ui, theme, id, title, "", width, false, &items).map(|i| choices[i].0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn menu_button(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, width: f32, is_key: bool, items: &[MenuItem]) -> Option<usize> {
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, MENU_H), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), format!("{tip} {title}")));
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let (font, ink) = if is_key { (theme.font_bold(TypeScale::Action), theme.accent) } else { (theme.font(TypeScale::Action), theme.ink) };
+        if theme.is_pearl() {
+            p.add(porcelain(p, theme, rect, CornerRadius::same(9)));
+        } else {
+            p.rect(rect, CornerRadius::same(9), theme.surface, Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
+        }
+        let words = elided_galley(p, title, font, ink, width - 40.0);
+        p.galley(pos2(rect.left() + 12.0, rect.center().y - words.size().y * 0.5), words, ink);
+        let chevron = Rect::from_center_size(pos2(rect.right() - 17.0, rect.center().y), vec2(10.0, 10.0));
+        paint_icon(p, chevron, Icon::ChevronDown, theme.ink_tertiary);
+    }
+    menu_below(ui, theme, ui.make_persistent_id(("menu", id)), &resp, items)
+}
+
+/// Opens below `button` when it is clicked. Returns the index of what was picked.
+pub fn menu_below(ui: &mut Ui, theme: &Theme, id: Id, button: &Response, items: &[MenuItem]) -> Option<usize> {
+    if button.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(id));
+    }
+    let mut picked = None;
+    let font = theme.font(TypeScale::Action);
+    let widest = items.iter().flatten().map(|(name, _)| text_width(ui, name, font.clone())).fold(0.0, f32::max);
+    // Grows to the left, so that it stays on the page.
+    let anchor = button.clone().with_new_rect(Rect::from_min_max(pos2((button.rect.right() - widest - 40.0).min(button.rect.left()), button.rect.top()), button.rect.max));
+    egui::popup_above_or_below_widget(ui, id, &anchor, egui::AboveOrBelow::Below, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width(widest + 26.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (i, item) in items.iter().enumerate() {
+            match item {
+                Some((name, on)) => {
+                    if ui.selectable_label(*on, RichText::new(name).font(font.clone())).clicked() {
+                        picked = Some(i);
+                    }
+                }
+                None => hairline_divider(ui, theme.border),
+            }
+        }
+    });
+    picked
 }
 
 /// Between two of these rows.
@@ -1970,12 +2120,6 @@ pub fn is_loopback_host(host: &str) -> bool {
         host.to_ascii_lowercase().as_str(),
         "127.0.0.1" | "localhost" | "::1" | "[::1]"
     )
-}
-
-/// `text`, shortened with an ellipsis when it is wider than `max_width`.
-pub fn fit_text(ui: &Ui, text: &str, font: egui::FontId, max_width: f32) -> String {
-    let galley = elided_galley(ui.painter(), text, font, Color32::PLACEHOLDER, max_width);
-    galley.rows.iter().flat_map(|row| row.glyphs.iter().map(|g| g.chr)).collect()
 }
 
 pub fn elided_galley(

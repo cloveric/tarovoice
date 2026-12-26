@@ -13,22 +13,25 @@ struct LearningCard: View {
     var body: some View {
         SectionCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                row(uiText("我改过的词自动记住"), "wand.and.stars", uiText("上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。"), \.learnFromEdits)
+                row(uiText("我改过的词自动记住"), "wand.and.stars", uiText("上屏后留意约一分钟，密码框和隐私应用不读"), \.learnFromEdits)
+                    .help(uiText("上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。"))
                 if !recent.isEmpty { lately }
                 SettingRowDivider()
-                row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。"), \.fixSoundAlikes)
+                row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库，每处都能撤销"), \.fixSoundAlikes)
+                    .help(uiText("对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。"))
                 if viewModel.settings.fixSoundAlikes {
                     SettingRowDivider()
-                    row(uiText("参考当前窗口"), "text.viewfinder", uiText("在本机对照前文和可见文字，区分词库里的人名和术语。"), \.useWindowContext)
+                    row(uiText("参考当前窗口"), "text.viewfinder", uiText("在本机对照前文，区分人名和术语"), \.useWindowContext)
+                        .help(uiText("在本机对照前文和可见文字，区分词库里的人名和术语。"))
                 }
                 SettingRowDivider()
-                row(uiText("模糊音匹配"), "arrow.left.arrow.right", uiText("z 和 zh、in 和 ing、n 和 l 当成同一个音。"), \.enableFuzzyPinyin)
+                row(uiText("模糊音匹配"), "arrow.left.arrow.right", uiText("z 和 zh、in 和 ing、n 和 l 算同一个音"), \.enableFuzzyPinyin)
                 SettingRowDivider()
-                row(uiText("中文联想与续写"), "text.append", uiText("猜你接着要说的。只在确认浮窗里出现。"), \.enableAssociations)
+                row(uiText("中文联想与续写"), "text.append", uiText("只在确认浮窗里出现"), \.enableAssociations)
                 SettingRowDivider()
-                row(uiText("同音纠错建议"), "text.bubble", uiText("音对字不对时给你选。只在确认浮窗里出现。"), \.enableHomophoneHints)
+                row(uiText("同音纠错建议"), "text.bubble", uiText("只在确认浮窗里出现"), \.enableHomophoneHints)
                 SettingRowDivider()
-                row(uiText("选过的同音建议记进词库"), "text.badge.plus", uiText("下次直接写对。"), \.autoLearnCorrections)
+                row(uiText("选过的同音建议记进词库"), "text.badge.plus", uiText("下次直接写对"), \.learnChosenHomophones)
                 if !viewModel.doubts.isEmpty {
                     SettingRowDivider()
                     FoldRow(uiText("其他纠错建议（可选）"), icon: "list.bullet", count: viewModel.doubts.count, isOpen: reviewing) {

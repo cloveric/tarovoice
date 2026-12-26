@@ -482,7 +482,7 @@ mod tests {
         state.selected_tab = AppTab::Lexicon;
         state.doubts_found(0, doubts.clone());
         assert!(state.doubts.len() == 3 && state.waiting_notice.is_none());
-        state.selected_tab = AppTab::Sandbox;
+        state.selected_tab = AppTab::Home;
         state.doubts_found(0, doubts[..2].to_vec());
         assert!(state.waiting_notice.is_none());
         state.doubts_found(0, doubts.clone());

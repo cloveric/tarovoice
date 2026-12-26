@@ -8,19 +8,19 @@
 
 回消息、记想法、写代码，按下快捷键就能说。**清语**把文字写到光标处，还能记住你教过的人名和术语。识别与整理都可以留在本机。
 
-**v0.10.5 更新** · [清语学错了，在输入框里就能改回来](#最近更新)。
+**v0.11.0 更新** · [首页更简单，同音人名能参考前文](#最近更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
 
-[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
+[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-CLI-v0.11.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.11.0)
 
 Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签名。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,13 +30,13 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 ## 最近更新
 
-**改对一个字母，记住整个词。** 比如你曾把「gutuup」误改成「GitHup」。开启自动记词后，在支持的输入框或历史记录里把最后的 p 改成 b，清语就会把原来的纠错更新为「GitHub」。之前因大小写不同而卡住的重复纠正也会自动重试。其他建议默认收起，取消每日提醒。
+**点首页的珠，说完就能复制。** 想直接输入其他应用，先把光标放在输入框，再按听写快捷键。新版设置一项一行，历史按天分组，点开就能对照识别原文和上屏文字。
 
-**想知道清语记住了什么？** 打开「行为联想及词库」里的「最近记住」，就能查看或撤销。单独说出学过的英文专名时，清语会参考以前听错的写法。开启 AI 润色后，还会再核对一次拼写。
+**同音人名，参考前文来区分。** 在「行为联想及词库」打开「参考当前窗口」，说话时就在本机对照词库。这个选项默认关闭。新版还可以修复以前拆成两段的姓名，AI 润色也不会再因为改动幅度大而被退回。
 
 <p align="center"><a href="docs/assets/learning.png"><img src="docs/assets/learning.png" width="736" alt="行为联想及词库页的自动记词开关、最近记住的词和可选纠错建议"></a></p>
 
-**一颗会发光的珠。** 首页中间的玻璃珠，点一下就能说话。说话时桌面上有一颗大珠跟着声音动，点一下结束，也可以拖到别处。在「主题」里有八种颜色，窗口的底色跟着变。喜欢细一点的，选「一条里有颗珠」。
+**一颗会发光的珠。** 首页中间的玻璃珠，点一下就能说话。说话时桌面上有一颗大珠跟着声音动，点一下结束，也可以拖到别处。在「主题」里有八种颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
 
 <p align="center"><a href="docs/assets/theme.png"><img src="docs/assets/theme.png" width="736" alt="主题页：八种颜色的珠，以及说话时桌面上显示的大珠和细条"></a></p>
 
@@ -64,7 +64,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 2. **打开麦克风权限。** Mac 跨应用上屏还需要辅助功能权限。在输入框里按 <kbd>Option</kbd> + <kbd>Space</kbd>，Windows 上按 <kbd>Alt</kbd> + <kbd>Space</kbd>。说完再按一次。
 3. **接着写就行。** 新安装默认直接上屏。需要先检查文字，在浮标弹出栏关掉「直接上屏」。浮窗挡住光标时，把它移到顺手的位置，本次使用期间会记住。
 
-**还没装模型也能试。** 打开「试写与浮窗」，粘贴左边的句子，看看本机规则如何处理英文术语。
+**英文术语会自动写对。** 这一步在本机完成，不用大模型，也不用联网。
 
 | 输入 | 整理后 |
 | --- | --- |
@@ -117,17 +117,17 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 ## 快捷键与上屏
 
-说到一半想取消，按 **Esc** 即可。按住说话时不用先松手，正在识别或上屏前润色时也能取消。在 **快捷键与翻译 → 取消听写** 可以更改按键或恢复 Esc。
+说到一半想取消，按 **Esc** 即可。按住说话时不用先松手，正在识别或上屏前润色时也能取消。在 **快捷键与翻译 → 取消键** 可以更改按键或恢复 Esc。
 
-打开 **快捷键与翻译 → 录制快捷键**，按下单键或组合键，选「按住说话」或「按键切换」后保存。单独录入左、右 Control 都可以长按说话。切回预设会保留上次录制的键。
+打开 **快捷键与翻译**，点「说话键」右边的按键，选「录制快捷键…」，按下单键或组合键，选「按住说话」或「按键切换」后保存。单独录入左、右 Control 都可以长按说话。切回预设会保留上次录制的键。
 
 也可以直接选长按右 Option（Windows 为右 Alt）。键盘有右 Ctrl 的话，还能选「右 Ctrl × 2」，双击开始，再双击结束。
 
 **说中文，直接上屏英文。** 在 **快捷键与翻译** 里给「翻译」录一个键，选好英语、中文、日语或韩语，用这个键说话，出来的就是译文。「风格」也有自己的键，说完直接是温暖亲和、严谨专业等语气。「翻译＋风格」一个键同时做两样。不够用就在「更多快捷键」里继续添加，原来的听写快捷键不受影响。听写设为长按右 Option 时，把翻译设为 ⌥ + 空格，说话途中加按空格也能改成翻译。结果由 AI 润色里配置的服务生成，不必打开润色开关。失败时浮窗显示原文，可以重试或复制，不会自动上屏。隐私应用里不能使用。
 
-说完后默认不弹提示。想知道粘贴快捷键有没有发出去，在 **快捷键与翻译 → 上屏与取消** 打开「已请求粘贴」提示。终端没出字时，点提示上的复制图标取回本次文字，也可以从浮标的面板或历史记录里复制，再手动粘贴。Windows 可为[常用终端和远程桌面](windows/README.md)单独选择 **Ctrl+V**、**Ctrl+Shift+V** 或 **Shift+Insert**。清语不会替你按回车。
+说完后默认不弹提示。想知道粘贴快捷键有没有发出去，在 **快捷键与翻译** 打开「上屏后提示一下」。终端没出字时，点提示上的复制图标取回本次文字，也可以从浮标的面板或历史记录里复制，再手动粘贴。Windows 可为[常用终端和远程桌面](windows/README.md)单独选择 **Ctrl+V**、**Ctrl+Shift+V** 或 **Shift+Insert**。清语不会替你按回车。
 
-[快捷键设置](docs/assets/shortcuts.png) · [浅色浮窗](docs/assets/hud-light.png) · [深色浮窗](docs/assets/hud-dark.png) · [词库](docs/assets/lexicon-light.png) · [试写区](docs/assets/sandbox-light.png)
+[快捷键设置](docs/assets/shortcuts.png) · [浅色浮窗](docs/assets/hud-light.png) · [深色浮窗](docs/assets/hud-dark.png) · [词库](docs/assets/lexicon-light.png) · [首页](docs/assets/home-light.png)
 
 ## 其他常用功能
 

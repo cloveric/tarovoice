@@ -12,7 +12,7 @@ use crate::pearl::{ball, Ball, Voice};
 use crate::porcelain::{capsule, glow, mark_dot, porcelain};
 use crate::state::{AppState, HUDMode};
 use crate::theme::{with_alpha, FloatingChrome, Theme, TypeScale};
-use crate::widgets::{hairline_divider, icon_button, section_card, text_width, title_row, wrapped_height, HintExt};
+use crate::widgets::{icon_button, part_title, section_card, text_width, wrapped_height, HintExt};
 
 pub fn voice_of(state: &AppState) -> Voice {
     match state.hud_mode {
@@ -45,7 +45,7 @@ fn caption(state: &AppState, compact: bool) -> String {
     })
 }
 
-/// Nothing but the ball. It is the button: on the first page for the practice area, in the panel for every app.
+/// Nothing but the ball. It is the button: on the first page for that page, in the panel for every app.
 /// `bleed`: how far the waves may run beyond the space this takes.
 pub fn stage(ui: &mut Ui, theme: &Theme, state: &AppState, compact: bool, bleed: f32) -> Response {
     let (radius, y, reach, height, gap, bottom) =
@@ -150,7 +150,7 @@ impl Recording<'_> {
     /// Where the voice goes, and the way out.
     fn tail(&self, ui: &mut Ui, theme: &Theme, gap: f32, cross: f32, actions: &mut Vec<HudAction>) {
         ui.add_space(gap);
-        let ink = if self.location == EngineLocation::Cloud { theme.warning } else { theme.ink_tertiary };
+        let ink = if self.location == EngineLocation::Cloud { theme.accent } else { theme.ink_tertiary };
         draw_icon(ui, icon_for_location(self.location), 13.0, ink).hint(self.hint);
         let hint = ui_text(if self.voice == Voice::Listening { "取消录音" } else { "取消" });
         let clicked = icon_button(ui, theme, Icon::X, cross, 13.0, theme.ink_tertiary, Color32::TRANSPARENT, true, &hint).clicked();
@@ -270,17 +270,11 @@ fn recording_ball(ui: &mut Ui, theme: &Theme, what: &Recording, actions: &mut Ve
 
 /// The eight pearls to choose from, and what they look like while somebody speaks.
 pub fn gallery(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    section_card(ui, theme, 18, |ui| {
+    part_title(ui, theme, None, &ui_text("颜色"), "", |_| {});
+    section_card(ui, theme, 14, |ui| {
         let width = ui.available_width();
-        ui.spacing_mut().item_spacing.y = 8.0;
-        let note = ui_text("和手机版同一颗珠，八种颜色");
-        let note_font = theme.font(TypeScale::Note);
-        let note_w = text_width(ui, &note, note_font.clone());
-        title_row(ui, theme, None, &ui_text("珠"), vec2(note_w, 18.0), |ui| {
-            ui.label(RichText::new(note).font(note_font).color(theme.ink_tertiary));
-        });
-
         const GAP: f32 = 4.0;
+        ui.spacing_mut().item_spacing.y = GAP;
         let columns = if width < 640.0 { 4 } else { 8 };
         let tile_w = ((width - GAP * (columns - 1) as f32) / columns as f32).floor();
         let chosen = (state.settings.palette == AppPalette::Pearl).then_some(state.settings.pearl);
@@ -300,15 +294,15 @@ pub fn gallery(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 }
             });
         }
-        if !theme.is_pearl() {
-            return;
-        }
+    });
+    if !theme.is_pearl() {
+        return;
+    }
 
-        ui.add_space(4.0);
-        hairline_divider(ui, theme.border);
-        ui.add_space(2.0);
-        ui.label(RichText::new(ui_text("说话时桌面上显示")).font(theme.font_bold(TypeScale::Action)).color(theme.ink_secondary));
-        let tile_w = ((width - 8.0) * 0.5).floor();
+    ui.add_space(6.0);
+    part_title(ui, theme, None, &ui_text("说话时桌面上显示"), "", |_| {});
+    section_card(ui, theme, 14, |ui| {
+        let tile_w = ((ui.available_width() - 8.0) * 0.5).floor();
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             for look in RecordingLook::ALL {

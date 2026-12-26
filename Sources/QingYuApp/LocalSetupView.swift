@@ -294,7 +294,7 @@ struct LocalSetupView: View {
                     Text(hint).lineSpacing(3)
                 }
                 .font(.qingYu(.body, weight: ready ? .medium : .regular))
-                .foregroundStyle(warning ? QingYuTheme.warning : ready ? QingYuTheme.success : QingYuTheme.inkSecondary)
+                .foregroundStyle(warning ? QingYuTheme.warning : ready ? QingYuTheme.ready : QingYuTheme.inkSecondary)
             }
             if needsSetup || showDedicatedSetup {
                 HStack(spacing: 12) {

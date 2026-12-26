@@ -61,13 +61,13 @@ final class InterfaceLanguageTests: XCTestCase {
         let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false)
         defer { vm.shutDown() }
         let defaults = MemoryLanguageDefaults()
-        vm.sandboxText = "未完成の原稿"
-        vm.sandboxRawInput = "嗯，请打开 Git Hub 的 A P I 文档。"
+        vm.homeText = "未完成の原稿"
+        let raw = "嗯，请打开 Git Hub 的 A P I 文档。"
         vm.selectedSection = .lexicon
         let settings = vm.settings
         let terms = vm.entries
         func formatted() -> String {
-            ChineseFormatter.format(rawText: vm.sandboxRawInput, scene: .general,
+            ChineseFormatter.format(rawText: raw, scene: .general,
                                     settings: vm.settings, entries: vm.entries).primaryText
         }
         let expected = formatted()
@@ -78,7 +78,7 @@ final class InterfaceLanguageTests: XCTestCase {
         await fulfillment(of: [changes], timeout: 1)
         XCTAssertEqual(InterfaceLanguage.saved(in: defaults), .english)
         XCTAssertEqual(NavSection.lexicon.title, "Learning & Words")
-        XCTAssertEqual(vm.sandboxTargetAppName, "Try Dictation")
+        XCTAssertEqual(vm.homeName, "TaroVoice Home")
         XCTAssertEqual(HotkeyPreset.optionSpace.keyNames, "Option + Space")
         XCTAssertEqual(formatted(), expected)
         let enSenseVoice = LocalSetup.senseVoicePrompt
@@ -98,8 +98,7 @@ final class InterfaceLanguageTests: XCTestCase {
         XCTAssertTrue(LocalSetup.prompt.contains(LocalSetup.guideURL.absoluteString))
         XCTAssertEqual(formatted(), expected)
         XCTAssertEqual(vm.selectedSection, .lexicon)
-        XCTAssertEqual(vm.sandboxText, "未完成の原稿")
-        XCTAssertEqual(vm.sandboxRawInput, "嗯，请打开 Git Hub 的 A P I 文档。")
+        XCTAssertEqual(vm.homeText, "未完成の原稿")
         XCTAssertEqual(vm.settings, settings)
         XCTAssertEqual(vm.entries, terms)
         vm.selectLanguage(.chinese, defaults: defaults)

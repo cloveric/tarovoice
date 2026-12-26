@@ -5,7 +5,7 @@ use crate::icons::{draw_icon, paint_icon, Icon};
 use crate::state::{AppState, LexiconFold};
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
-    centered_row, elided_galley, elided_line, fold_row, row_divider, section_card, set_button_row_height, styled_button, switch_row, text_width,
+    centered_row, elided_galley, elided_line, fold_row, row_divider, section_card, set_button_row_height, styled_button, switch_row_with_tip, text_width,
     ButtonStyle, ROW_INSET,
 };
 
@@ -20,35 +20,32 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
         let settings = &mut state.settings;
         let mut changed = false;
-        let mut row = |ui: &mut Ui, id, icon, name, note, on: &mut bool| {
-            changed |= switch_row(ui, theme, id, icon, &ui_text(name), &ui_text(note), on);
+        let mut row = |ui: &mut Ui, id, icon, name, note, tip: &str, on: &mut bool| {
+            changed |= switch_row_with_tip(ui, theme, id, icon, &ui_text(name), &ui_text(note), &ui_text(tip), on);
         };
-        row(ui, "learn_from_edits", Icon::Wand, "我改过的词自动记住",
+        row(ui, "learn_from_edits", Icon::Wand, "我改过的词自动记住", "上屏后留意约一分钟，密码框和隐私应用不读",
             "上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。", &mut settings.learn_from_edits);
         let undone = lately(ui, theme, &recent);
         row_divider(ui, theme);
-        row(ui, "fix_sound_alikes", Icon::Waveform, "读音很像的词直接改对",
+        row(ui, "fix_sound_alikes", Icon::Waveform, "读音很像的词直接改对", "对照词库，每处都能撤销",
             "对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。", &mut settings.fix_sound_alikes);
         if settings.fix_sound_alikes {
             row_divider(ui, theme);
             row(ui, "window_context", Icon::TextCursor, "参考当前窗口",
-                "在本机对照前文和可见文字，区分词库里的人名和术语。", &mut settings.use_window_context);
+                "在本机对照前文，区分人名和术语", "在本机对照前文和可见文字，区分词库里的人名和术语。", &mut settings.use_window_context);
         }
         row_divider(ui, theme);
-        row(ui, "fuzzy_pinyin", Icon::Swap, "模糊音匹配",
-            "z 和 zh、in 和 ing、n 和 l 当成同一个音。", &mut settings.enable_fuzzy_pinyin);
+        row(ui, "fuzzy_pinyin", Icon::Swap, "模糊音匹配", "z 和 zh、in 和 ing、n 和 l 算同一个音", "", &mut settings.enable_fuzzy_pinyin);
         row_divider(ui, theme);
-        row(ui, "associations", Icon::AlignLeft, "中文联想与续写",
-            "猜你接着要说的。只在确认浮窗里出现。", &mut settings.enable_associations);
+        row(ui, "associations", Icon::AlignLeft, "中文联想与续写", "只在确认浮窗里出现", "", &mut settings.enable_associations);
         row_divider(ui, theme);
-        row(ui, "homophone_hints", Icon::Sandbox, "同音纠错建议",
-            "音对字不对时给你选。只在确认浮窗里出现。", &mut settings.enable_homophone_hints);
+        row(ui, "homophone_hints", Icon::Suggest, "同音纠错建议", "只在确认浮窗里出现", "", &mut settings.enable_homophone_hints);
         row_divider(ui, theme);
-        row(ui, "auto_learn_corrections", Icon::Lexicon, "选过的同音建议记进词库", "下次直接写对。", &mut settings.auto_learn_corrections);
+        row(ui, "learn_chosen_homophones", Icon::Lexicon, "选过的同音建议记进词库", "下次直接写对", "", &mut settings.learn_chosen_homophones);
         if !state.doubts.is_empty() {
             row_divider(ui, theme);
             let open = state.lexicon_open.contains(&LexiconFold::Suggestions);
-            if fold_row(ui, theme, Icon::HelpCircle, &ui_text("其他纠错建议（可选）"), state.doubts.len(), &[], open) {
+            if fold_row(ui, theme, Icon::HelpCircle, &ui_text("其他纠错建议（可选）"), Some(state.doubts.len()), "", open) {
                 state.toggle_lexicon_fold(LexiconFold::Suggestions);
             }
             if open {

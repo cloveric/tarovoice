@@ -27,7 +27,6 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("引擎已切换", "Engine changed", "エンジンが変更されました"),
     ("录音期间识别引擎已切换为其他云端服务，已取消发送以保护隐私。", "The speech engine changed to another cloud service while recording. Nothing was sent, to protect your privacy.", "録音中に別のクラウドサービスへ切り替わったため、プライバシー保護のため送信を中止しました。"),
     ("该处已手动编辑，为避免覆盖你的修改未切换此项。", "You edited this part by hand, so it was left unchanged.", "手動で編集した箇所のため、上書きせずそのままにしました。"),
-    ("已填入试写结果", "Added to Try Dictation", "お試し入力に反映しました"),
     ("已复制到剪贴板，按 Ctrl+V 粘贴", "Copied. Press Ctrl+V to paste.", "コピーしました。Ctrl+V で貼り付けてください。"),
     ("已复制到剪贴板，请手动粘贴。", "Copied. Paste it where you need it.", "コピーしました。手動で貼り付けてください。"),
     ("未能自动粘贴", "Couldn’t paste automatically", "自動で貼り付けできません"),
@@ -76,12 +75,9 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
 
     // History
     ("确认清空", "Clear all", "すべて消去"),
-    ("隐藏对比", "Hide comparison", "比較を閉じる"),
-    ("对比原文", "Compare", "原文と比較"),
 
     // Try dictation
     ("在这里练习听写和整理文字，不会写入其他应用。", "Try dictation and editing here. Nothing is typed into other apps.", "ここで音声入力と文章整形を試せます。他のアプリには入力されません。"),
-    ("输入或粘贴一段口语听写原文…", "Type or paste some dictated text…", "話し言葉のテキストを入力または貼り付け…"),
     ("选择本地音频文件", "Choose an audio file", "音声ファイルを選択"),
 
     // Engines, keys and the local service
@@ -123,21 +119,15 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("路径或参数包含非法控制字符", "The path or argument contains invalid characters", "パスまたは引数に使用できない文字が含まれています"),
 
     // Permissions, startup and links
-    ("管理麦克风权限、隐私应用、本机数据目录与版本更新。", "Manage microphone access, private apps, local data and updates.", "マイクの許可、プライバシー対象アプリ、保存先、アップデートを管理します。"),
     ("未检测到可用麦克风输入设备，请检查系统音频设置。", "No microphone found. Check your sound settings.", "使用できるマイクがありません。サウンド設定を確認してください。"),
     ("自动输入与焦点保护", "Auto-insert and focus protection", "自動入力とフォーカス保護"),
-    ("终端与远程桌面粘贴快捷键", "Terminal and remote desktop paste shortcut", "ターミナルとリモートデスクトップの貼り付けキー"),
-    ("适用于 Windows Terminal、PuTTY、Xshell、远程桌面等。其他应用仍用 Ctrl+V。", "Applies to Windows Terminal, PuTTY, Xshell, Remote Desktop and similar clients. Other apps keep Ctrl+V.", "Windows Terminal、PuTTY、Xshell、リモートデスクトップなどに適用します。他のアプリは Ctrl+V のままです。"),
+    ("终端粘贴键", "Paste key for terminals", "ターミナルの貼り付けキー"),
+    ("终端和远程桌面用它，其他应用仍用 Ctrl+V", "Used in terminals and remote desktop. Other apps keep Ctrl+V", "ターミナルとリモートデスクトップで使います"),
     ("发出粘贴请求后，若目标窗口未收到文字，可在浮窗点「复制」后手动粘贴。密码框或管理员权限窗口只复制。", "If text is missing, click Copy in the floating panel and paste manually. Password fields and elevated windows use copy only.", "入力されない場合はフロートからコピーして手動で貼り付けます。パスワード欄や管理者権限のウィンドウではコピーのみ行います。"),
-    ("开机自启（登录 Windows 后自动在系统托盘运行）", "Start at sign-in and run in the system tray", "サインイン時に起動し、システムトレイで待機"),
+    ("开机自启", "Start at sign-in", "サインイン時に起動"),
+    ("登录 Windows 后在托盘里等着", "Waits in the tray after you sign in to Windows", "Windows にサインインするとトレイで待機します"),
+    ("密码框和管理员权限的窗口只复制", "Copies only in password fields and administrator windows", "パスワード欄と管理者権限のウィンドウではコピーのみ"),
     ("词库、联想、设置和历史记录保存在本机独立目录，API 密钥不写入配置文件。", "Your dictionary, predictions, settings and history stay in this folder. API keys are never written to it.", "辞書、予測、設定、履歴はこのフォルダーに保存します。API キーは書き込みません。"),
-    ("打开文件夹", "Open folder", "フォルダーを開く"),
-    ("隐私与安全承诺", "Privacy and security", "プライバシーとセキュリティ"),
-    (
-        "• 默认全部离线运行，所有云端引擎均需逐项显式授权。\n• API 密钥仅存于系统凭据管理器、当前进程内存或环境变量，绝不写入 JSON。\n• 密码管理器、终端等隐私应用强制本机处理，不记录历史。",
-        "• Everything runs offline by default. Each cloud engine needs your explicit consent.\n• API keys stay in Credential Manager, memory or environment variables, never in JSON files.\n• Private apps such as password managers and terminals are processed locally, with no history.",
-        "• 既定ではすべてオフラインで動作し、クラウドエンジンは個別に許可が必要です。\n• API キーは資格情報マネージャー、メモリ、環境変数のいずれかに保存し、JSON には書き込みません。\n• パスワード管理アプリやターミナルは端末内で処理し、履歴も残しません。",
-    ),
     ("系统权限与状态", "Permissions and status", "権限と状態"),
     ("自动上屏", "Auto-insert", "自動入力"),
     ("无需额外权限，文字会粘贴到光标处；管理员权限窗口只复制到剪贴板。", "No extra permission needed. Text is pasted at the cursor. In administrator windows it is only copied.", "追加の権限は不要です。文字はカーソル位置に貼り付けられます。管理者権限のウィンドウではコピーのみ行います。"),
@@ -159,7 +149,7 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("图形渲染初始化失败（{0}）：{1}\n\n请确认显卡驱动或 DirectX 12 / OpenGL 2.0 运行环境正常。", "Graphics couldn’t be initialized ({0}): {1}\n\nCheck your graphics driver and DirectX 12 or OpenGL 2.0 support.", "グラフィックスを初期化できません（{0}）：{1}\n\nグラフィックスドライバーと DirectX 12 / OpenGL 2.0 の対応を確認してください。"),
     ("清语输入法 — 运行中断", "QingYu stopped unexpectedly", "清語が予期せず終了しました"),
     ("图形界面意外中断（{0}）：{1}\n\n您的设置与已保存的历史记录不受影响，未上屏的文字草稿会在重启后自动恢复。是否立即重新启动清语？", "The interface stopped unexpectedly ({0}): {1}\n\nYour settings and saved history are intact, and any uncommitted text draft will be restored when you reopen. Restart QingYu now?", "インターフェースが予期せず終了しました（{0}）：{1}\n\n設定と保存済みの履歴は保持されており、未確定のテキスト下書きは再起動後に自動で復元されます。今すぐ清語を再起動しますか？"),
-    ("已恢复上次中断前未上屏的听写内容，已保存到历史记录与试写区", "Restored your uncommitted dictation from before the interruption to History and Try Dictation", "前回の中断前に未確定だった音声入力を復元し、履歴とお試し入力に保存しました"),
+    ("上次中断前没上屏的文字已经找回，在首页和历史记录里", "Text from before the interruption is back, on Home and in History", "前回の中断前に入力されなかった文章を、ホームと履歴に戻しました"),
     ("无法启动快捷键分发线程：{0}", "Can’t start the shortcut listener: {0}", "ショートカットの監視を開始できません：{0}"),
     ("快捷键状态锁异常", "Shortcut state is unavailable", "ショートカットの状態を取得できません"),
     ("无法注册全局快捷键钩子：{0}", "Can’t register the global shortcut: {0}", "グローバルショートカットを登録できません：{0}"),

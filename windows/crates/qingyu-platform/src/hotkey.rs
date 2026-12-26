@@ -660,6 +660,15 @@ mod imp {
         HOOK_SLOT.get_or_init(|| Mutex::new(None))
     }
 
+    /// winit asks for raw keyboard input that nothing here reads. While one of our own windows is in
+    /// front, Windows then stops calling a keyboard hook of the same process: no shortcut could be
+    /// recorded in the settings, and the dictation key did nothing there. Ordinary key messages stay.
+    fn give_back_raw_keyboard() {
+        use windows::Win32::UI::Input::{RegisterRawInputDevices, RAWINPUTDEVICE, RIDEV_REMOVE};
+        let keyboard = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_REMOVE, ..Default::default() };
+        let _ = unsafe { RegisterRawInputDevices(&[keyboard], std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
+    }
+
     unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code >= 0 && lparam.0 != 0 {
             let msg = wparam.0 as u32;
@@ -741,6 +750,7 @@ mod imp {
             enabled: bool,
             on_event: impl Fn(HotkeyEvent) + Send + Sync + 'static,
         ) -> Result<Self, String> {
+            give_back_raw_keyboard();
             let generation = NEXT_GEN.fetch_add(1, Ordering::Relaxed);
             let (ev_tx, ev_rx) = mpsc::channel::<HotkeyEvent>();
             let callback = Arc::new(on_event);

@@ -61,7 +61,7 @@ extension AppViewModel {
     }
 }
 
-/// Nothing but the ball. It is the button: on the first page for the practice area, in the panel for every app.
+/// Nothing but the ball. It is the button: on the first page for that page, in the panel for every app.
 struct PearlStage: View {
     @ObservedObject var viewModel: AppViewModel
     var compact = false
@@ -96,7 +96,7 @@ struct PearlStage: View {
         .buttonStyle(.plain)
         .accessibilityLabel(viewModel.recorder.isRecording ? uiText("结束听写") : uiText("开始听写"))
         .accessibilityValue(caption)
-        .help(compact ? "" : uiText("在试写区录音，使用当前选择的识别引擎"))
+        .help(compact ? "" : uiText("说完的文字会出现在下面，不会打进别的应用"))
     }
 
     private var caption: String {
@@ -246,7 +246,7 @@ struct PearlRecording: View {
 
     private var place: some View {
         Image(systemName: location.symbolName).font(.qingYu(.caption))
-            .foregroundStyle(location == .cloud ? QingYuTheme.warning : QingYuTheme.inkTertiary)
+            .foregroundStyle(location == .cloud ? QingYuTheme.accent : QingYuTheme.inkTertiary)
             .accessibilityLabel(location.label)
             .help(hint.isEmpty ? location.detailLabel : hint)
     }
@@ -301,13 +301,9 @@ struct PearlGallery: View {
     @ObservedObject var viewModel: AppViewModel
 
     var body: some View {
-        SectionCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(uiText("珠")).font(.qingYu(.section, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
-                    Spacer()
-                    Text(uiText("和手机版同一颗珠，八种颜色")).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            PartTitle(uiText("颜色"))
+            SectionCard(padding: 14) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 4) {
                     ForEach(PearlColour.allCases) { colour in
                         let on = viewModel.settings.palette == .pearl && viewModel.settings.pearl == colour
@@ -319,9 +315,10 @@ struct PearlGallery: View {
                         }
                     }
                 }
-                if viewModel.settings.palette == .pearl {
-                    Divider().overlay(QingYuTheme.border).padding(.vertical, 8)
-                    Text(uiText("说话时桌面上显示")).font(.qingYu(.action, weight: .medium)).foregroundStyle(QingYuTheme.inkSecondary)
+            }
+            if viewModel.settings.palette == .pearl {
+                PartTitle(uiText("说话时桌面上显示")).padding(.top, 6)
+                SectionCard(padding: 14) {
                     HStack(spacing: 8) {
                         ForEach(RecordingLook.allCases) { look in
                             tile(look.title, on: viewModel.settings.recordingLook == look) {

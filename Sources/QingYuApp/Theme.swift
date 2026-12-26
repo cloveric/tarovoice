@@ -254,6 +254,11 @@ enum QingYuTheme {
     static var warningSoft: Color { dynamic((0xFEF5E7, 0x302614)) }
     static var warningBorder: Color { dynamic((0xEED09D, 0x604B25)) }
 
+    /// Everything is fine. Under the pearl that is its own colour, so only what needs attention stands out.
+    static var ready: Color { isPearl ? accent : success }
+    static var readySoft: Color { isPearl ? accentSoft : successSoft }
+    static var readyBorder: Color { isPearl ? accentBorder : successBorder }
+
     static var danger: Color { dynamic((0xB8302C, 0xFF8A85)) }
     /// Fill of the stop button under a white symbol. `danger` is too light for that in dark mode.
     static let recordingFill = Color(red: 0.71, green: 0.15, blue: 0.14)
@@ -377,32 +382,35 @@ struct PillTag: View {
     }
 }
 
+extension EngineLocation {
+    /// The symbol and the word tell where speech goes. Under the pearl both places have its colour.
+    @MainActor var tint: Color {
+        switch self {
+        case .local: return QingYuTheme.ready
+        case .cloud: return QingYuTheme.isPearl ? QingYuTheme.accent : QingYuTheme.warning
+        case .simulated: return QingYuTheme.inkTertiary
+        }
+    }
+
+    @MainActor var tintSoft: Color {
+        switch self {
+        case .local: return QingYuTheme.readySoft
+        case .cloud: return QingYuTheme.isPearl ? QingYuTheme.accentSoft : QingYuTheme.warningSoft
+        case .simulated: return QingYuTheme.surfaceSubtle
+        }
+    }
+}
+
 /// Renders explicit local/cloud/simulated badge with both icon and text (never color-only).
 struct EngineLocationBadge: View {
     let location: EngineLocation
     var compact: Bool = false
 
-    private var fg: Color {
-        switch location {
-        case .local: return QingYuTheme.success
-        case .cloud: return QingYuTheme.warning
-        case .simulated: return QingYuTheme.inkSecondary
-        }
-    }
-
-    private var bg: Color {
-        switch location {
-        case .local: return QingYuTheme.successSoft
-        case .cloud: return QingYuTheme.warningSoft
-        case .simulated: return QingYuTheme.surfaceSubtle
-        }
-    }
-
     var body: some View {
         PillTag(
             text: compact ? location.label : location.detailLabel,
-            foreground: fg,
-            background: bg,
+            foreground: location.tint,
+            background: location.tintSoft,
             icon: location.symbolName
         )
         .accessibilityLabel(uiText("识别位置：\(location.detailLabel)"))

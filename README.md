@@ -8,19 +8,19 @@
 
 Speak a reply, a note or a line of code. **QingYu** types it at your cursor, remembers the names you teach it and can run entirely on your computer.
 
-**New in v0.10.5** · [Fix a spelling QingYu learned by mistake](#whats-new) right where you type.
+**New in v0.11.0** · [A simpler Home and better spelling for names](#whats-new).
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
 
-[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
+[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-CLI-v0.11.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.0)
 
 Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,13 +30,13 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 ## What’s new
 
-**Teach QingYu the right spelling.** Say you corrected “gutuup” to “GitHup” by mistake. With automatic learning on, change the last letter to get “GitHub” in a supported text field or in History. QingYu updates the original correction. It also retries repeated edits that got stuck over capitalization. Other suggestions stay folded away until you open them.
+**Click the pearl on Home and speak.** Your words stay on Home until you copy them. Use the dictation shortcut in another app to type at the cursor. Each setting now has its own row. Open a history entry to compare what you said with what was typed.
 
-**See what QingYu learned.** Open **Learning & Words** to review recent corrections or undo a mistake. When you dictate a learned English name by itself, QingYu can use previous mishearings to recover its spelling. If AI polish is on, QingYu checks the spelling again after polishing.
+**Two names that sound alike?** Turn on **Use window context** in **Learning & Words**. While you speak, QingYu looks for matching dictionary spellings in the current window, on your device. The feature starts off. AI polish now accepts substantial rewrites, and you can repair names older versions learned in two pieces.
 
 <p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Learning &amp; Words with automatic learning controls, recently learned words and optional suggestions"></a></p>
 
-**A pearl that glows with your voice.** Click the glass pearl on the first page and talk. While you speak, a large one floats on the desktop and moves with what it hears. Click it to finish, or drag it out of the way. Pick one of eight colors under **Theme**, and the window takes on that color. For something slimmer, choose **A bar with the pearl**.
+**A pearl that glows with your voice.** Click the glass pearl on the first page and talk. While you speak, a large one floats on the desktop and moves with what it hears. Click it to finish, or drag it out of the way. Pick one of eight colors under **Theme**, and the window takes on that color. For something slimmer, choose **Small pearl in a bar**.
 
 <p align="center"><a href="docs/assets/theme-en.png"><img src="docs/assets/theme-en.png" width="736" alt="Theme page with the pearl in eight colors, and the large pearl and slim bar shown while you speak"></a></p>
 
@@ -64,7 +64,7 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 2. **Allow the microphone.** On Mac, enable Accessibility to paste into other apps. Put the cursor in a text field. Press <kbd>Option</kbd> + <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> + <kbd>Space</kbd> on Windows. Speak, then press the same shortcut to finish.
 3. **Keep typing.** Auto-insert is on for new installs. For a final look before pasting, turn it off in the floating panel. Drag the panel away from the text and it will stay there for this session.
 
-**Try it without a model.** Skip to **Try Dictation**, paste the first line below and click **Format**. These spelling fixes run locally.
+**Technical terms come out right.** These spelling fixes run on your computer, without a model or a network.
 
 | Before | After |
 | --- | --- |
@@ -117,17 +117,17 @@ AI polish uses the returned wording even for a substantial rewrite. You can stil
 
 ## Shortcuts and insertion
 
-Press **Esc** to cancel dictation, including while holding the talk key or waiting for text. To change it, go to **Keys & Translation → Cancel dictation**. The shortcut is only active while dictating.
+Press **Esc** to cancel dictation, including while holding the talk key or waiting for text. To change it, go to **Keys & Translation → Cancel key**. The shortcut is only active while dictating.
 
-Choose **Keys & Translation → Record shortcut**, press a key or chord, then select **Hold to talk** or **Toggle** and save. You can record left or right Control by itself. Switching back to a preset keeps your custom key.
+Open **Keys & Translation**, click the key next to **Dictation key** and choose **Record a shortcut…**. Press a key or chord, then select **Hold to talk** or **Toggle** and save. You can record left or right Control by itself. Switching back to a preset keeps your custom key.
 
 Prefer a preset? Hold **right Option** on Mac or **right Alt** on Windows. On keyboards with **right Ctrl**, you can choose to double-tap it to start and double-tap again to stop.
 
 **Speak one language, insert another.** Under **Keys & Translation**, record a key for **Translate** and pick English, Chinese, Japanese or Korean. Text dictated with that key arrives translated. Record another for **Tone** to have your words rewritten in a warm, formal or other voice. **Translate + tone** does both with one key. Add more under **More shortcuts**. Your usual key still inserts what you said. These keys use the service you set up for AI polish, even if polish itself is off. If it fails, the floating bar shows the original text for you to retry or copy, and nothing is typed. They are unavailable in private apps.
 
-QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on the **Paste requested** notice under **Keys & Translation → Inserting & canceling**. If a terminal didn’t receive the text, use the copy icon on that notice, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
+QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on **Keys & Translation → Show a note after inserting**. If a terminal didn’t receive the text, use the copy icon on that note, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
 
-[Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Practice area](docs/assets/sandbox-light-en.png)
+[Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Home](docs/assets/home-light-en.png)
 
 ## Everyday extras
 

@@ -72,7 +72,7 @@ struct OnboardingView: View {
             HStack(spacing: 16) {
                 InterfaceLanguageMenu(viewModel: viewModel)
                 Divider().frame(height: 18)
-                Button(uiText("跳过，先去试写区")) {
+                Button(uiText("跳过")) {
                     viewModel.completeOnboarding()
                 }
                 .font(.qingYu(.action, weight: .medium))
@@ -146,7 +146,7 @@ struct OnboardingView: View {
                     Circle().fill(QingYuTheme.primary(current, else: QingYuTheme.surfaceSubtle))
                     // Passing the first step does not set up an engine.
                     if step > index, index > 0 || viewModel.isProviderQuickReady(activeMode) {
-                        Image(systemName: "checkmark").foregroundStyle(QingYuTheme.success)
+                        Image(systemName: "checkmark").foregroundStyle(QingYuTheme.ready)
                     } else {
                         Text(String(index + 1))
                             .foregroundStyle(current ? QingYuTheme.primaryInk : QingYuTheme.inkSecondary)
@@ -430,11 +430,11 @@ struct OnboardingView: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(granted ? QingYuTheme.successSoft : QingYuTheme.surfaceSubtle)
+                    .fill(granted ? QingYuTheme.readySoft : QingYuTheme.surfaceSubtle)
                     .frame(width: 36, height: 36)
                 Image(systemName: icon)
                     .font(.qingYu(.editor, weight: .semibold))
-                    .foregroundStyle(granted ? QingYuTheme.success : QingYuTheme.inkSecondary)
+                    .foregroundStyle(granted ? QingYuTheme.ready : QingYuTheme.inkSecondary)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -447,7 +447,7 @@ struct OnboardingView: View {
             }
             Spacer()
             if granted {
-                PillTag(text: uiText("已允许"), foreground: QingYuTheme.success, background: QingYuTheme.successSoft, icon: "checkmark.circle.fill")
+                PillTag(text: uiText("已允许"), foreground: QingYuTheme.ready, background: QingYuTheme.readySoft, icon: "checkmark.circle.fill")
             } else {
                 Button(buttonTitle, action: action)
                     .buttonStyle(.bordered)
@@ -466,7 +466,7 @@ struct OnboardingView: View {
                 .shadow(color: Color.black.opacity(0.10), radius: 14, y: 6)
 
             VStack(spacing: 5) {
-                Text(viewModel.isProviderQuickReady(activeMode) ? uiText("引擎配置就绪") : uiText("可先体验试写区"))
+                Text(viewModel.isProviderQuickReady(activeMode) ? uiText("引擎配置就绪") : uiText("识别引擎还没就绪"))
                     .font(.qingYu(.heading, weight: .bold))
                     .foregroundStyle(QingYuTheme.ink)
                 Text(uiText("语音输入需要可用的识别服务和麦克风权限，可在「识别与润色」中检查配置。"))

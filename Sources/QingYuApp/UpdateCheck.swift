@@ -1035,14 +1035,14 @@ private struct UpdateSheetView: View {
                     .foregroundStyle(QingYuTheme.ink)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.successSoft))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(QingYuTheme.successBorder, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.readySoft))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(QingYuTheme.readyBorder, lineWidth: 1))
             case .installing:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(uiText("正在准备安装并重启…"))
                         .font(.qingYu(.note))
-                        .foregroundStyle(QingYuTheme.success)
+                        .foregroundStyle(QingYuTheme.ready)
                 }
             case .failed(let message):
                 Text(message)

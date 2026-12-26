@@ -8,19 +8,19 @@
 
 返信もメモも、ショートカットを押して話すだけ。**清語**がカーソルの位置に文章を入力します。よく使う人名や用語を覚えさせて、音声認識から文章の整形までパソコンの中で完結できます。
 
-**v0.10.5 の更新** · [間違って覚えた表記を入力欄で直せます](#最近の更新)。
+**v0.11.0 の更新** · [ホームを一新し、同音の名前を文脈から判別](#最近の更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
 
-[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
+[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-CLI-v0.11.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.11.0)
 
 Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,13 +30,13 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## 最近の更新
 
-**最後の一文字を直すだけで、単語全体を覚え直します。** たとえば「gutuup」を誤って「GitHup」と訂正したとします。自動学習がオンなら、対応する入力欄や履歴で末尾の p を b に直すと、元の訂正が「GitHub」に更新されます。大文字と小文字の違いで反映されなかった繰り返しの訂正も再処理します。その他の候補は折りたたみ、毎日の確認通知を廃止しました。
+**ホームの珠をクリックして話すと、その場でコピーできます。** ほかのアプリに直接入力するには、入力欄にカーソルを置いて音声入力のショートカットを使います。設定は一項目ずつ、履歴は日ごとにまとめました。項目を開くと認識結果と入力した文章を比べられます。
 
-**何を覚えたか確認するには** 「学習・予測と辞書」の「最近覚えた語」で、訂正の確認や取り消しができます。覚えた英語の固有名詞だけを話すと、過去の聞き間違いを手がかりに綴りを補正します。AI 整形がオンなら、整形後にも綴りを照合します。
+**同じ読みの名前を使い分けるには** 「学習・予測と辞書」で「現在のウインドウを参照」をオンにします。発話中に端末上で辞書と照合します。初期設定はオフです。以前二つに分かれて登録された名前の修復にも対応し、AI 整形の変更量が多くても結果を採用するようになりました。
 
 <p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="「学習・予測と辞書」の自動学習スイッチ、最近覚えた語、任意の訂正候補"></a></p>
 
-**声に合わせて光る珠。** 最初のページにあるガラスの珠をクリックすると話せます。話している間は、大きな珠がデスクトップに現れて声に合わせて動きます。クリックで終了、ドラッグで移動できます。「テーマ」で 8 色から選べ、画面の色も変わります。細い表示がよければ「珠の入ったバー」を選んでください。
+**声に合わせて光る珠。** 最初のページにあるガラスの珠をクリックすると話せます。話している間は、大きな珠がデスクトップに現れて声に合わせて動きます。クリックで終了、ドラッグで移動できます。「テーマ」で 8 色から選べ、画面の色も変わります。細い表示がよければ「バーの中の小さな珠」を選んでください。
 
 <p align="center"><a href="docs/assets/theme-ja.png"><img src="docs/assets/theme-ja.png" width="736" alt="テーマのページ：8 色の珠と、話している間に表示される大きな珠と細いバー"></a></p>
 
@@ -64,7 +64,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 2. **マイクの使用を許可します。** Mac でほかのアプリに入力するには、アクセシビリティの許可も必要です。入力欄にカーソルを置き、Mac は <kbd>Option</kbd> + <kbd>Space</kbd>、Windows は <kbd>Alt</kbd> + <kbd>Space</kbd> を押します。話し終えたらもう一度押します。
 3. **そのまま入力を続けられます。** 初期設定では文字がカーソル位置に入ります。先に文章を確認したいときは「自動入力」をオフにしてください。フローティングバーをドラッグすると、アプリを終了するまで位置を覚えます。
 
-**モデルがなくても試せます。** 「お試し入力」に左の文を貼り付け、ローカルの整形ルールを試してみてください。
+**英語の専門用語も正しく書きます。** この整形は端末内で行われ、モデルも通信も使いません。
 
 | 入力 | 整形後 |
 | --- | --- |
@@ -117,17 +117,17 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## ショートカットと入力
 
-録音中、文字起こし中、入力前の文章調整中に **Esc** を押すと、音声入力をキャンセルできます。押したまま話す場合も、先にキーを離す必要はありません。「キーと翻訳」でキャンセルキーを変更できます。
+録音中、文字起こし中、入力前の文章調整中に **Esc** を押すと、音声入力をキャンセルできます。押したまま話す場合も、先にキーを離す必要はありません。「キーと翻訳 → キャンセルキー」で変更できます。
 
-**キーと翻訳 → ショートカットを記録** で使いたいキーを押し、「押して話す」か「切り替え」を選んで保存します。左右どちらかの Control だけでも登録できます。プリセットに戻しても、記録した設定は残ります。
+**キーと翻訳** で「音声入力キー」の右にあるキーをクリックし、「ショートカットを記録…」を選びます。使いたいキーを押し、「押して話す」か「切り替え」を選んで保存します。左右どちらかの Control だけでも登録できます。プリセットに戻しても、記録した設定は残ります。
 
 Mac では右 Option、Windows では右 Alt の長押しも選べます。右 Ctrl がある場合は、2 回押して開始し、もう一度 2 回押して終了することもできます。
 
 **話した言葉を、別の言語で入力。** **キーと翻訳** の「翻訳」にキーを記録し、英語、中国語、日本語、韓国語から選びます。このキーで話すと訳文が入ります。「口調」にも専用のキーを設定でき、話した内容がやさしい口調やフォーマルな文章になります。「翻訳＋口調」なら 1 つのキーで両方まとめて使えます。足りなければ「その他のショートカット」で追加できます。いつものキーは今までどおりです。結果は AI 整形で設定したサービスが作成し、整形をオフにしていても動きます。失敗したときはバーに原文を表示し、自動では入力しません。プライバシー指定アプリでは使えません。
 
-話し終わったあとの通知は、初期設定では表示されません。貼り付けキーが送られたか確かめたいときは、「キーと翻訳 → 入力とキャンセル」で通知をオンにしてください。端末に文字が出ない場合は、通知のコピーアイコン、ウィジェットのパネル、または履歴から文章をコピーできます。Windows では[対応する端末やリモートデスクトップ](windows/README.md)用に **Ctrl+V**、**Ctrl+Shift+V**、**Shift+Insert** を選べます。Enter は自動送信されません。
+話し終わったあとの通知は、初期設定では表示されません。貼り付けキーが送られたか確かめたいときは、「キーと翻訳」の「入力後に通知を表示」をオンにしてください。端末に文字が出ない場合は、通知のコピーアイコン、ウィジェットのパネル、または履歴から文章をコピーできます。Windows では[対応する端末やリモートデスクトップ](windows/README.md)用に **Ctrl+V**、**Ctrl+Shift+V**、**Shift+Insert** を選べます。Enter は自動送信されません。
 
-[キー設定](docs/assets/shortcuts-ja.png) · [ライト](docs/assets/hud-light-ja.png) · [ダーク](docs/assets/hud-dark-ja.png) · [辞書](docs/assets/lexicon-light-ja.png) · [お試し入力](docs/assets/sandbox-light-ja.png)
+[キー設定](docs/assets/shortcuts-ja.png) · [ライト](docs/assets/hud-light-ja.png) · [ダーク](docs/assets/hud-dark-ja.png) · [辞書](docs/assets/lexicon-light-ja.png) · [ホーム](docs/assets/home-light-ja.png)
 
 ## そのほかの機能
 

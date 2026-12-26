@@ -31,8 +31,8 @@
       <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
       <h1>話すだけで、<br><em>文字になる。</em></h1>
       <p>Mac では <kbd>Option</kbd> + <kbd>スペース</kbd>、Windows では <kbd>Alt</kbd> + <kbd>スペース</kbd> で録音を開始します。もう一度押すと、辞書に登録した表記で文章を入力します。中国語と英語には X-ASR のプレビューも使えます。Mac ではカーソルのそばか録音バーに、Windows では対応する入力欄に下書きが表示されます。</p>
-      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg">Mac 版をダウンロード <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">導入手順 →</a></div>
-      <small>v0.10.5 &nbsp; · &nbsp; Mac 6.3 MB（公証済み） &nbsp; · &nbsp; Windows 6.8 MB EXE（未署名）<br>日本語・英語・簡体字中国語に対応 · Mac は SwiftUI、Windows は純 Rust + egui。</small>
+      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg">Mac 版をダウンロード <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">導入手順 →</a></div>
+      <small>v0.11.0 &nbsp; · &nbsp; Mac DMG（公証済み） &nbsp; · &nbsp; Windows EXE（未署名）<br>日本語・英語・簡体字中国語に対応 · Mac は SwiftUI、Windows は純 Rust + egui。</small>
     </div>
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="../assets/panels-dark-ja.png">
@@ -89,7 +89,7 @@
     <p class="eyebrow">使い方</p>
     <h2>3 ステップで音声入力。</h2>
     <ol>
-      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg">清語をダウンロード ↓</a></h3>Mac は DMG を開いて「アプリケーション」にドラッグ、Windows は <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe">インストーラー</a> を実行します。旧版は先に終了してください。</li>
+      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg">清語をダウンロード ↓</a></h3>Mac は DMG を開いて「アプリケーション」にドラッグ、Windows は <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe">インストーラー</a> を実行します。旧版は先に終了してください。</li>
       <li><h3>認識エンジンを選ぶ</h3>Qwen、SenseVoice、Paraformer、X-ASR またはオンライン認識を選びます。ローカル設定用の手順は初期画面でコピーできます。モデルと API キーは付属していません。例文だけで整形を試すこともできます。</li>
       <li><h3>ショートカットを押す</h3>マイクの使用を許可します。Mac で直接入力するにはアクセシビリティの許可も必要です。Mac では Option + スペース、Windows では Alt + スペースで録音を開始・終了します。</li>
     </ol>
@@ -97,7 +97,7 @@
   </section>
   <section id="status">
     <h2>ソースコードとテストを公開。</h2>
-    <p>Mac 版は SwiftUI と AppKit（サードパーティ製 Swift パッケージ不使用）、Windows 版は純 Rust + egui で構築されています。v0.10.5 は Swift 271 件、Python 30 件、Windows 版の Rust テスト一式（共通 AI 品質ケース 173 件を含む）のテストに合格しました。自動テストではクラウド API をオフラインで模擬し、回帰テストには合成音声を使用しています。</p>
+    <p>Mac 版は SwiftUI と AppKit（サードパーティ製 Swift パッケージ不使用）、Windows 版は純 Rust + egui で構築されています。v0.11.0 は Swift テスト、Python 30 件、Windows 版の Rust テスト一式（共通 AI 品質ケース 173 件を含む）のテストに合格しました。自動テストではクラウド API をオフラインで模擬し、回帰テストには合成音声を使用しています。</p>
     <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/DEVELOPMENT.md">ビルドとテスト ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">プライバシーとセキュリティ ↗</a></div>
   </section>
 </main>

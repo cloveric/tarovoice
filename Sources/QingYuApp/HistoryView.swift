@@ -7,6 +7,9 @@ struct HistoryView: View {
     @State private var query = ""
     @State private var confirmsClear = false
     @State private var confirmsDiscard = false
+    @State private var opened: UUID?
+    @State private var hovered: UUID?
+    @FocusState private var searchFocused: Bool
 
     private var filtered: [HistoryRecord] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -19,11 +22,27 @@ struct HistoryView: View {
         }
     }
 
-    private static let formatter: DateFormatter = {
+    private static let clock: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "MM-dd HH:mm:ss"
+        f.dateFormat = "HH:mm"
         return f
     }()
+
+    private static func dayName(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return uiText("今天") }
+        if Calendar.current.isDateInYesterday(day) { return uiText("昨天") }
+        return day.formatted(.dateTime.month().day().weekday().locale(InterfaceLanguage.active.locale))
+    }
+
+    /// The first record of each day has the day above it.
+    private static func days(_ records: [HistoryRecord]) -> [UUID: String] {
+        var found: [UUID: String] = [:], last: Date?
+        for record in records {
+            let day = Calendar.current.startOfDay(for: record.timestamp)
+            if day != last { found[record.id] = dayName(day); last = day }
+        }
+        return found
+    }
 
     private func unfinishedRow<Actions: View>(_ symbol: String, _ title: String, _ detail: String,
                                               @ViewBuilder actions: @escaping () -> Actions) -> some View {
@@ -63,17 +82,13 @@ struct HistoryView: View {
                     Button(uiText("撤销学习")) { viewModel.undoLexiconAction() }.buttonStyle(.plain)
                 }
                 if !viewModel.history.isEmpty {
-                    Button {
-                        confirmsClear = true
-                    } label: {
-                        Label(uiText("清空历史"), systemImage: "trash")
-                            .font(.qingYu(.action, weight: .medium))
-                            .foregroundStyle(QingYuTheme.danger)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(QingYuTheme.dangerSoft))
+                    SearchField(prompt: uiText("搜索内容或应用"), text: $query, focus: $searchFocused).frame(width: 220)
+                    Button { confirmsClear = true } label: {
+                        Image(systemName: "trash").font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkSecondary)
+                            .frame(width: 32, height: 32).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .help(uiText("清空历史")).accessibilityLabel(uiText("清空历史"))
                     .alert(uiText("清空全部 \(viewModel.history.count) 条历史记录？"), isPresented: $confirmsClear) {
                         Button(uiText("清空历史"), role: .destructive) { viewModel.clearHistory() }
                         Button(uiText("取消"), role: .cancel) {}
@@ -83,9 +98,7 @@ struct HistoryView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 16) {
-                PageSubtitle(uiText("仅保存在本机独立目录中，方便回查、复制，以及为续写联想提供个人习惯参考。"))
-
+            VStack(alignment: .leading, spacing: 14) {
                 if let session = viewModel.unconfirmedResult {
                     unfinishedRow("text.badge.checkmark",
                                   uiText("「\(session.activeAppName)」有一段文字尚未上屏"),
@@ -112,25 +125,6 @@ struct HistoryView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(QingYuTheme.inkTertiary)
-                    TextField(uiText("搜索历史转写内容或目标应用…"), text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.qingYu(.body))
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(QingYuTheme.inkTertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .help(uiText("清除"))
-                        .accessibilityLabel(uiText("清除搜索词"))
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 9).fill(QingYuTheme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(QingYuTheme.border, lineWidth: 1))
-
                 if filtered.isEmpty {
                     SectionCard {
                         VStack(spacing: 10) {
@@ -139,7 +133,7 @@ struct HistoryView: View {
                                 .font(.qingYu(.section, weight: .medium))
                                 .foregroundStyle(QingYuTheme.inkSecondary)
                             Text(viewModel.history.isEmpty
-                                ? uiText("在「试写与浮窗」中确认一次候选上屏后，这里会保留原文与润色结果对比。")
+                                ? uiText("说过的每一句都会留在这里，点开能看到原文。")
                                 : uiText("换个词试试，或清除搜索。"))
                                 .font(.qingYu(.action))
                                 .foregroundStyle(QingYuTheme.inkTertiary)
@@ -149,74 +143,99 @@ struct HistoryView: View {
                     }
                     Spacer()
                 } else {
+                    let records = filtered
+                    let days = Self.days(records)
                     ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(filtered) { rec in
-                                SectionCard(padding: 14) {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack(spacing: 8) {
-                                            PillTag(text: rec.activeAppName, foreground: QingYuTheme.accent, background: QingYuTheme.accentSoft, icon: rec.scene.symbolName)
-                                                .lineLimit(1)
-                                            PillTag(text: rec.selectedStyle.title).fixedSize()
-                                            Text(rec.asrEngineLabel)
-                                                .font(.qingYu(.caption))
-                                                .foregroundStyle(QingYuTheme.inkTertiary)
-                                                .lineLimit(1)
-                                                .help(rec.asrEngineLabel)
-                                            if rec.asrLatencyMs > 0 {
-                                                Text("· \(rec.asrLatencyMs) ms")
-                                                    .font(.qingYu(.caption))
-                                                    .monospacedDigit()
-                                                    .foregroundStyle(QingYuTheme.inkTertiary)
-                                                    .fixedSize()
-                                            }
-                                            Spacer()
-                                            Text(Self.formatter.string(from: rec.timestamp))
-                                                .font(.qingYu(.caption))
-                                                .monospacedDigit()
-                                                .foregroundStyle(QingYuTheme.inkTertiary)
-                                                .fixedSize()
-                                            Button(uiText("修订")) { editing = rec }
-                                                .font(.qingYu(.note, weight: .medium))
-                                                .foregroundStyle(QingYuTheme.accent)
-                                                .buttonStyle(.plain)
-                                                .fixedSize()
-                                            Button(uiText("复制")) { viewModel.copyText(rec.displayText) }
-                                                .font(.qingYu(.note, weight: .medium))
-                                                .foregroundStyle(QingYuTheme.accent)
-                                                .buttonStyle(.plain)
-                                                .fixedSize()
-                                        }
-
-                                        Text(rec.displayText)
-                                            .font(.qingYu(.body, weight: .medium))
-                                            .foregroundStyle(QingYuTheme.ink)
-                                            .lineSpacing(4)
-
-                                        if rec.revisedText != nil {
-                                            Text(uiText("上屏时：\(rec.finalText)"))
-                                                .font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkSecondary)
-                                        }
-                                        if rec.rawText != rec.finalText {
-                                            Text(uiText("原文：\(rec.rawText)"))
-                                                .font(.qingYu(.note))
-                                                .foregroundStyle(QingYuTheme.inkTertiary)
-                                                .lineSpacing(3)
-                                        }
+                        SectionCard(padding: 0) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(records) { record in
+                                    if let day = days[record.id] {
+                                        Text(day).font(.qingYu(.note, weight: .medium)).foregroundStyle(QingYuTheme.accent)
+                                            .padding(.horizontal, 16).padding(.top, record.id == records.first?.id ? 13 : 20).padding(.bottom, 2)
+                                            .accessibilityAddTraits(.isHeader)
+                                    } else {
+                                        SettingRowDivider()
                                     }
+                                    row(record)
                                 }
                             }
+                            .padding(.bottom, 4)
                         }
+                        .padding(.bottom, 24)
                     }
+                    .scrollClipDisabled()
                 }
             }
-            .pageMargins()
+            .padding(EdgeInsets(top: 12, leading: 24, bottom: 0, trailing: 24))
+            .clipped()
         }
         .sheet(item: $editing, onDismiss: { viewModel.editingHistory = false }) { record in
             HistoryRevisionView(viewModel: viewModel, record: record)
                 .onAppear { viewModel.editingHistory = true }
                 .onDisappear { viewModel.editingHistory = false }
         }
+    }
+
+    private static let toolsWidth: CGFloat = 58, whereWidth: CGFloat = 136
+
+    /// What was written, where and when. A click shows how it came about.
+    private func row(_ record: HistoryRecord) -> some View {
+        let isOpen = opened == record.id
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { opened = isOpen ? nil : record.id } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    // Folded to two lines, so blank ones must not count.
+                    Text(isOpen ? record.displayText : record.displayText.split(whereSeparator: \.isNewline).joined(separator: "  "))
+                        .font(.qingYu(.body)).foregroundStyle(QingYuTheme.ink).lineSpacing(4)
+                        .lineLimit(isOpen ? nil : 2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.trailing, Self.toolsWidth + 14)
+                    // The time is always whole. A long name makes way for it.
+                    HStack(spacing: 8) {
+                        Text(verbatim: record.activeAppName).lineLimit(1)
+                        Text(verbatim: Self.clock.string(from: record.timestamp)).monospacedDigit().fixedSize()
+                    }
+                    .font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
+                    .frame(width: Self.whereWidth, alignment: .trailing)
+                }
+                // Inside the button, so its edges answer a click too.
+                .padding(EdgeInsets(top: 11, leading: 16, bottom: isOpen ? 7 : 11, trailing: 16))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isOpen ? uiText("收起") : uiText("展开"))
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 2) {
+                    icon("doc.on.doc", uiText("复制")) { viewModel.copyText(record.displayText) }
+                    icon("pencil", uiText("修订")) { editing = record }
+                }
+                .opacity(isOpen || hovered == record.id ? 1 : 0)
+                .padding(.top, 11).padding(.trailing, Self.whereWidth + 14 + 16)
+            }
+            if isOpen { details(record).padding(.horizontal, 16).padding(.bottom, 11) }
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in if inside { hovered = record.id } else if hovered == record.id { hovered = nil } }
+    }
+
+    private func details(_ record: HistoryRecord) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if record.revisedText != nil { Text(uiText("上屏时：\(record.finalText)")) }
+            if record.rawText != record.finalText { Text(uiText("原文：\(record.rawText)")) }
+            Text(verbatim: [record.asrEngineLabel, record.asrLatencyMs > 0 ? "\(record.asrLatencyMs) ms" : nil, record.selectedStyle.title]
+                .compactMap { $0 }.joined(separator: " · "))
+        }
+        .font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary).lineSpacing(3)
+        .textSelection(.enabled)
+    }
+
+    private func icon(_ symbol: String, _ label: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: symbol).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkSecondary)
+                .frame(width: 28, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }
 

@@ -42,7 +42,7 @@ use crate::quick_panel::{render_floating_launcher, render_quick_panel, QuickPane
 use crate::state::{AppState, HUDMode, LauncherState, PreviewConfig, PreviewRunner, APP_VERSION};
 use crate::theme::FloatingChrome;
 use crate::views::main_window::render_main_window;
-use crate::views::sandbox::apply_hud_actions;
+use crate::views::home::apply_hud_actions;
 use crate::views::showcase::{render_hud_showcase, render_learning_showcase, render_panels_showcase, render_recording_showcase, render_shortcuts_showcase};
 
 const MAIN_WINDOW_TITLE: &str = "清语输入法 — TaroVoice";
@@ -238,7 +238,7 @@ fn main() {
     });
 
     let (initial_size, min_size) = if cli.render_previews.is_some() {
-        (PreviewRunner::desired_size("sandbox"), MIN_WINDOW_SIZE)
+        (PreviewRunner::desired_size("home"), MIN_WINDOW_SIZE)
     } else {
         let area = current_monitor_work_area().work_area;
         fit_main_window(vec2(area.width as f32, area.height as f32))
@@ -372,7 +372,7 @@ fn main() {
                         );
                     }
                 } else {
-                    state.prepare_preview_screen("sandbox");
+                    state.prepare_preview_screen("home");
                 }
                 pearl::install(&cc.egui_ctx, cc.wgpu_render_state.as_ref());
                 if preview_cfg.is_some() {
@@ -499,7 +499,7 @@ fn main() {
     let _ = instance_guard;
 }
 
-/// Tall enough to show the whole "Try Dictation" page, floating window preview included.
+/// Tall enough to show the whole first page, with words to confirm on it.
 pub(crate) const MAIN_WINDOW_SIZE: egui::Vec2 = vec2(1180.0, 840.0);
 const MIN_WINDOW_SIZE: egui::Vec2 = vec2(1040.0, 640.0);
 
@@ -721,7 +721,7 @@ impl eframe::App for QingYuEframeApp {
             let showing_editor = if self.state.show_onboarding {
                 self.state.onboarding_step == 1
             } else {
-                matches!(self.state.selected_tab, crate::state::AppTab::Shortcuts | crate::state::AppTab::Sandbox)
+                matches!(self.state.selected_tab, crate::state::AppTab::Shortcuts | crate::state::AppTab::Home)
             };
             if !showing_editor || !self.state.main_window_visible || ctx.input(|i| i.viewport().focused == Some(false)) {
                 self.state.end_hotkey_capture();

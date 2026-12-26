@@ -198,8 +198,8 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1393);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1393);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1381);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1381);
     assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::En, false), "Use window context");
     assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::Ja, false), "現在のウインドウを参照");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
@@ -2998,6 +2998,17 @@ fn settings_from_a_mac_still_protect_windows_password_managers() {
 }
 
 #[test]
+fn chosen_homophones_are_learned_unless_turned_off_since() {
+    let load = |value: serde_json::Value| serde_json::from_value::<AppSettings>(value).unwrap();
+    assert!(AppSettings::default().learn_chosen_homophones);
+    // Every file from before had it as off, because that was the default.
+    let mut settings = load(json!({"autoLearnCorrections": false}));
+    assert!(settings.learn_chosen_homophones);
+    settings.learn_chosen_homophones = false;
+    assert!(!load(serde_json::to_value(&settings).unwrap()).learn_chosen_homophones);
+}
+
+#[test]
 fn keys_pasted_into_an_address_are_not_stored_or_sent() {
     let mut settings = AppSettings::default();
     let before = settings.cloud_config(ASREngineMode::OpenAICompatibleCloud);
@@ -3147,12 +3158,17 @@ fn translation_requests_and_checks_match_the_shared_cases() {
 
 #[test]
 fn every_language_can_be_written_in_every_tone() {
+    // The names below follow the interface language, the request never does.
+    let _guard = I18N_LOCK.write().unwrap();
+    let before = current_interface_language();
+    set_interface_language(InterfaceLanguage::ZhHans);
     for action in DictationAction::all().filter(|a| a.language().is_some() && a.tone().is_some()) {
         let messages = action.language().unwrap().messages("明天三点开会", SceneMode::Chat, &[], &[], action.tone());
         assert_eq!(messages.as_array().unwrap().len(), 6, "{action:?}");
         let text = messages.as_array().unwrap().iter().map(|m| m["content"].as_str().unwrap()).collect::<String>();
         assert!(text.contains(&action.tone().unwrap().title()) && text.contains("明天三点开会") && !text.contains('{'), "{action:?}");
     }
+    set_interface_language(before);
 }
 
 #[test]

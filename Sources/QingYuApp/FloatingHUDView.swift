@@ -205,13 +205,7 @@ struct RecordingCapsuleView: View {
         return String(format: "%d:%02d.%d", mins, secs, tenths)
     }
 
-    private var locationColor: Color {
-        switch location {
-        case .local: return QingYuTheme.success
-        case .cloud: return QingYuTheme.warning
-        case .simulated: return QingYuTheme.inkTertiary
-        }
-    }
+    private var locationColor: Color { location.tint }
 
     var body: some View {
         if QingYuTheme.isPearl {
@@ -339,13 +333,7 @@ struct TranscribingCapsuleView: View {
     var action: DictationAction?
     let onCancel: () -> Void
 
-    private var locationColor: Color {
-        switch location {
-        case .local: return QingYuTheme.success
-        case .cloud: return QingYuTheme.warning
-        case .simulated: return QingYuTheme.inkTertiary
-        }
-    }
+    private var locationColor: Color { location.tint }
 
     var body: some View {
         if QingYuTheme.isPearl {
@@ -441,13 +429,7 @@ struct CompactCandidateHUD: View {
         return session.asrLatencyMs > 0 ? "\(session.asrLatencyMs) ms" : "\(session.polishLatencyMs) ms"
     }
 
-    private var locationColor: Color {
-        switch session.engineLocation {
-        case .local: return QingYuTheme.success
-        case .cloud: return QingYuTheme.warning
-        case .simulated: return QingYuTheme.inkTertiary
-        }
-    }
+    private var locationColor: Color { session.engineLocation.tint }
 
     private func drawers(for alternatives: [CandidateItem]) -> [HUDDrawer] {
         var list: [HUDDrawer] = []
@@ -1136,7 +1118,7 @@ struct CommittedToastCapsule: View {
             HStack(spacing: 6) {
                 Image(systemName: toast.isPasteRequest ? "arrow.up.right" : "checkmark.circle.fill")
                     .font(.qingYu(.caption, weight: .semibold))
-                    .foregroundStyle(toast.isPasteRequest ? QingYuTheme.accent : QingYuTheme.success)
+                    .foregroundStyle(toast.isPasteRequest ? QingYuTheme.accent : QingYuTheme.ready)
                 Text(toast.outcomeTitle)
                     .font(.qingYu(.caption, weight: .medium))
                     .foregroundStyle(QingYuTheme.inkSecondary)
@@ -1235,7 +1217,7 @@ struct CommittedToastCapsule: View {
         .fixedSize()
         .padding(.trailing, 6)
         .padding(.vertical, 4)
-        .compactCapsule(border: toast.isPasteRequest ? QingYuTheme.border : QingYuTheme.successBorder)
+        .compactCapsule(border: toast.isPasteRequest ? QingYuTheme.border : QingYuTheme.readyBorder)
     }
 }
 

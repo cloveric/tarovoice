@@ -2,14 +2,15 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use egui::epaint::{CubicBezierShape, PathShape, QuadraticBezierShape};
 use egui::{pos2, vec2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
-use qingyu_core::{ASREngineMode, EngineLocation, LexiconCategory, SceneMode};
+use qingyu_core::{ASREngineMode, EngineLocation, LexiconCategory};
 
 use crate::theme::with_alpha;
 
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
-    Sandbox,
+    Home,
+    Suggest,
     Lexicon,
     Associations,
     Modes,
@@ -83,6 +84,16 @@ pub enum Icon {
     Blocks,
     Person,
     Quote,
+    Contrast,
+    Grid,
+    Space,
+    Scissors,
+    Eye,
+    Heart,
+    Message,
+    Clipboard,
+    TextCheck,
+    More,
 }
 
 pub fn icon_for_provider(mode: ASREngineMode) -> Icon {
@@ -104,17 +115,6 @@ pub fn icon_for_location(loc: EngineLocation) -> Icon {
         EngineLocation::Local => Icon::Laptop,
         EngineLocation::Cloud => Icon::Cloud,
         EngineLocation::Simulated => Icon::Cpu,
-    }
-}
-
-pub fn icon_for_scene(scene: SceneMode) -> Icon {
-    match scene {
-        SceneMode::Auto => Icon::Sparkles,
-        SceneMode::General => Icon::Sandbox,
-        SceneMode::Chat => Icon::Sandbox,
-        SceneMode::Coding => Icon::Cpu,
-        SceneMode::Email => Icon::ExternalLink,
-        SceneMode::Notes => Icon::AlignLeft,
     }
 }
 
@@ -143,7 +143,12 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     };
 
     match icon {
-        Icon::Sandbox => {
+        Icon::Home => {
+            painter.add(Shape::line(vec![p(0.10, 0.48), p(0.50, 0.14), p(0.90, 0.48)], stroke));
+            painter.add(Shape::line(vec![p(0.22, 0.40), p(0.22, 0.84), p(0.78, 0.84), p(0.78, 0.40)], stroke));
+            painter.add(Shape::line(vec![p(0.41, 0.84), p(0.41, 0.60), p(0.59, 0.60), p(0.59, 0.84)], stroke));
+        }
+        Icon::Suggest => {
             painter.rect_stroke(r(0.12, 0.16, 0.76, 0.56), cr(0.14), stroke, StrokeKind::Inside);
             painter.add(Shape::line(vec![p(0.34, 0.70), p(0.24, 0.86), p(0.48, 0.70)], stroke));
             line((0.36, 0.36), (0.64, 0.36), thin);
@@ -604,6 +609,62 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Person => {
             painter.circle_stroke(p(0.50, 0.34), s * 0.16, stroke);
             paint_arc(painter, p(0.50, 0.86), s * 0.30, -PI, 0.0, stroke, 16);
+        }
+        Icon::Contrast => {
+            painter.circle_stroke(p(0.5, 0.5), s * 0.36, stroke);
+            let half = (0..=16).map(|i| FRAC_PI_2 + PI * i as f32 / 16.0).map(|a| p(0.5 + 0.36 * a.cos(), 0.5 + 0.36 * a.sin())).collect();
+            painter.add(Shape::convex_polygon(half, color, Stroke::NONE));
+        }
+        Icon::Grid => {
+            for (x, y) in [(0.16, 0.16), (0.55, 0.16), (0.16, 0.55), (0.55, 0.55)] {
+                painter.rect_stroke(r(x, y, 0.29, 0.29), cr(0.06), stroke, StrokeKind::Inside);
+            }
+        }
+        Icon::Space => {
+            painter.add(Shape::line(vec![p(0.16, 0.44), p(0.16, 0.66), p(0.84, 0.66), p(0.84, 0.44)], stroke));
+        }
+        Icon::Scissors => {
+            painter.circle_stroke(p(0.26, 0.28), s * 0.11, stroke);
+            painter.circle_stroke(p(0.26, 0.72), s * 0.11, stroke);
+            line((0.35, 0.35), (0.86, 0.74), stroke);
+            line((0.35, 0.65), (0.86, 0.26), stroke);
+        }
+        Icon::Eye => {
+            let lid = |up: f32| (0..=12).map(|i| i as f32 / 12.0).map(|t| p(0.10 + 0.80 * t, 0.50 + up * 0.26 * (PI * t).sin())).collect();
+            painter.add(Shape::line(lid(-1.0), stroke));
+            painter.add(Shape::line(lid(1.0), stroke));
+            painter.circle_stroke(p(0.5, 0.5), s * 0.12, stroke);
+        }
+        Icon::Heart => {
+            let points = (0..28)
+                .map(|i| TAU * i as f32 / 28.0)
+                .map(|a| {
+                    let y = 13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos();
+                    p(0.5 + 0.0235 * 16.0 * a.sin().powi(3), 0.48 - 0.0235 * y)
+                })
+                .collect();
+            painter.add(PathShape::closed_line(points, stroke));
+        }
+        Icon::Message => {
+            painter.rect_stroke(r(0.12, 0.18, 0.76, 0.52), cr(0.14), stroke, StrokeKind::Inside);
+            painter.add(Shape::line(vec![p(0.30, 0.69), p(0.30, 0.86), p(0.48, 0.69)], stroke));
+        }
+        Icon::Clipboard => {
+            painter.rect_stroke(r(0.22, 0.20, 0.56, 0.66), cr(0.08), stroke, StrokeKind::Inside);
+            painter.rect_filled(r(0.36, 0.12, 0.28, 0.16), cr(0.05), color);
+            line((0.35, 0.46), (0.65, 0.46), thin);
+            line((0.35, 0.62), (0.56, 0.62), thin);
+        }
+        Icon::More => {
+            for x in [0.2, 0.5, 0.8] {
+                painter.circle_filled(p(x, 0.5), s * 0.075, color);
+            }
+        }
+        Icon::TextCheck => {
+            line((0.14, 0.28), (0.82, 0.28), stroke);
+            line((0.14, 0.50), (0.52, 0.50), stroke);
+            line((0.14, 0.72), (0.40, 0.72), stroke);
+            painter.add(Shape::line(vec![p(0.54, 0.68), p(0.66, 0.80), p(0.88, 0.52)], stroke));
         }
         Icon::Quote => {
             for x in [0.32, 0.68] {

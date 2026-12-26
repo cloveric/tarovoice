@@ -17,8 +17,8 @@ struct MainWindowView: View {
             ZStack(alignment: .bottom) {
                 Group {
                     switch viewModel.selectedSection {
-                    case .sandbox:
-                        SandboxView(viewModel: viewModel)
+                    case .home:
+                        HomeView(viewModel: viewModel)
                     case .shortcuts:
                         ShortcutsView(viewModel: viewModel)
                     case .lexicon:
@@ -157,7 +157,7 @@ struct MainWindowView: View {
 
             footerRow {
                 statusDot(viewModel.settings.aiPolishEnabled
-                          ? ((!viewModel.isRewriteConfiguredCached() || viewModel.lastPolishFailed) ? QingYuTheme.warning : QingYuTheme.success)
+                          ? ((!viewModel.isRewriteConfiguredCached() || viewModel.lastPolishFailed) ? QingYuTheme.warning : QingYuTheme.ready)
                           : QingYuTheme.inkTertiary.opacity(0.45))
             } text: {
                 Button { viewModel.openRewriteSettings() } label: {
@@ -177,7 +177,7 @@ struct MainWindowView: View {
             }
 
             footerRow {
-                statusDot(viewModel.engineHealth.isHealthy ? QingYuTheme.success : QingYuTheme.warning)
+                statusDot(viewModel.engineHealth.isHealthy ? QingYuTheme.ready : QingYuTheme.warning)
             } text: {
                 footerText(viewModel.currentASRTitle, note: viewModel.engineHealth.title)
             } control: {
@@ -274,10 +274,10 @@ struct MainWindowView: View {
                 rightText = viewModel.checkingForUpdates ? uiText("检查中…") : uiText("检查更新")
             }
         }
-        let dotColor = isReady ? QingYuTheme.success : QingYuTheme.accent
-        let fillColor = isReady ? QingYuTheme.successSoft : (highlight ? QingYuTheme.accentSoft : Color.clear)
-        let borderColor = isReady ? QingYuTheme.successBorder : (highlight ? QingYuTheme.accentBorder : Color.clear)
-        let rightColor = isReady ? QingYuTheme.success : (highlight ? QingYuTheme.accent : QingYuTheme.inkTertiary)
+        let dotColor = isReady ? QingYuTheme.ready : QingYuTheme.accent
+        let fillColor = isReady ? QingYuTheme.readySoft : (highlight ? QingYuTheme.accentSoft : Color.clear)
+        let borderColor = isReady ? QingYuTheme.readyBorder : (highlight ? QingYuTheme.accentBorder : Color.clear)
+        let rightColor = isReady ? QingYuTheme.ready : (highlight ? QingYuTheme.accent : QingYuTheme.inkTertiary)
         return Button {
             if highlight {
                 viewModel.showUpdateSheet = true
@@ -321,13 +321,6 @@ struct MainWindowView: View {
                     .frame(width: 23)
                 Text(section.title).font(.qingYu(.body, weight: selected ? .semibold : .medium))
                 Spacer(minLength: 2)
-                if let count = badgeCount(for: section) {
-                    Text("\(count)").font(.qingYu(.caption, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(QingYuTheme.inkSecondary)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(selected ? QingYuTheme.accentSoft : QingYuTheme.surface.opacity(0.76), in: Capsule())
-                }
             }
             .foregroundStyle(selected ? (QingYuTheme.isPearl ? QingYuTheme.ink : QingYuTheme.accent) : QingYuTheme.inkSecondary)
             .padding(.horizontal, 12)
@@ -347,12 +340,5 @@ struct MainWindowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func badgeCount(for section: NavSection) -> Int? {
-        switch section {
-        case .history: return viewModel.history.isEmpty ? nil : viewModel.history.count
-        default: return nil
-        }
     }
 }

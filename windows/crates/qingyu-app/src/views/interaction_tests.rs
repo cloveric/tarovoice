@@ -142,6 +142,14 @@ impl Page {
         self.click_at(pos);
     }
 
+    /// Opens the menu behind a key and picks a line of it.
+    #[track_caller]
+    fn pick(&mut self, key: &str, item: &str) {
+        self.click(key);
+        let pos = self.find(item).last().unwrap_or_else(|| panic!("{item} is not behind {key}")).center();
+        self.click_at(pos);
+    }
+
     /// Entry in the list of services, left of the details.
     #[track_caller]
     fn click_rail(&mut self, text: &str) {
@@ -241,7 +249,7 @@ fn cancel_key_editor_is_independent_and_can_restore_escape() {
     let mut page = Page::open(AppTab::Shortcuts);
     let original = page.stored().hotkey_title();
     let key = CustomHotkey { key: 75, modifiers: 5, hold: false };
-    page.click("更改按键");
+    page.pick("Esc", "更改按键…");
     assert!(page.state.capturing_cancel_key);
     page.state.hotkey_draft = Some(CustomHotkey { key: 32, modifiers: 2, hold: false });
     page.frame(vec![]);
@@ -252,10 +260,10 @@ fn cancel_key_editor_is_independent_and_can_restore_escape() {
     page.click("保存");
     assert_eq!(page.stored().active_cancel_hotkey(), key);
     assert!(page.shows("Ctrl+Shift+K"));
-    page.click("更改按键");
+    page.pick("Ctrl+Shift+K", "更改按键…");
     page.click("取消");
     assert_eq!(page.stored().active_cancel_hotkey(), key);
-    page.click("恢复 Esc");
+    page.pick("Ctrl+Shift+K", "恢复 Esc");
     assert!(page.shows("Esc"));
     assert_eq!(page.stored().active_cancel_hotkey(), CustomHotkey::ESCAPE);
     assert_eq!(page.stored().hotkey_title(), original);
@@ -286,7 +294,7 @@ fn feature_shortcuts_are_recorded_added_changed_and_removed() {
     page.click("保存");
     assert_eq!(page.stored().active_dictation_shortcuts(), [(Translate(English), key(49))]);
     assert_eq!(page.stored().hotkey_title(), trigger, "the dictation key stays");
-    assert!(page.shows("AI 润色服务还没有配置好，这些快捷键暂时用不了。"));
+    assert!(page.shows("还没有配置 AI 润色，这些键暂时用不了"));
 
     // One more. It cannot take a key that is in use, and is only listed once it has its own.
     page.click("添加翻译或风格");
@@ -306,8 +314,8 @@ fn feature_shortcuts_are_recorded_added_changed_and_removed() {
     // Another language for the same key, then held to talk.
     page.click("English");
     page.click("日本語");
-    let hold = on_row(&page, "日本語", "按住说话");
-    page.click_at(hold);
+    let title = |k: CustomHotkey| k.title();
+    page.pick(&title(key(49)), "按住说话");
     assert_eq!(page.stored().hotkey_for(Translate(Japanese)), Some(CustomHotkey { hold: true, ..key(49) }));
 
     let link = page.rect("去设置"); // Its box starts where the line does.
@@ -315,8 +323,8 @@ fn feature_shortcuts_are_recorded_added_changed_and_removed() {
     assert_eq!(page.state.selected_tab, AppTab::Engines);
     page.state.selected_tab = AppTab::Shortcuts;
     page.frame(vec![]);
-    page.click("清除");
-    page.click("删除");
+    page.pick(&title(key(49)), "清除");
+    page.pick(&title(key(50)), "删除");
     assert_eq!(page.stored().dictation_shortcuts.iter().map(|s| (s.action, s.hotkey)).collect::<Vec<_>>(),
                [(Translate(Japanese), None), (Style(Warm), None), (TranslateInStyle(English, Warm), None)]);
 }
@@ -324,7 +332,7 @@ fn feature_shortcuts_are_recorded_added_changed_and_removed() {
 #[test]
 fn quick_panel_sets_the_language_and_the_tone_separately() {
     use qingyu_core::{DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::Warm, TranslationLanguage::{self, *}};
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     page.state.settings.select_rewrite_preset("custom");
     let mut config = page.state.settings.rewrite_config(Some("custom"));
     (config.endpoint, config.model) = ("http://127.0.0.1:9/v1/chat/completions".into(), "test".into());
@@ -381,7 +389,8 @@ fn one_shortcut_can_translate_in_a_style() {
     page.click("保存");
     assert_eq!(page.stored().active_dictation_shortcuts(), [(TranslateInStyle(English, Warm), key(49))]);
 
-    // The language and the style each have their own list.
+    // The language and the style each have their own list. Without a polish service a note now stands above them.
+    let row = page.rect("翻译＋风格").center().y;
     click(&mut page, row, "English");
     page.click("日本語");
     assert_eq!(page.stored().hotkey_for(TranslateInStyle(Japanese, Warm)), Some(key(49)));
@@ -409,7 +418,7 @@ fn one_shortcut_can_translate_in_a_style() {
 #[test]
 fn a_translation_key_can_be_recorded_on_the_first_page() {
     use qingyu_core::{CustomHotkey, DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::Warm, TranslationLanguage::*};
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     let key = CustomHotkey { key: 49, modifiers: 2, hold: false };
     page.click("录制快捷键");
     assert_eq!(page.state.capturing_action, Some(Translate(English)));
@@ -417,15 +426,16 @@ fn a_translation_key_can_be_recorded_on_the_first_page() {
     page.frame(vec![]);
     page.click("保存");
     assert_eq!(page.stored().active_dictation_shortcuts(), [(Translate(English), key)]);
-    page.click("更多");
+    let title = page.rect(&key.title()); // Its chevron, the gap, and half of the arrow after it.
+    page.click_at(pos2(title.right() + 32.0 + 10.0 + 10.0, title.center().y));
     assert_eq!(page.state.selected_tab, AppTab::Shortcuts);
 
     // It shows the key that does both when that is the one in use.
     page.state.remove_shortcut(Translate(English));
     page.state.select_action_key(TranslateInStyle(English, Warm), key);
-    page.state.selected_tab = AppTab::Sandbox;
+    page.state.selected_tab = AppTab::Home;
     page.frame(vec![]);
-    assert!(page.shows("温暖亲和") && page.shows("更改按键"));
+    assert!(page.shows("温暖亲和") && page.shows(&key.title()));
 }
 
 #[test]
@@ -433,7 +443,8 @@ fn custom_shortcut_can_be_saved_cancelled_and_reselected() {
     use qingyu_core::{CustomHotkey, HotkeyTriggerMode};
     let mut page = Page::open(AppTab::Shortcuts);
     let mut k = CustomHotkey { key: 75, modifiers: 5, hold: false };
-    page.click("录制快捷键");
+    let first = page.stored().hotkey_title();
+    page.pick(&first, "录制快捷键…");
     assert!(page.state.capturing_hotkey);
     page.state.hotkey_draft = Some(k);
     page.frame(vec![]);
@@ -442,13 +453,15 @@ fn custom_shortcut_can_be_saved_cancelled_and_reselected() {
     k.hold = true;
     assert_eq!(page.stored().active_hotkey(), Some(k));
     assert_eq!(page.stored().hotkey_mode, HotkeyTriggerMode::PushToTalk);
-    page.click("右 Ctrl × 2");
+    page.pick("Ctrl+Shift+K", "右 Ctrl × 2");
     assert_eq!(page.stored().active_hotkey(), None);
-    page.click("录制快捷键");
+    page.pick("右 Ctrl × 2", "录制快捷键…");
     page.click("取消");
-    page.click("Ctrl+Shift+K");
+    page.pick("右 Ctrl × 2", "Ctrl+Shift+K");
     assert_eq!(page.stored().active_hotkey(), Some(k));
     assert_eq!(page.stored().hotkey_title(), "Ctrl+Shift+K");
+    page.pick("Ctrl+Shift+K", "按键切换");
+    assert_eq!(page.stored().active_hotkey(), Some(CustomHotkey { hold: false, ..k }));
 }
 
 #[test]
@@ -456,7 +469,8 @@ fn right_ctrl_and_terminal_paste_are_independent_settings() {
     use qingyu_core::{HotkeyPreset, HotkeyTriggerMode, TerminalPaste};
     let mut page = Page::open(AppTab::Shortcuts);
     assert_eq!(page.stored().terminal_paste, TerminalPaste::CtrlV);
-    page.click("右 Ctrl × 2");
+    let first = page.stored().hotkey_title();
+    page.pick(&first, "右 Ctrl × 2");
     assert_eq!(page.stored().hotkey_preset, HotkeyPreset::RightControlDoubleTap);
     assert_eq!(page.stored().hotkey_mode, HotkeyTriggerMode::Toggle);
     for shortcut in [TerminalPaste::ShiftInsert, TerminalPaste::CtrlShiftV, TerminalPaste::CtrlV] {
@@ -734,19 +748,41 @@ fn clearing_history_asks_first() {
     let mut page = Page::open(AppTab::History);
     let count = page.state.history.len();
     assert!(count > 0);
-    page.click("清空历史");
+    // Left of the window buttons.
+    let bin = pos2(SCREEN.x - 3.0 * 46.0 - 10.0 - 16.0, page.rect("历史记录").center().y);
+    page.click_at(bin);
     assert_eq!(page.state.history.len(), count);
     page.click("取消");
-    assert!(page.shows("清空历史"));
-    page.click("清空历史");
+    assert!(!page.shows("确认清空") && page.shows("搜索内容或应用"));
+    page.click_at(bin);
     assert_eq!(page.state.history.len(), count);
     page.click("确认清空");
     assert!(page.state.history.is_empty());
 }
 
 #[test]
+fn a_history_line_opens_to_show_how_it_came_about() {
+    let mut page = Page::open(AppTab::History);
+    page.state.history[1].raw_text = "嗯，原来是这样说的。".into();
+    page.state.store.lock().unwrap().history = page.state.history.clone();
+    page.frame(Vec::new());
+    let (first, second) = (page.state.history[0].clone(), page.state.history[1].clone());
+    assert!(page.shows("今天") && !page.shows("原文：嗯，原来是这样说的。"));
+    page.click(second.display_text());
+    assert_eq!(page.state.history_open, Some(second.id));
+    assert!(page.shows("原文：嗯，原来是这样说的。"));
+    page.click(second.display_text());
+    assert_eq!(page.state.history_open, None);
+
+    let line = page.rect(first.display_text()).center().y;
+    page.click_at(pos2(SCREEN.x - 24.0 - 16.0 - 136.0 - 14.0 - 14.0, line));
+    assert!(!page.state.history.iter().any(|h| h.id == first.id), "only the line it was clicked on goes away");
+    assert!(page.state.history.iter().any(|h| h.id == second.id));
+}
+
+#[test]
 fn quick_engine_panel_lands_on_the_speech_page() {
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     page.state.engines_ui.page = EnginesPage::Polish;
     page.state.engines_ui.viewed_asr = Some(ASREngineMode::Groq);
     page.state.engines_ui.model_picker_open = false;
@@ -808,7 +844,7 @@ fn dictionary_row_controls_work() {
     page.state.lexicon_search = "api".into();
     page.frame(Vec::new());
     page.frame(Vec::new());
-    assert!(page.shows("API") && page.shows("技术开发") && !page.shows("行为联想"));
+    assert!(page.shows("API") && page.shows("技术开发") && !page.shows("联想与短语"));
 }
 
 #[test]
@@ -835,6 +871,16 @@ fn the_arrow_keys_walk_through_what_is_unfolded() {
     assert!(seen.iter().all(|id| products.contains(id)));
     page.frame(key(egui::Key::Enter));
     assert_eq!(page.state.lexicon_editor.as_ref().and_then(|m| m.editing_id), seen.last().copied());
+}
+
+#[test]
+fn ctrl_f_works_when_ctrl_is_up_again_by_the_end_of_the_frame() {
+    let mut page = Page::open(AppTab::Lexicon);
+    let ctrl = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+    let key = |pressed| Event::Key { key: egui::Key::F, physical_key: None, pressed, repeat: false, modifiers: ctrl };
+    page.frame(vec![key(true), key(false)]);
+    page.frame(vec![Event::Text("api".into())]);
+    assert_eq!(page.state.lexicon_search, "api");
 }
 
 #[test]
@@ -973,7 +1019,8 @@ fn reopening_a_known_name_repairs_shadowing_fragments_and_can_be_undone() {
     page.state.store.lock().unwrap().append_history(record);
     page.state.sync_from_store();
     page.frame(Vec::new());
-    page.click("修订");
+    let line = page.rect("发给方任哲。").center().y;
+    page.click_at(pos2(SCREEN.x - 24.0 - 16.0 - 136.0 - 14.0 - 28.0 * 2.0 + 14.0, line));
     page.frame(Vec::new());
     page.click("记入词库");
     assert_eq!(page.state.entries, &legacy[2..]);
@@ -991,7 +1038,10 @@ fn editing_history_teaches_a_phrase_and_undo_preserves_revision() {
     page.state.store.lock().unwrap().append_history(record);
     page.state.sync_from_store();
     page.frame(Vec::new());
-    page.click("修订");
+    // Only there while the pointer is on the row: copy, revise, delete.
+    let line = page.rect("用 HY 做时机测试。").center().y;
+    let tool = |i: f32| pos2(SCREEN.x - 24.0 - 16.0 - 136.0 - 14.0 - 28.0 * (3.0 - i) + 14.0, line);
+    page.click_at(tool(1.0));
     page.state.history_draft.as_mut().unwrap().1 = "用 AGY 做实机测试。".into();
     page.frame(Vec::new());
     page.frame(Vec::new());
@@ -1096,7 +1146,7 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
         ("模糊音匹配", |s| s.enable_fuzzy_pinyin),
         ("中文联想与续写", |s| s.enable_associations),
         ("同音纠错建议", |s| s.enable_homophone_hints),
-        ("选过的同音建议记进词库", |s| s.auto_learn_corrections),
+        ("选过的同音建议记进词库", |s| s.learn_chosen_homophones),
     ];
     for (title, on) in switches {
         let before = page.stored();
@@ -1118,9 +1168,9 @@ fn a_pearl_can_be_chosen() {
     let mut page = Page::open_in(AppTab::Theme, AppPalette::Pearl);
     page.click("海");
     assert_eq!((page.stored().palette, page.stored().pearl), (AppPalette::Pearl, PearlColour::Sea));
-    page.click("一条里有颗珠");
+    page.click("长条小球");
     assert_eq!(page.stored().recording_look, RecordingLook::Bar);
-    page.click("只有一颗珠");
+    page.click("大球");
     assert_eq!(page.stored().recording_look, RecordingLook::Ball);
     page.click("墨晶");
     assert_eq!(page.stored().pearl, PearlColour::Smoke);
@@ -1132,11 +1182,11 @@ fn a_finished_dictation_says_nothing_unless_asked_to() {
     use crate::state::{CommittedToast, HUDMode};
     let mut page = Page::open(AppTab::Shortcuts);
     page.state.is_floating_panel_visible = true;
-    let toast = |page: &mut Page, late: Option<&str>| {
+    let toast = |page: &mut Page, on_home: bool, late: Option<&str>| {
         page.state.hud_mode = HUDMode::Committed(CommittedToast {
             text: "好的。".into(),
             raw_text: "好的。".into(),
-            inserted_into_sandbox: false,
+            inserted_into_sandbox: on_home,
             outcome_title: String::new(),
             outcome_note: String::new(),
             is_clipboard_fallback: false,
@@ -1150,16 +1200,17 @@ fn a_finished_dictation_says_nothing_unless_asked_to() {
         });
         (page.state.is_quietly_done(), page.state.shows_live_hud())
     };
-    assert_eq!(toast(&mut page, None), (true, false));
-    assert_eq!(toast(&mut page, Some("好的，收到。")), (false, true), "a better version is something to choose");
+    assert_eq!(toast(&mut page, false, None), (true, false));
+    assert_eq!(toast(&mut page, true, None), (true, false));
+    assert_eq!(toast(&mut page, false, Some("好的，收到。")), (false, true), "a better version is something to choose");
     page.state.settings.show_paste_notice = true;
-    assert_eq!(toast(&mut page, None), (false, true));
+    assert_eq!(toast(&mut page, false, None), (false, true));
 }
 
 #[test]
 fn the_ball_on_the_first_page_is_the_button() {
     use crate::state::HUDMode;
-    let mut page = Page::open_in(AppTab::Sandbox, AppPalette::Pearl);
+    let mut page = Page::open_in(AppTab::Home, AppPalette::Pearl);
     // Without a service for the translation it stops before the microphone is opened.
     page.state.settings.dictation_translation = Some(qingyu_core::TranslationLanguage::English);
     page.state.hud_mode = HUDMode::Hidden;

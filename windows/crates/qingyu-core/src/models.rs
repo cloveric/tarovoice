@@ -1845,8 +1845,8 @@ impl RecordingLook {
 
     pub fn title(self) -> String {
         ui_text(match self {
-            Self::Bar => "一条里有颗珠",
-            Self::Ball => "只有一颗珠",
+            Self::Bar => "长条小球",
+            Self::Ball => "大球",
         })
     }
 }
@@ -1882,8 +1882,8 @@ impl PunctuationStyle {
     pub fn summary(self) -> String {
         match self {
             Self::Standard => ui_text("正常中文全角标点；聊天场景单句仍省略末尾句号。"),
-            Self::Spaced => ui_text("逗号与句号改为空格，保留问号和感叹号（保护小数点、版本号与网址）。"),
-            Self::Minimal => ui_text("逗号、句号、问号、感叹号统一留空（仍保护小数点、版本号与网址）。"),
+            Self::Spaced => ui_text("逗号句号换成空格，问号感叹号照旧"),
+            Self::Minimal => ui_text("逗号、句号、问号、感叹号都换成空格"),
         }
     }
 }
@@ -2022,7 +2022,8 @@ pub struct AppSettings {
     pub enable_fuzzy_pinyin: bool,
     pub enable_associations: bool,
     pub max_associations: usize,
-    pub auto_learn_corrections: bool,
+    /// On since 0.11. It has a new name because every settings file had saved it as off, chosen or not.
+    pub learn_chosen_homophones: bool,
     /// Watch the text we just typed for a short while and remember the words the owner replaces.
     pub learn_from_edits: bool,
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
@@ -2109,7 +2110,7 @@ impl Default for AppSettings {
             enable_fuzzy_pinyin: true,
             enable_associations: true,
             max_associations: 5,
-            auto_learn_corrections: false,
+            learn_chosen_homophones: true,
             learn_from_edits: true,
             fix_sound_alikes: true,
             use_window_context: false,
@@ -2697,8 +2698,8 @@ impl<'de> Deserialize<'de> for AppSettings {
         if let Some(x) = decode_field::<usize>(obj, "maxAssociations") {
             s.max_associations = x.min(20);
         }
-        if let Some(x) = decode_field(obj, "autoLearnCorrections") {
-            s.auto_learn_corrections = x;
+        if let Some(x) = decode_field(obj, "learnChosenHomophones") {
+            s.learn_chosen_homophones = x;
         }
         if let Some(x) = decode_field(obj, "learnFromEdits") {
             s.learn_from_edits = x;

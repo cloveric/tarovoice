@@ -289,10 +289,10 @@ pub fn render_local_setup(ui: &mut Ui, theme: &Theme, state: &mut AppState, comp
         if let Some(st) = local_state.filter(|_| !quiet) {
             match st {
                 LocalServiceState::Shared => {
-                    pill_tag(ui, theme, &state.engine_health.title, theme.success, theme.success_soft, Color32::TRANSPARENT, Some(Icon::CheckCircle));
+                    pill_tag(ui, theme, &state.engine_health.title, theme.ready(), theme.ready_soft(), Color32::TRANSPARENT, Some(Icon::CheckCircle));
                 }
                 LocalServiceState::Resident => {
-                    pill_tag(ui, theme, &ui_text("清语常驻中"), theme.success, theme.success_soft, Color32::TRANSPARENT, Some(Icon::CheckCircle));
+                    pill_tag(ui, theme, &ui_text("清语常驻中"), theme.ready(), theme.ready_soft(), Color32::TRANSPARENT, Some(Icon::CheckCircle));
                 }
                 LocalServiceState::ResidentWithConflict => {
                     pill_tag(ui, theme, &ui_text("常驻可用 · 8412 冲突"), theme.warning, theme.warning_soft, Color32::TRANSPARENT, Some(Icon::AlertTriangle));
@@ -328,7 +328,7 @@ pub fn render_local_setup(ui: &mut Ui, theme: &Theme, state: &mut AppState, comp
                         .color(if warning {
                             theme.warning
                         } else if ready && !quiet {
-                            theme.success
+                            theme.ready()
                         } else {
                             theme.ink_secondary
                         }),

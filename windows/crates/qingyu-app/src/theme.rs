@@ -1,5 +1,5 @@
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Visuals};
-use qingyu_core::{AppPalette, PearlColour, RecordingLook};
+use qingyu_core::{AppPalette, EngineLocation, PearlColour, RecordingLook};
 
 pub const FONT_BOLD: &str = "qingyu_bold";
 
@@ -374,6 +374,36 @@ impl Theme {
     pub fn mark(&self) -> Color32 {
         // 墨晶 alone would vanish on its own dark ground.
         if self.is_pearl() && !(self.dark && self.pearl == PearlColour::Smoke) { hex(pearl_ink(self.pearl).mark) } else { self.accent }
+    }
+
+    /// Everything is fine. Under the pearl that is its own colour, so only what needs attention stands out.
+    pub fn ready(&self) -> Color32 {
+        if self.is_pearl() { self.accent } else { self.success }
+    }
+
+    pub fn ready_soft(&self) -> Color32 {
+        if self.is_pearl() { self.accent_soft } else { self.success_soft }
+    }
+
+    pub fn ready_border(&self) -> Color32 {
+        if self.is_pearl() { self.accent_border } else { self.success_border }
+    }
+
+    /// The symbol and the word tell where speech goes. Under the pearl both places have its colour.
+    pub fn place(&self, location: EngineLocation) -> Color32 {
+        match location {
+            EngineLocation::Local => self.ready(),
+            EngineLocation::Cloud => if self.is_pearl() { self.accent } else { self.warning },
+            EngineLocation::Simulated => self.ink_tertiary,
+        }
+    }
+
+    pub fn place_soft(&self, location: EngineLocation) -> Color32 {
+        match location {
+            EngineLocation::Local => self.ready_soft(),
+            EngineLocation::Cloud => if self.is_pearl() { self.accent_soft } else { self.warning_soft },
+            EngineLocation::Simulated => self.surface_subtle,
+        }
     }
 
     /// Four colours of a lit key, from the upper left to the lower right.

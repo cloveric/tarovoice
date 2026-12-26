@@ -130,7 +130,7 @@ pub fn render_onboarding_modal(ctx: &egui::Context, theme: &Theme, state: &mut A
                     let skip = ui
                         .add(
                             egui::Label::new(
-                                RichText::new(ui_text("跳过，先去试写区"))
+                                RichText::new(ui_text("跳过"))
                                     .font(theme.font(TypeScale::Action))
                                     .color(theme.ink_secondary),
                             )
@@ -222,7 +222,7 @@ fn step_pill(ui: &mut Ui, theme: &Theme, index: usize, title: &str, ready: bool,
                 p.circle_filled(cr.center(), 13.0, theme.surface_subtle);
             }
             if done {
-                paint_icon(p, Rect::from_center_size(cr.center(), vec2(13.0, 13.0)), Icon::Check, theme.success);
+                paint_icon(p, Rect::from_center_size(cr.center(), vec2(13.0, 13.0)), Icon::Check, theme.ready());
             } else {
                 p.text(
                     cr.center(),
@@ -653,13 +653,13 @@ fn permission_row(
                 ui.painter().rect_filled(
                     ir,
                     CornerRadius::same(9),
-                    if granted { theme.success_soft } else { theme.surface_subtle },
+                    if granted { theme.ready_soft() } else { theme.surface_subtle },
                 );
                 paint_icon(
                     ui.painter(),
                     Rect::from_center_size(ir.center(), vec2(17.0, 17.0)),
                     icon,
-                    if granted { theme.success } else { theme.ink_secondary },
+                    if granted { theme.ready() } else { theme.ink_secondary },
                 );
                 let text_w = (width - 200.0).max(200.0);
                 ui.vertical(|ui| {
@@ -673,8 +673,8 @@ fn permission_row(
                             ui,
                             theme,
                             &ui_text("已允许"),
-                            theme.success,
-                            theme.success_soft,
+                            theme.ready(),
+                            theme.ready_soft(),
                             Color32::TRANSPARENT,
                             Some(Icon::CheckCircle),
                         );
@@ -699,7 +699,7 @@ fn render_step_ready(ui: &mut Ui, theme: &Theme, state: &AppState) {
             RichText::new(ui_text(if state.is_provider_quick_ready(active) {
                 "引擎配置就绪"
             } else {
-                "可先体验试写区"
+                "识别引擎还没就绪"
             }))
             .font(theme.font_bold(TypeScale::Heading))
             .color(theme.ink),

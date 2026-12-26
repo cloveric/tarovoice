@@ -30,13 +30,13 @@ cd tarovoice
 # 2. 启动应用（数据独立存于 ./data，不污染其他目录）
 ./scripts/run.sh
 
-# 3.（可选）打包成可直接拖拽安装的 DMG（dist/QingYu-v0.10.5-arm64.dmg）
-./scripts/build-dmg.sh 0.10.5
+# 3.（可选）打包成可直接拖拽安装的 DMG（dist/QingYu-v0.11.0-arm64.dmg）
+./scripts/build-dmg.sh 0.11.0
 
 # 4.（可选，维护者发布）使用本机 Apple Developer ID 签名并公证
 # SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
 # NOTARY_PROFILE="your-notarytool-profile" \
-#   ./scripts/build-dmg.sh 0.10.5
+#   ./scripts/build-dmg.sh 0.11.0
 ```
 
 ---

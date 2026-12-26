@@ -11,8 +11,8 @@ private extension LexiconEntry {
     }
 }
 
-/// How it learns and predicts, all in the open, and under it the words: one folded line for each kind, with a few of its
-/// words to recognize it by. A search goes through all of them.
+/// How it learns and predicts, all in the open, and under it the words: one folded line for each kind.
+/// A search goes through all of them.
 struct LexiconView: View {
     private enum Fold: Hashable { case words(LexiconCategory), rules }
 
@@ -27,6 +27,7 @@ struct LexiconView: View {
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
 
+    private static let wordsID = "words"
     /// The owner's own words first.
     private static let kinds: [LexiconCategory] = [.custom] + LexiconCategory.allCases.filter { $0 != .custom }
 
@@ -53,20 +54,14 @@ struct LexiconView: View {
         let conflicts = viewModel.store.conflictEntryIDs()
         VStack(spacing: 0) {
             titleBar
-            searchField.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 10)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        if isSearching {
-                            if showConflictsOnly { conflictBanner }
-                            results(conflicts)
-                        } else {
-                            part(uiText("行为联想"))
-                            LearningCard(viewModel: viewModel)
-                            part(uiText("词库")).padding(.top, 6)
-                            conflictBanner
-                            words(conflicts)
-                        }
+                        PartTitle(uiText("行为联想"))
+                        LearningCard(viewModel: viewModel)
+                        PartTitle(uiText("词库")) { searchField }.padding(.top, 6).id(Self.wordsID)
+                        conflictBanner
+                        if isSearching { results(conflicts) } else { words(conflicts) }
                         if !visibleEntries.isEmpty {
                             Text(uiText("指向或选中一行，可置顶、编辑、删除 · ↑↓ 选择 · 回车编辑 · ⌘N 新建 · ⌘Z 撤销"))
                                 .font(.qingYu(.caption))
@@ -74,8 +69,9 @@ struct LexiconView: View {
                                 .padding(.horizontal, 16)
                         }
                     }
-                    .pageMargins(top: 6)
+                    .pageMargins(top: 12)
                 }
+                .onChange(of: isSearching) { _, now in if now { proxy.scrollTo(Self.wordsID, anchor: .top) } }
                 .focusable()
                 .focused($listFocused)
                 // The selected row shows where the keys go. The system ring would frame the whole list.
@@ -171,34 +167,11 @@ struct LexiconView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(QingYuTheme.inkTertiary)
-            TextField(uiText("搜索词条、拼音、首字母或别名  ⌘F"), text: $searchText)
-                .textFieldStyle(.plain)
-                .font(.qingYu(.body))
-                .focused($searchFocused)
-                .onSubmit {
-                    viewModel.selectedLexiconID = visibleEntries.first?.id
-                    listFocused = true
-                }
-                .accessibilityLabel(uiText("搜索词库词条"))
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Label(uiText("清除"), systemImage: "xmark.circle.fill")
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(QingYuTheme.inkTertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(uiText("清除搜索词"))
-            }
+        SearchField(prompt: uiText("搜索词条、拼音、首字母或别名  ⌘F"), name: uiText("搜索词库词条"), text: $searchText, focus: $searchFocused) {
+            viewModel.selectedLexiconID = visibleEntries.first?.id
+            listFocused = true
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(searchFocused ? QingYuTheme.accent : QingYuTheme.border, lineWidth: 1))
+        .frame(width: 330)
         .background {
             // Hidden shortcut helper for ⌘F
             Button("") { searchFocused = true }
@@ -252,15 +225,14 @@ struct LexiconView: View {
                     let entries = viewModel.store.searchEntries(query: "", category: kind)
                     let isOpen = open.contains(.words(kind))
                     if kind != firstKind { SettingRowDivider() }
-                    FoldRow(kind.title, icon: kind.symbolName, count: entries.count, sample: entries.prefix(8).map(\.term), isOpen: isOpen) { toggle(.words(kind)) }
+                    FoldRow(kind.title, icon: kind.symbolName, count: entries.count, isOpen: isOpen) { toggle(.words(kind)) }
                     if isOpen {
                         ForEach(entries) { lexiconRow($0, hasConflict: conflicts.contains($0.id)).id($0.id) }
                         Color.clear.frame(height: 8)
                     }
                 }
                 if firstKind != nil { SettingRowDivider() }
-                FoldRow(uiText("联想与短语"), icon: "sparkles.rectangle.stack", count: rules.count,
-                        sample: Array(rules.map(\.trigger).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(6)), isOpen: open.contains(.rules)) { toggle(.rules) }
+                FoldRow(uiText("联想与短语"), icon: "sparkles.rectangle.stack", count: rules.count, isOpen: open.contains(.rules)) { toggle(.rules) }
                 if open.contains(.rules) {
                     PredictionTrial(viewModel: viewModel).padding(.leading, FoldRow.inset).padding(.trailing, 16).padding(.bottom, 8)
                     NewRuleRow { viewModel.saveAssociation($0) }
@@ -269,12 +241,6 @@ struct LexiconView: View {
                 }
             }
         }
-    }
-
-    private func part(_ title: String) -> some View {
-        Text(title).font(.qingYu(.section, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
-            .padding(.leading, 2).padding(.bottom, -4)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private var firstKind: LexiconCategory? { Self.kinds.first { kind in viewModel.entries.contains { $0.category == kind } } }

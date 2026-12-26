@@ -5,7 +5,7 @@ import Combine
 import QingYuCore
 
 enum NavSection: String, CaseIterable, Identifiable {
-    case sandbox
+    case home
     case shortcuts
     case lexicon
     case modes
@@ -18,7 +18,7 @@ enum NavSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sandbox: return uiText("试写与浮窗")
+        case .home: return uiText("首页")
         case .shortcuts: return uiText("快捷键与翻译")
         case .lexicon: return uiText("行为联想及词库")
         case .modes: return uiText("场景与排版")
@@ -31,7 +31,7 @@ enum NavSection: String, CaseIterable, Identifiable {
 
     var symbolName: String {
         switch self {
-        case .sandbox: return "character.bubble"
+        case .home: return "house"
         case .shortcuts: return "keyboard"
         case .lexicon: return "books.vertical"
         case .modes: return "slider.horizontal.3"
@@ -181,14 +181,6 @@ struct LexiconUndoItem: Identifiable {
     var after: (entries: [LexiconEntry], learned: [LearnedCorrection], rules: [AssociationRule])?
 }
 
-struct DemoSample: Identifiable {
-    let id: String
-    let title: String
-    let tag: String
-    let scene: SceneMode
-    let rawText: String
-}
-
 enum EnginesPage: String, CaseIterable, Identifiable {
     case speech, polish
     var id: String { rawValue }
@@ -249,11 +241,9 @@ final class AppViewModel: ObservableObject {
 
     func selectLanguage(_ selection: InterfaceLanguage, defaults: UserDefaults = .standard) {
         guard selection != interfaceLanguage else { return }
-        let usesDefaultName = sandboxTargetAppName == uiText("沙盒试写区")
         selection.activate()
         interfaceLanguage = selection
         defaults.set(selection.rawValue, forKey: InterfaceLanguage.preference)
-        if usesDefaultName { sandboxTargetAppName = uiText("沙盒试写区") }
         statusBanner = nil
         agentMessage = nil
         engineHealth = .unknown
@@ -267,7 +257,7 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    @Published var selectedSection: NavSection = .sandbox
+    @Published var selectedSection: NavSection = .home
     @Published var entries: [LexiconEntry] = []
     @Published var associations: [AssociationRule] = []
     @Published var history: [HistoryRecord] = []
@@ -287,12 +277,9 @@ final class AppViewModel: ObservableObject {
     var reopenMainWindow: (() -> Void)?
     @Published private(set) var launcher: LauncherState = .closed
 
-    // Sandbox playground state (zero system permissions needed)
-    @Published var sandboxText: String = ""
-    @Published var sandboxRawInput: String = "嗯，那个，我们今天把 Mac 上的 Typeless 替代原型跑通。不对，是先用 Quin三 A S R 测一下延迟，然后再接 A P I 做口语润色，顺便支持一下 Git Hub。"
-    @Published var sandboxScene: SceneMode = .general
-    @Published var sandboxTargetAppName: String = uiText("沙盒试写区")
-    @Published var sandboxLiveAssociations: [AssociationItem] = []
+    /// What was said on the first page. It goes nowhere else.
+    @Published var homeText: String = ""
+    var homeName: String { uiText("清语首页") }
 
     @Published var statusBanner: String?
     @Published var candidateWarning: String?
@@ -361,14 +348,13 @@ final class AppViewModel: ObservableObject {
     private var previewTask: Task<Void, Never>?
     private var inlinePreview: XASRInlinePreview?
     @Published private(set) var previewFallback = ""
-    var sandboxPreview: String { activeRecordingTargetSandbox ? previewFallback : "" }
+    var homePreview: String { activeRecordingTargetSandbox ? previewFallback : "" }
 
     private var recordingFocus: TextInjector.InputFocus?
     private let windowContext = WindowContextCapture()
     private var recordingCommitStyle: CommitStyle?
     /// The translation or style asked for with a feature shortcut. Nil for an ordinary dictation.
     @Published private(set) var recordingAction: DictationAction?
-    private var sandboxInputAtCapture: String?
     private var transcriptionTask: Task<Void, Never>?
     private var polishTask: Task<Void, Never>?
     private var polishTimerTask: Task<Void, Never>?
@@ -429,37 +415,6 @@ final class AppViewModel: ObservableObject {
     private var doubtsTask: Task<Void, Never>?
     private var waitingNotice: LearningNotice?
 
-    static var demoSamples: [DemoSample] { [
-        DemoSample(
-            id: "mixed",
-            title: uiText("中英混输 + 改口"),
-            tag: uiText("高风险不静默"),
-            scene: .general,
-            rawText: "嗯，那个，我们今天把 Mac 上的 Typeless 替代原型跑通。不对，是先用 Quin三 A S R 测一下延迟，然后再接 A P I 做口语润色，顺便支持一下 Git Hub。"
-        ),
-        DemoSample(
-            id: "homophone",
-            title: uiText("分点 + 同音词"),
-            tag: uiText("逐项撤销"),
-            scene: .notes,
-            rawText: "第一，按住快捷键就能开始说话。第二，日常沟通里经常会夹杂很多“嗯啊”之类的口水话，还需要一层清亮的上下文润色。第三，涉及私人备忘录时，完全在本地完成识别更安心。"
-        ),
-        DemoSample(
-            id: "protected",
-            title: uiText("人名/数字/否定保护"),
-            tag: uiText("安全边界"),
-            scene: .general,
-            rawText: "明天不要发给李明，等张总确认 3.14 版本和 ¥1200 预算后，再把 https://example.com:8412 贴过去。明天两点开会，不对，是三点。"
-        ),
-        DemoSample(
-            id: "meeting",
-            title: uiText("会议短句 + 联想"),
-            tag: uiText("聊天模式"),
-            scene: .chat,
-            rawText: "明天下午三点半开产品评审会。"
-        )
-    ] }
-
     init(dataDirectory: URL? = nil, enableSystemHooks: Bool = true, secretStore: SecretStoring? = nil,
          editObserver: EditObserver? = nil) {
         self.editObserver = editObserver ?? EditObserver()
@@ -489,7 +444,6 @@ final class AppViewModel: ObservableObject {
         )
         syncFromStore()
         refreshPermissions()
-        updateSandboxLiveAssociations()
 
         // Not for every step of its meter: that would work out every window again, 24 times a second.
         recorder.$isRecording.removeDuplicates().dropFirst()
@@ -1229,7 +1183,6 @@ final class AppViewModel: ObservableObject {
         }
         syncCancellationHotkey()
         syncActionHotkeys()
-        updateSandboxLiveAssociations()
         return saved
     }
 
@@ -1466,23 +1419,6 @@ final class AppViewModel: ObservableObject {
         setLauncher(launcher == .closed ? .closed : .compact)
     }
 
-    func showFloatingPanel(_ visible: Bool) {
-        guard systemHooksEnabled else { return }
-        attachHUDController()
-        isFloatingPanelVisible = visible
-        if visible {
-            if hudMode == .hidden {
-                simulateRawText(sandboxRawInput, scene: sandboxScene, showPanel: true, previewOnly: true)
-            } else {
-                let editable: Bool
-                if case .candidates = hudMode { editable = true } else { editable = false }
-                hudController?.show(editable: editable)
-            }
-        } else {
-            returnToLauncher()
-        }
-    }
-
     private func setHUDMode(_ mode: HUDMode, openPanel: Bool, resetDrawer: Bool = true) {
         candidateWarning = nil
         pasteTask?.cancel()
@@ -1518,7 +1454,7 @@ final class AppViewModel: ObservableObject {
     /// The text is in place and there is nothing to choose, so nobody needs to be told.
     var isQuietlyDone: Bool {
         guard case .committed(let toast) = hudMode else { return false }
-        return !settings.showPasteNotice && toast.isPasteRequest && toast.latePolishedText == nil
+        return !settings.showPasteNotice && !toast.isClipboardFallback && toast.latePolishedText == nil
     }
 
     func toggleDrawer(_ drawer: HUDDrawer) {
@@ -1619,7 +1555,7 @@ final class AppViewModel: ObservableObject {
             session.editedText = prompt.text
         default: return
         }
-        // Typed samples are still in the sandbox input, and an imported file is still on disk.
+        // An imported file is still on disk.
         guard session.audioDurationMs > 0,
               !session.editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if session.isPrivateApp || pipeline.isPrivateApp(bundleID: session.activeBundleID) {
@@ -1768,7 +1704,6 @@ final class AppViewModel: ObservableObject {
             preservedAudioURL = nil
         }
         preservedAudioDurationMs = 0
-        sandboxInputAtCapture = nil
     }
 
     // MARK: - Recording & Transcription (with preserved audio & cancel)
@@ -1899,12 +1834,12 @@ final class AppViewModel: ObservableObject {
             capturedTarget = nil
         }
 
-        let appName = activeRecordingTargetSandbox ? sandboxTargetAppName : (capturedTarget?.appName ?? uiText("当前应用"))
+        let appName = activeRecordingTargetSandbox ? homeName : (capturedTarget?.appName ?? uiText("当前应用"))
         let bundleID = activeRecordingTargetSandbox ? "local.qingyu.sandbox" : (capturedTarget?.bundleID ?? "")
         let action = action ?? everydayAction(for: bundleID)
         recordingAction = action
         let scene: SceneMode = activeRecordingTargetSandbox
-            ? sandboxScene
+            ? .general
             : (settings.defaultScene == .auto
                 ? AppSceneDetector.detect(bundleID: bundleID, appName: appName)
                 : settings.defaultScene)
@@ -1932,7 +1867,6 @@ final class AppViewModel: ObservableObject {
         let streamClient = usesXASR ? captureClient as? LocalQwenASRClient : nil
         recordingDestination = AudioDestination(settings: store.settings, location: loc)
         recordingCommitStyle = settings.commitStyle
-        sandboxInputAtCapture = activeRecordingTargetSandbox ? sandboxRawInput : nil
         let isPrivate = pipeline.isPrivateApp(bundleID: bundleID)
         startTask = Task {
             defer { if !Task.isCancelled { startTask = nil } }
@@ -2077,16 +2011,15 @@ final class AppViewModel: ObservableObject {
         deleteOnSuccess: Bool,
         spellingContext: SpellingContext = .init()
     ) {
-        let appName = inSandbox ? sandboxTargetAppName : (target?.appName ?? uiText("当前应用"))
+        let appName = inSandbox ? homeName : (target?.appName ?? uiText("当前应用"))
         let bundleID = inSandbox ? "local.qingyu.sandbox" : (target?.bundleID ?? "")
-        let rawInputAtStart = sandboxInputAtCapture ?? sandboxRawInput
         let client = pipeline.makeASRClient(for: bundleID, metadataOnly: true)
         let selected = AudioDestination(settings: store.settings, location: client.engineLocation)
         let original = deleteOnSuccess ? recordingDestination : selected
         let action = recordingAction
         let previous = PendingRecording(url: url, durationMs: durationMs, sandbox: inSandbox,
             target: target, destination: original ?? selected, focus: recordingFocus, action: action)
-        let sceneOverride: SceneMode? = inSandbox ? sandboxScene : nil
+        let sceneOverride: SceneMode? = inSandbox ? .general : nil
 
         let label = client is LocalQwenASRClient ? localASRLabel ?? client.displayName : client.displayName
         setHUDMode(.transcribing(engineLabel: label, location: client.engineLocation), openPanel: !inSandbox || isFloatingPanelVisible)
@@ -2151,7 +2084,6 @@ final class AppViewModel: ObservableObject {
                     return
                 }
                 if deleteOnSuccess { clearPreservedAudio() }
-                if inSandbox && sandboxRawInput == rawInputAtStart { sandboxRawInput = ruleSession.rawText }
                 let openPanel = !inSandbox || isFloatingPanelVisible
                 if willPolish {
                     deliverSessionWithPolish(ruleSession, inSandbox: inSandbox, openPanel: openPanel)
@@ -2168,7 +2100,7 @@ final class AppViewModel: ObservableObject {
                     candidateWarning = notice // Stays until the text is handled. Nobody may be watching.
                     refreshFloatingPanelSizeIfVisible()
                 }
-                if !deleteOnSuccess {
+                if !deleteOnSuccess, !(inSandbox && selectedSection == .home) {
                     showBanner(uiText("已完成识别（\(ruleSession.asrLatencyMs) ms）"))
                 }
             } catch {
@@ -2188,11 +2120,6 @@ final class AppViewModel: ObservableObject {
                 if settings.asrMode == .localQwenHTTP { await refreshEngineHealth() }
             }
         }
-    }
-
-    func finishAudioSession(_ session: CandidateSession, inSandbox: Bool, rawInputAtStart: String) {
-        if inSandbox && sandboxRawInput == rawInputAtStart { sandboxRawInput = session.rawText }
-        handleSessionReady(session, inSandbox: inSandbox, openPanel: !inSandbox || isFloatingPanelVisible)
     }
 
     private func makeHUDError(from error: Error, location: EngineLocation, canRetryAudio: Bool) -> HUDErrorInfo {
@@ -2281,10 +2208,10 @@ final class AppViewModel: ObservableObject {
         )
     }
 
-    func simulateRawText(_ text: String, scene: SceneMode? = nil, showPanel: Bool = false, previewOnly: Bool = false) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !recorder.isRecording, startTask == nil else { return }
-        let open = showPanel || isFloatingPanelVisible
+    /// Text in place of a recording made on the first page. Only the tests have use for it.
+    func simulateRawText(_ text: String) {
+        guard !recorder.isRecording, startTask == nil else { return }
+        let open = isFloatingPanelVisible
         preservePendingDirectPolishIfAny()
         preserveUnconfirmedResultIfAny()
         detachPreviousRecording()
@@ -2293,21 +2220,10 @@ final class AppViewModel: ObservableObject {
         activeRecordingTargetSandbox = true
         capturedTarget = nil
         transcriptionTask = Task {
+            let session = await pipeline.buildRuleSession(rawText: text, activeAppName: homeName, sceneOverride: .general)
             guard !Task.isCancelled else { return }
-            let session = await pipeline.buildRuleSession(
-                rawText: trimmed,
-                activeAppName: sandboxTargetAppName,
-                sceneOverride: scene ?? sandboxScene
-            )
-            guard !Task.isCancelled else { return }
-            if previewOnly {
-                setHUDMode(.candidates(session), openPanel: open)
-            } else if pipeline.shouldAutoPolish(
-                rawText: session.rawText,
-                scene: session.scene,
-                activeBundleID: session.activeBundleID,
-                audioDurationMs: session.audioDurationMs
-            ) {
+            if pipeline.shouldAutoPolish(rawText: session.rawText, scene: session.scene, activeBundleID: session.activeBundleID,
+                                         audioDurationMs: session.audioDurationMs) {
                 deliverSessionWithPolish(session, inSandbox: true, openPanel: open)
             } else {
                 handleSessionReady(session, inSandbox: true, openPanel: open)
@@ -2315,18 +2231,12 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func loadDemoSample(_ sample: DemoSample) {
-        sandboxRawInput = sample.rawText
-        sandboxScene = sample.scene
-        simulateRawText(sample.rawText, scene: sample.scene, showPanel: isFloatingPanelVisible)
-    }
-
     static func allowsDirectInsert(current: CommitStyle, atStart: CommitStyle?,
                                    privateApp: Bool, secureField: Bool) -> Bool {
         current == .directWithUndo && atStart != .candidateBar && !privateApp && !secureField
     }
 
-    private func handleSessionReady(_ session: CandidateSession, inSandbox: Bool, openPanel: Bool) {
+    func handleSessionReady(_ session: CandidateSession, inSandbox: Bool, openPanel: Bool) {
         let atStart = recordingCommitStyle
         recordingCommitStyle = nil
         if Self.allowsDirectInsert(current: settings.commitStyle, atStart: atStart,
@@ -2745,7 +2655,7 @@ final class AppViewModel: ObservableObject {
         hudMode = .candidates(session)
         refreshFloatingPanelSizeIfVisible(editable: true)
 
-        if edit.applied && edit.learnablePair && !session.isPrivateApp && settings.autoLearnCorrections {
+        if edit.applied && edit.learnablePair && !session.isPrivateApp && settings.learnChosenHomophones {
             learnPair(from: edit.original, to: edit.replacement)
         } else {
             showBanner(edit.applied ? uiText("已应用：\(edit.kind.label)") : uiText("已撤销：\(edit.kind.label)"))
@@ -2870,27 +2780,6 @@ final class AppViewModel: ObservableObject {
         refreshFloatingPanelSizeIfVisible(editable: true)
     }
 
-    func applySandboxLiveAssociation(_ item: AssociationItem) {
-        sandboxText = ChineseFormatter.applyAssociation(item, to: sandboxText)
-        store.recordUsage(in: item.displayText)
-        syncFromStore()
-        updateSandboxLiveAssociations()
-    }
-
-    func updateSandboxLiveAssociations() {
-        guard settings.enableAssociations else {
-            sandboxLiveAssociations = []
-            return
-        }
-        sandboxLiveAssociations = ChineseFormatter.predictAssociations(
-            for: sandboxText,
-            rules: store.associations,
-            entries: store.entries,
-            history: store.history,
-            limit: settings.maxAssociations
-        )
-    }
-
     // MARK: - Commit with Focus-Change Guard & Recovery
 
     func commitCurrentResult() {
@@ -2937,9 +2826,8 @@ final class AppViewModel: ObservableObject {
             return
         }
         if inSandbox {
-            let prev = sandboxText
-            sandboxText = appendingSandboxText(text, to: prev)
-            updateSandboxLiveAssociations()
+            let prev = homeText
+            homeText = appendingSandboxText(text, to: prev)
             recordHistory(text: text, session: session, style: style)
             if showToast {
                 presentCommittedToast(
@@ -2947,7 +2835,7 @@ final class AppViewModel: ObservableObject {
                     rawText: session.rawText,
                     inSandbox: true,
                     title: uiText("已上屏"),
-                    note: uiText("已插入到试写区"),
+                    note: uiText("已放到首页"),
                     isClipboardFallback: false,
                     previousSandbox: prev,
                     location: session.engineLocation,
@@ -2955,7 +2843,8 @@ final class AppViewModel: ObservableObject {
                 )
             } else {
                 hudMode = .hidden
-                showBanner(uiText("已上屏到试写区"))
+                // On the first page the words themselves are to be seen.
+                if selectedSection != .home { showBanner(uiText("已放到首页")) }
             }
             return
         }
@@ -3206,7 +3095,7 @@ final class AppViewModel: ObservableObject {
             outcomeNote: note,
             isClipboardFallback: isClipboardFallback,
             target: target,
-            committedSandboxText: inSandbox ? sandboxText : nil,
+            committedSandboxText: inSandbox ? homeText : nil,
             previousSandboxText: previousSandbox,
             location: location,
             mayObserveReplacement: mayObserveReplacement
@@ -3291,13 +3180,12 @@ final class AppViewModel: ObservableObject {
     func undoLastCommit() {
         guard case .committed(let toast) = hudMode, pasteTask == nil else { return }
         if toast.insertedIntoSandbox, let prev = toast.previousSandboxText {
-            guard sandboxText == toast.committedSandboxText else {
-                showBanner(uiText("试写区已修改，未覆盖后续输入"))
+            guard homeText == toast.committedSandboxText else {
+                showBanner(uiText("首页的文字已经变了，没有改动它"))
                 return
             }
             cancelPolishTasks()
-            sandboxText = prev
-            updateSandboxLiveAssociations()
+            homeText = prev
             showBanner(uiText("已撤销上次上屏"))
         } else {
             cancelPolishTasks()
@@ -3340,12 +3228,12 @@ final class AppViewModel: ObservableObject {
         copyOnFailure: Bool
     ) {
         guard pasteTask == nil else { return }
-        if toast.insertedIntoSandbox, toast.previousSandboxText != nil, sandboxText != toast.committedSandboxText {
+        if toast.insertedIntoSandbox, toast.previousSandboxText != nil, homeText != toast.committedSandboxText {
             if copyOnFailure {
                 _ = injector.copyToClipboard(replacement)
-                showBanner(uiText("试写区已修改，未覆盖后续输入（已复制到剪贴板）"))
+                showBanner(uiText("首页的文字已经变了，没有改动它（已复制到剪贴板）"))
             } else {
-                showBanner(uiText("试写区已修改，未覆盖后续输入"))
+                showBanner(uiText("首页的文字已经变了，没有改动它"))
             }
             return
         }
@@ -3379,12 +3267,11 @@ final class AppViewModel: ObservableObject {
             }
         }
         if toast.insertedIntoSandbox, let prev = toast.previousSandboxText {
-            guard sandboxText == toast.committedSandboxText else {
-                showBanner(uiText("试写区已修改，未覆盖后续输入"))
+            guard homeText == toast.committedSandboxText else {
+                showBanner(uiText("首页的文字已经变了，没有改动它"))
                 return
             }
-            sandboxText = appendingSandboxText(replacement, to: prev)
-            updateSandboxLiveAssociations()
+            homeText = appendingSandboxText(replacement, to: prev)
             recordUpdated()
             showBanner(sandboxBanner)
         } else if let target = toast.target, injector.sendUndo(to: target) {
@@ -3551,7 +3438,6 @@ final class AppViewModel: ObservableObject {
         let failures = store.persistenceFailures
         change()
         syncFromStore()
-        updateSandboxLiveAssociations()
         if store.persistenceFailures != failures, let problem = store.lastPersistenceError {
             showBanner(problem)
         } else if let success {
@@ -3602,7 +3488,6 @@ final class AppViewModel: ObservableObject {
         }
         pushLexiconUndo(uiText("批量导入词库"), previous: before)
         syncFromStore()
-        updateSandboxLiveAssociations()
         showBanner(uiText("导入完成：新增 \(res.added) 条、合并 \(res.merged) 条、跳过 \(res.skipped) 条（可撤销）"))
     }
 
@@ -3641,7 +3526,6 @@ final class AppViewModel: ObservableObject {
         }
         if count > 0 { pushLexiconUndo(uiText("历史纠错"), previous: previous, learnedFromHistory: true, previousLearning: learning) }
         syncFromStore()
-        updateSandboxLiveAssociations()
         let result = count < selected.count ? uiText("修订已保存，重复或冲突项未学习")
             : count > 0 ? uiText("修订已保存并记入词库") : uiText("修订已保存，词库未变")
         showBanner(store.lastPersistenceError ?? result)
@@ -3810,7 +3694,7 @@ final class AppViewModel: ObservableObject {
                 default: isActiveSession = false
                 }
                 if event.keyCode == 53, mods.isEmpty, self.settings.activeCancelHotkey == .escape,
-                   isMainWin, self.selectedSection == .sandbox, isActiveSession {
+                   isMainWin, self.selectedSection == .home, isActiveSession {
                     self.cancelDictationByKey()
                     return nil
                 }
