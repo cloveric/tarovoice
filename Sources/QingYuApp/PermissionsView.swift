@@ -7,104 +7,115 @@ struct PermissionsView: View {
     @ObservedObject var viewModel: AppViewModel
     @AppStorage("automaticallyCheckForUpdates") private var automaticUpdates = true
 
+    @State private var showsPrivateApps = false
+
     var body: some View {
         VStack(spacing: 0) {
-            PageTitleBar(uiText("权限与隐私")) {
-                Button(uiText("刷新状态")) { viewModel.refreshPermissions() }
-                    .buttonStyle(.bordered)
-            }
+            PageTitleBar(uiText("权限与隐私"))
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    PageSubtitle(uiText("录音需要麦克风权限。向其他应用直接上屏还需要辅助功能权限。"))
-
-                    // Permission cards
-                    HStack(spacing: 14) {
-                        permissionCard(
-                            title: uiText("麦克风权限"),
-                            status: viewModel.micPermission.title,
-                            granted: viewModel.micPermission == .authorized,
-                            reason: uiText("仅在你开始听写后录音。识别成功后删除录音，失败时暂存以便重试。"),
-                            primaryTitle: viewModel.micPermission == .notDetermined ? uiText("请求麦克风权限") : uiText("打开系统设置"),
-                            primaryAction: {
-                                if viewModel.micPermission == .notDetermined {
-                                    viewModel.requestMicrophonePermission()
-                                } else {
-                                    viewModel.openMicrophoneSettings()
+                VStack(alignment: .leading, spacing: 14) {
+                    PartTitle(uiText("权限"))
+                    SectionCard(padding: 0) {
+                        VStack(spacing: 0) {
+                            LineRow(uiText("麦克风"), icon: "mic", note: uiText("只在你开始听写后录音")) {
+                                permission(viewModel.micPermission == .authorized, viewModel.micPermission.title,
+                                           viewModel.micPermission == .notDetermined ? uiText("请求麦克风权限") : uiText("打开系统设置")) {
+                                    if viewModel.micPermission == .notDetermined { viewModel.requestMicrophonePermission() }
+                                    else { viewModel.openMicrophoneSettings() }
                                 }
                             }
-                        )
-
-                        permissionCard(
-                            title: uiText("辅助功能权限"),
-                            status: viewModel.accessibilityTrusted ? uiText("已授权") : uiText("未授权"),
-                            granted: viewModel.accessibilityTrusted,
-                            reason: uiText("在其他应用中自动粘贴文字。未授权时只复制到剪贴板，仍可使用试写区。"),
-                            primaryTitle: uiText("打开系统设置"),
-                            primaryAction: {
-                                viewModel.requestAccessibilityPermission()
+                            .help(uiText("仅在你开始听写后录音。识别成功后删除录音，失败时暂存以便重试。"))
+                            SettingRowDivider()
+                            LineRow(uiText("辅助功能"), icon: "accessibility", note: uiText("把文字送进别的应用")) {
+                                permission(viewModel.accessibilityTrusted, viewModel.accessibilityTrusted ? uiText("已授权") : uiText("未授权"),
+                                           uiText("打开系统设置")) { viewModel.requestAccessibilityPermission() }
                             }
-                        )
-                    }
-
-                    privateAppsCard
-
-                    // Data directory & Version/Update (2 columns, aligned with Windows)
-                    HStack(alignment: .top, spacing: 14) {
-                        SectionCard {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label(uiText("本机数据"), systemImage: "folder.badge.gearshape")
-                                    .font(.qingYu(.section, weight: .semibold))
-                                Text(dataLocation)
-                                    .font(.qingYu(.note))
-                                    .foregroundStyle(QingYuTheme.inkSecondary)
-                                    .textSelection(.enabled)
-                                Text(uiText("清语通过全局快捷键工作，无需在系统设置中添加输入法。"))
-                                    .font(.qingYu(.action))
-                                    .foregroundStyle(QingYuTheme.inkSecondary)
-                                    .lineSpacing(4)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .help(uiText("在其他应用中自动粘贴文字。未授权时只复制到剪贴板，仍可使用试写区。"))
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        versionUpdateCard
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+
+                    PartTitle(uiText("隐私与数据")).padding(.top, 6)
+                    SectionCard(padding: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            FoldRow(uiText("隐私应用"), icon: "hand.raised", count: viewModel.settings.privateAppBundleIDs.count,
+                                    note: uiText("只用本机识别，不记历史"), isOpen: showsPrivateApps) { showsPrivateApps.toggle() }
+                            if showsPrivateApps {
+                                FlowLayout(spacing: 8, lineSpacing: 8) {
+                                    ForEach(viewModel.settings.privateAppBundleIDs, id: \.self) { privateAppChip($0) }
+                                    Button(uiText("添加应用…")) { addPrivateApp() }
+                                }
+                                .padding(.leading, FoldRow.inset).padding(.trailing, 16).padding(.bottom, 14)
+                            }
+                            SettingRowDivider()
+                            LineRow(uiText("本机数据"), icon: "folder", note: uiText("词库、设置和历史只存在这台电脑上")) {
+                                Button(uiText("打开文件夹")) { NSWorkspace.shared.open(viewModel.store.dataDirectory) }
+                            }
+                            .help(viewModel.displayedDataDirectory)
+                        }
+                    }
+
+                    PartTitle(uiText("版本与更新")).padding(.top, 6)
+                    SectionCard(padding: 0) {
+                        VStack(spacing: 0) {
+                            versionRow
+                            if !AppViewModel.updatesViaStore {
+                                SettingRowDivider()
+                                SwitchRow(uiText("自动检查 GitHub 新版本"), icon: "arrow.triangle.2.circlepath", isOn: $automaticUpdates)
+                            }
+                            SettingRowDivider()
+                            LineRow(uiText("喜欢清语？"), icon: "star") {
+                                Button(uiText("在 GitHub 加星")) {
+                                    if NSWorkspace.shared.open(ProjectInvitation.repository) {
+                                        UserDefaults.standard.set(true, forKey: ProjectInvitation.key)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                .pageMargins()
+                .pageMargins(top: 12)
             }
         }
         .onAppear { viewModel.refreshPermissions() }
+        // Back from System Settings, with the answer.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in viewModel.refreshPermissions() }
     }
 
-    private var dataLocation: AttributedString {
-        let path = viewModel.displayedDataDirectory
-        var text = AttributedString(uiText("词库、联想、设置和历史记录保存在\n\(path)"))
-        if let range = text.range(of: path) { text[range].font = .qingYu(.note, design: .monospaced) }
-        return text
+    /// Granted needs no button. Otherwise the way to grant it.
+    @ViewBuilder private func permission(_ granted: Bool, _ status: String, _ action: String, _ run: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Label(status, systemImage: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(.qingYu(.action, weight: .medium))
+                .foregroundStyle(granted ? QingYuTheme.ready : QingYuTheme.warning)
+            if !granted { Button(action, action: run) }
+        }
+        .fixedSize()
     }
 
-    private var privateAppsCard: some View {
-        SectionCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(uiText("隐私应用"))
-                            .font(.qingYu(.section, weight: .semibold))
-                        Text(uiText("在这些应用里只用本机识别和规则整理，也不记录历史。"))
-                            .font(.qingYu(.note))
-                            .foregroundStyle(QingYuTheme.inkSecondary)
+    private var versionRow: some View {
+        let tag = viewModel.updateNotice?.tag_name
+        return LineRow(uiText("清语 \(AppViewModel.displayedVersion)"), icon: "app.badge", note: tag.map { uiText("发现新版本 \($0)") }) {
+            HStack(spacing: 8) {
+                if AppViewModel.updatesViaStore {
+                    Button(uiText("在 App Store 检查更新")) { Task { await viewModel.checkForUpdates(manual: true) } }
+                } else {
+                    switch viewModel.updateDownloadState {
+                    case .downloading(let downloaded, let total):
+                        let pct = total > 0 ? min(100, max(0, Int((Double(downloaded) / Double(total) * 100.0).rounded()))) : 0
+                        updatePrimaryButton(uiText("更新中 \(pct)%")) { viewModel.showUpdateSheet = true }
+                    case .verifying, .installing:
+                        updatePrimaryButton(uiText("正在准备安装并重启…")) { viewModel.showUpdateSheet = true }
+                    case .readyToInstall:
+                        updatePrimaryButton(uiText("立即重启安装")) { viewModel.showUpdateSheet = true }
+                    case .idle, .failed:
+                        if tag != nil { updatePrimaryButton(uiText("立即更新")) { viewModel.showUpdateSheet = true } }
+                        Button(viewModel.checkingForUpdates ? uiText("检查中…") : uiText("检查更新")) {
+                            Task { await viewModel.checkForUpdates(manual: true) }
+                        }
+                        .disabled(viewModel.checkingForUpdates)
                     }
-                    Spacer()
-                    Button(uiText("添加应用…")) { addPrivateApp() }
-                        .buttonStyle(.bordered)
-                }
-                FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(viewModel.settings.privateAppBundleIDs, id: \.self) { privateAppChip($0) }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -156,94 +167,6 @@ struct PermissionsView: View {
         viewModel.persistSettings()
     }
 
-    private var versionUpdateCard: some View {
-        let availableTag = viewModel.updateNotice?.tag_name
-        let versionPill = availableTag.map { "\(AppViewModel.displayedVersion) → \($0)" } ?? AppViewModel.displayedVersion
-        return SectionCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(uiText("版本与更新"))
-                        .font(.qingYu(.section, weight: .semibold))
-                    Spacer()
-                    PillTag(
-                        text: versionPill,
-                        foreground: QingYuTheme.accent,
-                        background: QingYuTheme.accentSoft
-                    )
-                }
-
-                Button {
-                    if NSWorkspace.shared.open(ProjectInvitation.repository) {
-                        UserDefaults.standard.set(true, forKey: ProjectInvitation.key)
-                    }
-                } label: {
-                    Label(uiText("在 GitHub 加星"), systemImage: "star")
-                        .font(.qingYu(.action, weight: .medium))
-                        .foregroundStyle(QingYuTheme.accent)
-                }
-                .buttonStyle(.plain)
-
-                if AppViewModel.updatesViaStore {
-                    Text(uiText("通过 App Store 获取更新。"))
-                        .font(.qingYu(.action))
-                        .foregroundStyle(QingYuTheme.inkSecondary)
-                    Button(uiText("在 App Store 检查更新")) {
-                        Task { await viewModel.checkForUpdates(manual: true) }
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Toggle(uiText("自动检查 GitHub 新版本"), isOn: $automaticUpdates)
-                        .font(.qingYu(.action))
-                    if let tag = availableTag {
-                        Text(uiText("发现新版本 \(tag)"))
-                            .font(.qingYu(.note, weight: .medium))
-                            .foregroundStyle(QingYuTheme.accent)
-                    } else {
-                        Text(uiText("从 GitHub Releases 检查并下载校验后的新版安装包。"))
-                            .font(.qingYu(.note))
-                            .foregroundStyle(QingYuTheme.inkTertiary)
-                    }
-                    Spacer(minLength: 2)
-                    HStack(spacing: 8) {
-                        switch viewModel.updateDownloadState {
-                        case .downloading(let downloaded, let total):
-                            let pct = total > 0 ? min(100, max(0, Int((Double(downloaded) / Double(total) * 100.0).rounded()))) : 0
-                            updatePrimaryButton(uiText("更新中 \(pct)%")) {
-                                viewModel.showUpdateSheet = true
-                            }
-                        case .verifying, .installing:
-                            updatePrimaryButton(uiText("正在准备安装并重启…")) {
-                                viewModel.showUpdateSheet = true
-                            }
-                        case .readyToInstall:
-                            updatePrimaryButton(uiText("立即重启安装")) {
-                                viewModel.showUpdateSheet = true
-                            }
-                        case .idle, .failed:
-                            if availableTag != nil {
-                                updatePrimaryButton(uiText("立即更新")) {
-                                    viewModel.showUpdateSheet = true
-                                }
-                            }
-                            Button(viewModel.checkingForUpdates ? uiText("检查中…") : uiText("检查更新")) {
-                                Task { await viewModel.checkForUpdates(manual: true) }
-                            }
-                            .font(.qingYu(.action, weight: .medium))
-                            .foregroundStyle(QingYuTheme.ink)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.surfaceSubtle))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
-                            .buttonStyle(.plain)
-                            .disabled(viewModel.checkingForUpdates)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-
     private func updatePrimaryButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(.qingYu(.action, weight: .semibold))
@@ -252,44 +175,6 @@ struct PermissionsView: View {
             .padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
             .buttonStyle(.plain)
-    }
-
-    private func permissionCard(
-        title: String,
-        status: String,
-        granted: Bool,
-        reason: String,
-        primaryTitle: String,
-        primaryAction: @escaping () -> Void
-    ) -> some View {
-        SectionCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(title)
-                        .font(.qingYu(.section, weight: .semibold))
-                    Spacer()
-                    PillTag(
-                        text: status,
-                        foreground: granted ? QingYuTheme.success : QingYuTheme.warning,
-                        background: granted ? QingYuTheme.successSoft : QingYuTheme.warningSoft,
-                        icon: granted ? "checkmark.circle.fill" : "exclamationmark.circle"
-                    )
-                }
-                Text(reason)
-                    .font(.qingYu(.action))
-                    .foregroundStyle(QingYuTheme.inkSecondary)
-                    .lineSpacing(4)
-                Spacer(minLength: 4)
-                Button(primaryTitle, action: primaryAction)
-                    .font(.qingYu(.action, weight: .semibold))
-                    .foregroundStyle(granted ? QingYuTheme.ink : QingYuTheme.primaryInk)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primary(!granted, else: QingYuTheme.surfaceSubtle)))
-                    .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -302,7 +187,9 @@ private struct PrivateAppInfo {
         "com.agilebits.onepassword7": "1Password 7",
         "com.1password.1password": "1Password",
         "com.googlecode.iterm2": "iTerm2",
-        "com.mitchellh.ghostty": "Ghostty"
+        "com.mitchellh.ghostty": "Ghostty",
+        "com.bitwarden.desktop": "Bitwarden",
+        "org.keepassxc.keepassxc": "KeePassXC"
     ]
 
     @MainActor static func resolve(_ bundleID: String) -> PrivateAppInfo {

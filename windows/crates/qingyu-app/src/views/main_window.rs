@@ -19,6 +19,10 @@ use crate::widgets::{
 pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppState) {
     // Snapshot popup state before any ComboBox/menu closes itself on Escape earlier in the frame.
     state.frame_had_popup = ctx.memory(|m| m.any_popup_open());
+    // Back from the system settings, with the answer.
+    if ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))) {
+        state.refresh_permissions();
+    }
     let sidebar_w = theme.sidebar_width();
 
     egui::SidePanel::left("qingyu_sidebar")
@@ -108,17 +112,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
                                     hairline_divider(ui, theme.border);
                                 });
                             }
-                            let count = match tab {
-                                AppTab::History => {
-                                    if state.history.is_empty() {
-                                        None
-                                    } else {
-                                        Some(state.history.len())
-                                    }
-                                }
-                                _ => None,
-                            };
-                            if nav_row(ui, theme, tab, state.selected_tab == tab, count, vec2(sidebar_w - 24.0, row_h)) {
+                            if nav_row(ui, theme, tab, state.selected_tab == tab, vec2(sidebar_w - 24.0, row_h)) {
                                 state.selected_tab = tab;
                             }
                         }
@@ -337,7 +331,6 @@ fn nav_row(
     theme: &Theme,
     tab: AppTab,
     selected: bool,
-    count: Option<usize>,
     size: egui::Vec2,
 ) -> bool {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
@@ -362,20 +355,6 @@ fn nav_row(
 
         let font = if selected { theme.font_bold(TypeScale::Body) } else { theme.font(TypeScale::Body) };
         p.text(pos2(rect.left() + 44.0, rect.center().y), Align2::LEFT_CENTER, tab.title(), font, if selected && theme.is_pearl() { theme.ink } else { fg });
-
-        if let Some(n) = count {
-            let txt = n.to_string();
-            let g = p.layout_no_wrap(txt, theme.font(TypeScale::Caption), theme.ink_secondary);
-            let pw = (g.size().x + 14.0).max(24.0);
-            let ph = 22.0;
-            let pr = Rect::from_min_size(pos2(rect.right() - 10.0 - pw, rect.center().y - ph * 0.5), vec2(pw, ph));
-            p.rect_filled(
-                pr,
-                CornerRadius::same(11),
-                if selected { theme.accent_soft } else { with_alpha(theme.surface, 0.78) },
-            );
-            p.galley(pr.center() - g.size() * 0.5, g, theme.ink_secondary);
-        }
     }
     resp.clicked()
 }
@@ -464,7 +443,7 @@ fn render_sidebar_footer(ui: &mut Ui, theme: &Theme, state: &mut AppState, width
     } else if !state.is_rewrite_configured_cached(None, None) || state.last_polish_failed {
         theme.warning
     } else {
-        theme.success
+        theme.ready()
     };
     let ai_summary = state.ai_polish_status_summary();
     let mut ai_changed = false;
@@ -480,7 +459,7 @@ fn render_sidebar_footer(ui: &mut Ui, theme: &Theme, state: &mut AppState, width
 
     // 3. Speech recognition
     let health = state.engine_health.clone();
-    let dot = if health.is_healthy { theme.success } else { theme.warning };
+    let dot = if health.is_healthy { theme.ready() } else { theme.warning };
     let engine = state.current_asr_title();
     let mut refresh = false;
     footer_row(ui, theme, width, FooterMark::Dot(dot), &engine, Some(&health.title), 28.0, |ui| {
@@ -540,11 +519,11 @@ fn render_sidebar_version_badge(ui: &mut Ui, theme: &Theme, state: &mut AppState
             (UpdateDownloadState::ReadyToInstall(_), _) => (
                 ui_text("更新已就绪"),
                 ui_text("立即重启"),
-                theme.success,
-                theme.success_soft,
-                theme.success_border,
+                theme.ready(),
+                theme.ready_soft(),
+                theme.ready_border(),
                 theme.ink,
-                theme.success,
+                theme.ready(),
             ),
             (_, Some(tag)) => (
                 ui_text_fmt("发现新版 {0}", &[tag]),
@@ -786,8 +765,8 @@ fn render_update_dialog(ctx: &egui::Context, theme: &Theme, state: &mut AppState
                         }
                         UpdateDownloadState::ReadyToInstall(_) => {
                             Frame::new()
-                                .fill(theme.success_soft)
-                                .stroke(Stroke::new(1.0_f32, theme.success_border))
+                                .fill(theme.ready_soft())
+                                .stroke(Stroke::new(1.0_f32, theme.ready_border()))
                                 .corner_radius(CornerRadius::same(8))
                                 .inner_margin(Margin::symmetric(10, 7))
                                 .show(ui, |ui| {
@@ -809,13 +788,13 @@ fn render_update_dialog(ctx: &egui::Context, theme: &Theme, state: &mut AppState
                                 egui::ProgressBar::new(1.0)
                                     .desired_width(inner_w)
                                     .desired_height(8.0)
-                                    .fill(theme.success)
+                                    .fill(theme.ready())
                                     .animate(true),
                             );
                             ui.label(
                                 RichText::new(ui_text("正在准备安装并重启…"))
                                     .font(theme.font(TypeScale::Note))
-                                    .color(theme.success),
+                                    .color(theme.ready()),
                             );
                         }
                         UpdateDownloadState::Failed(err) => {

@@ -198,8 +198,8 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1402);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1402);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1403);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1403);
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::Ja, false), "サービスと設定");
     assert_eq!(ui_text_for("心理咨询", InterfaceLanguage::En, false), "Counseling");
@@ -2992,6 +2992,17 @@ fn settings_from_a_mac_still_protect_windows_password_managers() {
     let emptied = load(serde_json::to_value(&emptied).unwrap());
     assert!(emptied.private_app_bundle_ids.is_empty(), "a list emptied on purpose stays empty");
     assert_eq!(emptied.private_app_defaults_version, 1, "the Mac value is passed through");
+}
+
+#[test]
+fn chosen_homophones_are_learned_unless_turned_off_since() {
+    let load = |value: serde_json::Value| serde_json::from_value::<AppSettings>(value).unwrap();
+    assert!(AppSettings::default().learn_chosen_homophones);
+    // Every file from before had it as off, because that was the default.
+    let mut settings = load(json!({"autoLearnCorrections": false}));
+    assert!(settings.learn_chosen_homophones);
+    settings.learn_chosen_homophones = false;
+    assert!(!load(serde_json::to_value(&settings).unwrap()).learn_chosen_homophones);
 }
 
 #[test]

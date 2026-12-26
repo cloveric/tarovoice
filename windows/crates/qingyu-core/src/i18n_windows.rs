@@ -76,8 +76,6 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
 
     // History
     ("确认清空", "Clear all", "すべて消去"),
-    ("隐藏对比", "Hide comparison", "比較を閉じる"),
-    ("对比原文", "Compare", "原文と比較"),
 
     // Try dictation
     ("在这里练习听写和整理文字，不会写入其他应用。", "Try dictation and editing here. Nothing is typed into other apps.", "ここで音声入力と文章整形を試せます。他のアプリには入力されません。"),
@@ -123,21 +121,15 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("路径或参数包含非法控制字符", "The path or argument contains invalid characters", "パスまたは引数に使用できない文字が含まれています"),
 
     // Permissions, startup and links
-    ("管理麦克风权限、隐私应用、本机数据目录与版本更新。", "Manage microphone access, private apps, local data and updates.", "マイクの許可、プライバシー対象アプリ、保存先、アップデートを管理します。"),
     ("未检测到可用麦克风输入设备，请检查系统音频设置。", "No microphone found. Check your sound settings.", "使用できるマイクがありません。サウンド設定を確認してください。"),
     ("自动输入与焦点保护", "Auto-insert and focus protection", "自動入力とフォーカス保護"),
-    ("终端与远程桌面粘贴快捷键", "Terminal and remote desktop paste shortcut", "ターミナルとリモートデスクトップの貼り付けキー"),
-    ("适用于 Windows Terminal、PuTTY、Xshell、远程桌面等。其他应用仍用 Ctrl+V。", "Applies to Windows Terminal, PuTTY, Xshell, Remote Desktop and similar clients. Other apps keep Ctrl+V.", "Windows Terminal、PuTTY、Xshell、リモートデスクトップなどに適用します。他のアプリは Ctrl+V のままです。"),
+    ("终端粘贴键", "Paste key for terminals", "ターミナルの貼り付けキー"),
+    ("终端和远程桌面用它，其他应用仍用 Ctrl+V", "Used in terminals and remote desktop. Other apps keep Ctrl+V", "ターミナルとリモートデスクトップで使います"),
     ("发出粘贴请求后，若目标窗口未收到文字，可在浮窗点「复制」后手动粘贴。密码框或管理员权限窗口只复制。", "If text is missing, click Copy in the floating panel and paste manually. Password fields and elevated windows use copy only.", "入力されない場合はフロートからコピーして手動で貼り付けます。パスワード欄や管理者権限のウィンドウではコピーのみ行います。"),
-    ("开机自启（登录 Windows 后自动在系统托盘运行）", "Start at sign-in and run in the system tray", "サインイン時に起動し、システムトレイで待機"),
+    ("开机自启", "Start at sign-in", "サインイン時に起動"),
+    ("登录 Windows 后在托盘里等着", "Waits in the tray after you sign in to Windows", "Windows にサインインするとトレイで待機します"),
+    ("密码框和管理员权限的窗口只复制", "Copies only in password fields and administrator windows", "パスワード欄と管理者権限のウィンドウではコピーのみ"),
     ("词库、联想、设置和历史记录保存在本机独立目录，API 密钥不写入配置文件。", "Your dictionary, predictions, settings and history stay in this folder. API keys are never written to it.", "辞書、予測、設定、履歴はこのフォルダーに保存します。API キーは書き込みません。"),
-    ("打开文件夹", "Open folder", "フォルダーを開く"),
-    ("隐私与安全承诺", "Privacy and security", "プライバシーとセキュリティ"),
-    (
-        "• 默认全部离线运行，所有云端引擎均需逐项显式授权。\n• API 密钥仅存于系统凭据管理器、当前进程内存或环境变量，绝不写入 JSON。\n• 密码管理器、终端等隐私应用强制本机处理，不记录历史。",
-        "• Everything runs offline by default. Each cloud engine needs your explicit consent.\n• API keys stay in Credential Manager, memory or environment variables, never in JSON files.\n• Private apps such as password managers and terminals are processed locally, with no history.",
-        "• 既定ではすべてオフラインで動作し、クラウドエンジンは個別に許可が必要です。\n• API キーは資格情報マネージャー、メモリ、環境変数のいずれかに保存し、JSON には書き込みません。\n• パスワード管理アプリやターミナルは端末内で処理し、履歴も残しません。",
-    ),
     ("系统权限与状态", "Permissions and status", "権限と状態"),
     ("自动上屏", "Auto-insert", "自動入力"),
     ("无需额外权限，文字会粘贴到光标处；管理员权限窗口只复制到剪贴板。", "No extra permission needed. Text is pasted at the cursor. In administrator windows it is only copied.", "追加の権限は不要です。文字はカーソル位置に貼り付けられます。管理者権限のウィンドウではコピーのみ行います。"),

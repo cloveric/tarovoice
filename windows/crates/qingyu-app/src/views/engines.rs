@@ -239,9 +239,9 @@ fn split_pane(
 fn rail_header(ui: &mut Ui, theme: &Theme, location: EngineLocation, width: f32) {
     let local = location == EngineLocation::Local;
     let (title, note, color) = if local {
-        (ui_text("本机"), ui_text("无需密钥"), theme.success)
+        (ui_text("本机"), ui_text("无需密钥"), theme.place(EngineLocation::Local))
     } else {
-        (ui_text("在线"), ui_text("需要密钥"), theme.warning)
+        (ui_text("在线"), ui_text("需要密钥"), theme.place(EngineLocation::Cloud))
     };
     let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
     let p = ui.painter();
@@ -290,7 +290,7 @@ fn rail_row(
         }
         let mut text_right = rect.right() - 9.0;
         let note = if in_use {
-            Some((ui_text("使用中"), theme.font_bold(TypeScale::Caption), theme.success))
+            Some((ui_text("使用中"), theme.font_bold(TypeScale::Caption), theme.ready()))
         } else if ready {
             Some((ui_text("已配置"), theme.font(TypeScale::Caption), theme.ink_tertiary))
         } else {
@@ -523,7 +523,7 @@ fn render_cloud_config_panel(
             ui.label(
                 RichText::new(env_msg)
                     .font(theme.font(TypeScale::Note))
-                    .color(if has_primary { theme.success } else { theme.ink_secondary }),
+                    .color(if has_primary { theme.ready() } else { theme.ink_secondary }),
             );
         } else {
             if mode == ASREngineMode::VolcengineDoubao && cfg.volc_auth_mode == VolcengineAuthMode::AppKeyPair {
@@ -601,7 +601,7 @@ fn render_cloud_config_panel(
                     &[&cfg.endpoint],
                 ))
                 .font(theme.font(TypeScale::Action))
-                .color(theme.success),
+                .color(theme.ready()),
             )
             .wrap(),
         );
@@ -1168,7 +1168,7 @@ fn render_rewrite_config_panel(
                         ui.label(
                             RichText::new(&probe.detail)
                                 .font(theme.font(TypeScale::Caption))
-                                .color(if probe.reachable { theme.success } else { theme.warning }),
+                                .color(if probe.reachable { theme.ready() } else { theme.warning }),
                         );
                     }
                 });
@@ -1417,7 +1417,7 @@ fn render_rewrite_config_panel(
                     } else if outcome.quality_note.is_some() {
                         theme.warning
                     } else {
-                        theme.success
+                        theme.ready()
                     };
                     ui.label(
                         RichText::new(txt)
@@ -1432,14 +1432,14 @@ fn render_rewrite_config_panel(
                     let clean_pass = outcome.quality_note.is_none();
                     Frame::new()
                         .fill(if clean_pass {
-                            with_alpha(theme.success_soft, 0.65)
+                            with_alpha(theme.ready_soft(), 0.65)
                         } else {
                             theme.surface
                         })
                         .stroke(Stroke::new(
                             1.0_f32,
                             if clean_pass {
-                                theme.success_border
+                                theme.ready_border()
                             } else {
                                 theme.border
                             },
@@ -1467,7 +1467,7 @@ fn render_rewrite_config_panel(
                                             &[&outcome.latency_ms.to_string()],
                                         ))
                                         .font(theme.font_bold(TypeScale::Caption))
-                                        .color(theme.success),
+                                        .color(theme.ready()),
                                     );
                                 } else if let Some(ref note) = outcome.quality_note {
                                     ui.add(

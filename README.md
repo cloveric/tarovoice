@@ -36,7 +36,7 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Learning &amp; Words page with corrections to confirm, the learning switches, and words folded by category"></a></p>
 
-**A pearl that glows with your voice.** Click the glass pearl on the first page and talk. While you speak, a large one floats on the desktop and moves with what it hears. Click it to finish, or drag it out of the way. Pick one of eight colors under **Theme**, and the window takes on that color. For something slimmer, choose **A bar with the pearl**.
+**A pearl that glows with your voice.** Click the glass pearl on the first page and talk. While you speak, a large one floats on the desktop and moves with what it hears. Click it to finish, or drag it out of the way. Pick one of eight colors under **Theme**, and the window takes on that color. For something slimmer, choose **Small pearl in a bar**.
 
 <p align="center"><a href="docs/assets/theme-en.png"><img src="docs/assets/theme-en.png" width="736" alt="Theme page with the pearl in eight colors, and the large pearl and slim bar shown while you speak"></a></p>
 
@@ -111,15 +111,15 @@ Local formatting works on its own. SenseVoice is a good choice for quick replies
 
 ## Shortcuts and insertion
 
-Press **Esc** to cancel dictation, including while holding the talk key or waiting for text. To change it, go to **Keys & Translation → Cancel dictation**. The shortcut is only active while dictating.
+Press **Esc** to cancel dictation, including while holding the talk key or waiting for text. To change it, go to **Keys & Translation → Cancel key**. The shortcut is only active while dictating.
 
-Choose **Keys & Translation → Record shortcut**, press a key or chord, then select **Hold to talk** or **Toggle** and save. You can record left or right Control by itself. Switching back to a preset keeps your custom key.
+Open **Keys & Translation**, click the key next to **Dictation key** and choose **Record a shortcut…**. Press a key or chord, then select **Hold to talk** or **Toggle** and save. You can record left or right Control by itself. Switching back to a preset keeps your custom key.
 
 Prefer a preset? Hold **right Option** on Mac or **right Alt** on Windows. On keyboards with **right Ctrl**, you can choose to double-tap it to start and double-tap again to stop.
 
 **Speak one language, insert another.** Under **Keys & Translation**, record a key for **Translate** and pick English, Chinese, Japanese or Korean. Text dictated with that key arrives translated. Record another for **Tone** to have your words rewritten in a warm, formal or other voice. **Translate + tone** does both with one key. Add more under **More shortcuts**. Your usual key still inserts what you said. These keys use the service you set up for AI polish, even if polish itself is off. If it fails, the floating bar shows the original text for you to retry or copy, and nothing is typed. They are unavailable in private apps.
 
-QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on the **Paste requested** notice under **Keys & Translation → Inserting & canceling**. If a terminal didn’t receive the text, use the copy icon on that notice, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
+QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on **Keys & Translation → Show a note after inserting**. If a terminal didn’t receive the text, use the copy icon on that note, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
 
 [Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Practice area](docs/assets/sandbox-light-en.png)
 

@@ -1245,7 +1245,7 @@ public enum RecordingLook: String, CaseIterable, Codable, Identifiable, Sendable
     case ball, bar
 
     public var id: String { rawValue }
-    public var title: String { self == .bar ? uiText("一条里有颗珠") : uiText("只有一颗珠") }
+    public var title: String { self == .bar ? uiText("长条小球") : uiText("大球") }
 }
 
 public enum PunctuationStyle: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -1373,7 +1373,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var enableFuzzyPinyin: Bool = true
     public var enableAssociations: Bool = true
     public var maxAssociations: Int = 5
-    public var autoLearnCorrections: Bool = false
+    /// On since 0.11. It has a new name because every settings file had saved it as off, chosen or not.
+    public var learnChosenHomophones: Bool = true
     /// Watch the text we just typed for a short while and remember the words the owner replaces.
     public var learnFromEdits: Bool = true
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
@@ -1646,7 +1647,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         enableFuzzyPinyin = (try? c.decodeIfPresent(Bool.self, forKey: .enableFuzzyPinyin)) ?? d.enableFuzzyPinyin
         enableAssociations = (try? c.decodeIfPresent(Bool.self, forKey: .enableAssociations)) ?? d.enableAssociations
         maxAssociations = (try? c.decodeIfPresent(Int.self, forKey: .maxAssociations)) ?? d.maxAssociations
-        autoLearnCorrections = (try? c.decodeIfPresent(Bool.self, forKey: .autoLearnCorrections)) ?? d.autoLearnCorrections
+        learnChosenHomophones = (try? c.decodeIfPresent(Bool.self, forKey: .learnChosenHomophones)) ?? d.learnChosenHomophones
         learnFromEdits = (try? c.decodeIfPresent(Bool.self, forKey: .learnFromEdits)) ?? d.learnFromEdits
         fixSoundAlikes = (try? c.decodeIfPresent(Bool.self, forKey: .fixSoundAlikes)) ?? d.fixSoundAlikes
         restoreClipboard = (try? c.decodeIfPresent(Bool.self, forKey: .restoreClipboard)) ?? d.restoreClipboard

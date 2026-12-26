@@ -2734,7 +2734,7 @@ final class AppViewModel: ObservableObject {
         hudMode = .candidates(session)
         refreshFloatingPanelSizeIfVisible(editable: true)
 
-        if edit.applied && edit.learnablePair && !session.isPrivateApp && settings.autoLearnCorrections {
+        if edit.applied && edit.learnablePair && !session.isPrivateApp && settings.learnChosenHomophones {
             learnPair(from: edit.original, to: edit.replacement)
         } else {
             showBanner(edit.applied ? uiText("已应用：\(edit.kind.label)") : uiText("已撤销：\(edit.kind.label)"))

@@ -643,7 +643,7 @@ fn render_recent_dictations(
                     if ui.is_rect_visible(r) {
                         let p = ui.painter();
                         let bg = if done {
-                            theme.success_soft
+                            theme.ready_soft()
                         } else if resp.hovered() {
                             theme.accent_soft
                         } else {
@@ -659,7 +659,7 @@ fn render_recent_dictations(
                             p,
                             ic_rect,
                             if done { Icon::CheckCircle } else { Icon::Copy },
-                            if done { theme.success } else { theme.ink_secondary },
+                            if done { theme.ready() } else { theme.ink_secondary },
                         );
                     }
                     if resp.clicked() && interactive {

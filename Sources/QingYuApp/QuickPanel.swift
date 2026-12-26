@@ -380,13 +380,13 @@ struct RecentDictations: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: done ? "checkmark.circle.fill" : "doc.on.doc")
                     .font(.qingYu(.action, weight: .medium))
-                    .foregroundStyle(done ? QingYuTheme.success : QingYuTheme.inkSecondary)
+                    .foregroundStyle(done ? QingYuTheme.ready : QingYuTheme.inkSecondary)
                     .frame(width: 19)
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 9)
             .frame(minHeight: 42)
-            .background(done ? QingYuTheme.successSoft : (hovered == item.id ? QingYuTheme.accentSoft : Color.clear))
+            .background(done ? QingYuTheme.readySoft : (hovered == item.id ? QingYuTheme.accentSoft : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

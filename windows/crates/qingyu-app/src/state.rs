@@ -769,7 +769,6 @@ pub struct AppState {
     pub unconfirmed_private_text: std::collections::VecDeque<(String, String)>,
     interruption_notice: Option<String>,
     seen_persistence_failures: u64,
-    theme_preview_cache: Option<(InterfaceLanguage, CandidateSession)>,
     pub active_transcription_audio: Option<(PathBuf, i64, bool, AudioDestination)>,
     pub last_saved_draft: Option<PendingDraft>,
     pub last_draft_save_failed_at: Option<Instant>,
@@ -815,6 +814,10 @@ pub struct AppState {
 
     // Engines & Credentials (drafts stay strictly in RAM)
     pub engines_ui: EnginesUiState,
+    pub modes_example_open: bool,
+    pub private_apps_open: bool,
+    /// The record whose original text is shown.
+    pub history_open: Option<Uuid>,
     pub engine_primary_draft: String,
     pub engine_secondary_draft: String,
     pub engine_show_advanced: bool,
@@ -841,7 +844,6 @@ pub struct AppState {
     // History
     pub history_draft: Option<(Uuid, String, Vec<qingyu_core::history::Correction>)>,
     pub history_query: String,
-    pub history_diff_ids: std::collections::HashSet<Uuid>,
     pub history_confirm_clear: bool,
     pub copied_history_id: Option<(Uuid, Instant)>,
 
@@ -1031,7 +1033,6 @@ impl AppState {
             unconfirmed_private_text: Default::default(),
             interruption_notice: None,
             seen_persistence_failures: 0,
-            theme_preview_cache: None,
             active_transcription_audio: None,
             last_saved_draft: None,
             last_draft_save_failed_at: None,
@@ -1064,6 +1065,9 @@ impl AppState {
             assoc_editing_id: None,
             new_private_app_draft: String::new(),
             engines_ui: EnginesUiState::default(),
+            modes_example_open: false,
+            private_apps_open: false,
+            history_open: None,
             engine_primary_draft: String::new(),
             engine_secondary_draft: String::new(),
             engine_show_advanced: false,
@@ -1087,7 +1091,6 @@ impl AppState {
             open_main_tab: None,
             history_draft: None,
             history_query: String::new(),
-            history_diff_ids: std::collections::HashSet::new(),
             history_confirm_clear: false,
             copied_history_id: None,
             mic_permission: MicPermissionStatus::Unknown,
@@ -1221,20 +1224,6 @@ impl AppState {
             AppearanceMode::Light => false,
             AppearanceMode::Dark => true,
         })
-    }
-
-    pub fn theme_preview_session(&mut self) -> &CandidateSession {
-        let lang = self.ui_preferences.interface_language.resolved();
-        let needs_build = self
-            .theme_preview_cache
-            .as_ref()
-            .is_none_or(|(cached, _)| *cached != lang);
-        if needs_build {
-            let raw = ui_text("嗯，产品评审会定在明天上午。不对，是明天下午三点半。我会提前把 A P I 文档发到群里。");
-            let session = self.build_showcase_session(&raw, SceneMode::General, &ui_text("微信"), 637);
-            self.theme_preview_cache = Some((lang, session));
-        }
-        &self.theme_preview_cache.as_ref().expect("theme preview cache").1
     }
 
     pub fn theme(&self) -> Theme {
@@ -1443,29 +1432,7 @@ impl AppState {
         self.mic_permission = MicPermissionStatus::Granted;
         self.has_input_device = true;
 
-        self.history = [
-            ui_text("明天下午三点半开产品评审会。"),
-            ui_text("记得带上相机和备用电池。"),
-            ui_text("周末一起去海边看日出吧。"),
-        ]
-        .into_iter()
-        .map(|text| HistoryRecord {
-            revised_text: None,
-            id: Uuid::new_v4(),
-            timestamp: Utc::now(),
-            active_app_name: ui_text("记事本"),
-            scene: SceneMode::Notes,
-            raw_text: text.clone(),
-            final_text: text,
-            selected_style: session.primary_style,
-            asr_engine_label: ui_text("本机千问"),
-            engine_location: EngineLocation::Local,
-            asr_latency_ms: 637,
-            applied_replacements: Vec::new(),
-            applied_edits: Vec::new(),
-        })
-        .collect();
-
+        self.history = Self::preview_history();
         self.lexicon_undo_stack.push(StoreSnapshot::Entries {
             label: ui_text("示例撤销"),
             learned: self.learned.clone(),
@@ -1477,6 +1444,36 @@ impl AppState {
             pr.showcase_session = Some(session);
             pr.showcase_enum_session = Some(enum_session);
         }
+    }
+
+    fn preview_history() -> Vec<HistoryRecord> {
+        [
+            (0, "明天下午三点半开产品评审会。", ui_text("记事本")),
+            (2, "我们先把 Windows 上的原型跑通，先测一下延迟。第一，响应够快。第二，支持中文排版。", ui_text("微信")),
+            (7, "记得带上相机和备用电池。", ui_text("记事本")),
+            (26, "周末一起去海边看日出吧。", ui_text("微信")),
+            (27, "把 API 文档发到群里，顺便问一下大家周四有没有空。", "Slack".into()),
+        ]
+        .into_iter()
+        .map(|(hours, text, app)| {
+            let text = text.to_string();
+            HistoryRecord {
+                revised_text: None,
+                id: Uuid::new_v4(),
+                timestamp: Utc::now() - chrono::Duration::hours(hours),
+                active_app_name: app,
+                scene: SceneMode::Notes,
+                raw_text: text.clone(),
+                final_text: text,
+                selected_style: CandidateStyle::AiPolished,
+                asr_engine_label: ui_text("本机千问"),
+                engine_location: EngineLocation::Local,
+                asr_latency_ms: 637,
+                applied_replacements: Vec::new(),
+                applied_edits: Vec::new(),
+            }
+        })
+        .collect()
     }
 
     pub fn prepare_preview_screen(&mut self, screen: &str) {
@@ -1656,9 +1653,17 @@ impl AppState {
                 self.selected_lexicon_id = self.entries.iter().find(|e| e.term == "GitHub").map(|e| e.id);
                 self.lexicon_open.extend([LexiconFold::Words(LexiconCategory::Tech), LexiconFold::Rules]);
             }
-            "history" => self.selected_tab = AppTab::History,
+            "history" => {
+                self.selected_tab = AppTab::History;
+                self.history = Self::preview_history();
+                if let Some(item) = self.history.get_mut(1) {
+                    item.raw_text = "嗯，那个，我们先把Windows上的原型跑通,不对,是先测一下延迟!第一，响应够快。第二，支持中文排版。".into();
+                    self.history_open = Some(item.id);
+                }
+            }
             "history_revision" => {
                 self.selected_tab = AppTab::History;
+                self.history = Self::preview_history();
                 if let Some(item) = self.history.first_mut() {
                     item.raw_text = "请用 AGY 做时机测试。".into();
                     item.final_text = "请用 HY 做时机测试。".into();
@@ -3452,7 +3457,7 @@ impl AppState {
         if let Some(item) = session.edits.iter_mut().find(|e| e.id == edit_id) {
             let new_applied = !item.applied;
             let kind = item.kind;
-            let should_learn = new_applied && item.learnable_pair && !session.is_private_app && self.settings.auto_learn_corrections;
+            let should_learn = new_applied && item.learnable_pair && !session.is_private_app && self.settings.learn_chosen_homophones;
             let orig = item.original.clone();
             let repl = item.replacement.clone();
             item.applied = new_applied;
@@ -5765,6 +5770,9 @@ impl AppState {
     }
 
     pub fn refresh_permissions(&mut self) {
+        if self.preview.is_some() {
+            return;
+        }
         self.mic_permission = AudioRecorder::check_permission();
         self.has_input_device = AudioRecorder::has_input_device();
         self.app_autostart_enabled = is_app_autostart_enabled();
@@ -6838,7 +6846,7 @@ mod tests {
     #[test]
     fn private_edits_do_not_learn_and_candidate_preference_wins() {
         let mut state = preview_state();
-        state.settings.auto_learn_corrections = true;
+        state.settings.learn_chosen_homophones = true;
         state.recording_commit_style = Some(CommitStyle::DirectWithUndo);
         state.settings.commit_style = CommitStyle::CandidateBar;
         let ordinary = state.build_showcase_session("明天见", SceneMode::General, "Demo", 1);

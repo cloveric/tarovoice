@@ -2,37 +2,37 @@ use egui::{
     vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
-use qingyu_core::{ui_text, CommitStyle, EngineLocation, HotkeyPreset, SceneMode};
+use qingyu_core::{ui_text, CommitStyle, SceneMode};
 
 use crate::hud::{clamp_physical_rect, render_hud_mode, HudAction};
 use crate::icons::{draw_icon, icon_for_location, Icon};
 use crate::pearl::Voice;
 use crate::pearl_views::{stage, voice_of};
-use crate::porcelain::{porcelain_combo, porcelain_frame};
+use crate::porcelain::porcelain_frame;
 use crate::state::{AppState, HUDMode};
 use crate::theme::{with_alpha, Theme, TypeScale, RECORDING_BG};
 use crate::widgets::{
-    combo_chevron, keycap_badge, matched_card, page_subtitle, page_title_bar,
-    paint_horizontal_gradient_rect, segmented_control, sound_ribbon, styled_button,
-    styled_multiline_edit, suggestion_chip, ButtonStyle, PAGE_MARGIN,
+    centered_row, choice_menu, icon_button, keycap_badge, menu_below, menu_width, page_subtitle, page_title_bar,
+    paint_horizontal_gradient_rect, section_card, segmented_control, segmented_width, sound_ribbon, styled_button,
+    suggestion_chip, text_area, ButtonStyle, PAGE_MARGIN,
 };
 
 pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     page_title_bar(ui, theme, &ui_text("试写与浮窗"), |ui| {
-        let mut cs = state.settings.commit_style;
-        let items = [
+        let mut style = state.settings.commit_style;
+        let styles = [
             (CommitStyle::DirectWithUndo, ui_text("直接上屏")),
             (CommitStyle::CandidateBar, ui_text("浮窗确认")),
         ];
-        if segmented_control(ui, theme, &mut cs, &items, 236.0, 36.0) {
-            state.settings.commit_style = cs;
+        let width = segmented_width(ui, theme, &styles, 76.0);
+        if segmented_control(ui, theme, &mut style, &styles, width, 34.0) {
+            state.settings.commit_style = style;
             state.persist_settings();
         }
     });
 }
 
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-
     ScrollArea::vertical()
         .id_salt("sandbox_scroll")
         .auto_shrink([false, false])
@@ -46,36 +46,19 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                     if stage(ui, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("在试写区录音，使用当前选择的识别引擎")).clicked() {
                         state.toggle_recording(true);
                     }
-                    porcelain_frame(ui, theme, 16, Margin::symmetric(18, 10), |ui| {
+                    porcelain_frame(ui, theme, 16, Margin::ZERO, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 5.0;
                         super::shortcuts::home_translation_row(ui, theme, state);
                     });
                 } else {
                     page_subtitle(ui, theme, &ui_text("在这里练习听写和整理文字，不会写入其他应用。"));
 
-                    // 2. Full-width voice strip with horizontal gradient
                     render_voice_strip(ui, theme, state, content_w);
                 }
 
-                // 3. Two-column input & result
-                let gap = 16.0;
-                let col_w = ((content_w - gap) * 0.5).max(260.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    ui.allocate_ui_with_layout(vec2(col_w, 260.0), Layout::top_down(Align::LEFT), |ui| {
-                        ui.set_width(col_w);
-                        ui.set_max_width(col_w);
-                        render_left_input(ui, theme, state);
-                    });
-                    ui.allocate_ui_with_layout(vec2(col_w, 260.0), Layout::top_down(Align::LEFT), |ui| {
-                        ui.set_width(col_w);
-                        ui.set_max_width(col_w);
-                        render_right_result(ui, theme, state);
-                    });
-                });
+                writing_card(ui, theme, state);
 
-                // 4. Active candidate / dictation bar (hidden when idle)
+                // Active candidate / dictation bar (hidden when idle)
                 if !state.hud_mode.is_hidden() && !state.is_quietly_done() {
                     render_candidate_stage(ui, theme, state, content_w);
                 }
@@ -95,8 +78,8 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
     let tint = if recording { theme.danger } else { theme.accent };
     // The strip with the translation key below it, as tall as that row was last time.
     let row_id = Id::new("voice_strip_translation");
-    let row_h: f32 = ui.data(|d| d.get_temp(row_id)).unwrap_or(36.0);
-    let height = 18.0 + 62.0 + 25.0 + row_h + 13.0;
+    let row_h: f32 = ui.data(|d| d.get_temp(row_id)).unwrap_or(48.0);
+    let height = 18.0 + 62.0 + 19.0 + row_h + 7.0;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     if ui.is_rect_visible(rect) {
         paint_horizontal_gradient_rect(
@@ -129,12 +112,8 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
         let key_title = state.settings.hotkey_title();
         let hint = if state.hotkey_registration_failed {
             ui_text("快捷键不可用")
-        } else if let Some(k) = state.settings.active_hotkey() {
-            ui_text(if k.hold { "按住说话，松开结束" } else { "按一下开始，再按一下结束" })
-        } else if matches!(state.settings.hotkey_preset, HotkeyPreset::RightOptionHold | HotkeyPreset::RightControlDoubleTap) {
-            state.settings.hotkey_preset.note()
         } else {
-            ui_text("按一下开始，再按一下结束")
+            super::shortcuts::hotkey_hint(&state.settings)
         };
         let key_w = ui.painter().layout_no_wrap(key_title.clone(), theme.font_bold(TypeScale::Caption), theme.ink).size().x + 14.0;
         let hint_w = ui.painter().layout_no_wrap(hint.clone(), theme.font(TypeScale::Action), theme.ink).size().x;
@@ -166,7 +145,7 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
                 ui.label(
                     RichText::new(loc.label())
                         .font(theme.font_bold(TypeScale::Caption))
-                        .color(if loc == EngineLocation::Cloud { theme.warning } else { theme.success }),
+                        .color(theme.place(loc)),
                 );
             });
             ui.horizontal(|ui| {
@@ -209,9 +188,9 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
 
     let line = inner.bottom() + 13.0;
     ui.painter().hline(inner.x_range(), line, Stroke::new(1.0_f32, with_alpha(theme.accent_border, 0.6)));
-    let below = egui::Rect::from_min_size(egui::pos2(inner.left(), line + 12.0), vec2(inner.width(), row_h));
+    // The row brings its own margins.
+    let below = egui::Rect::from_min_size(egui::pos2(inner.left() - 16.0, line + 6.0), vec2(inner.width() + 32.0, row_h));
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(below).layout(Layout::top_down(Align::LEFT)));
-    row.spacing_mut().item_spacing.y = 5.0;
     super::shortcuts::home_translation_row(&mut row, theme, state);
     let used = row.min_rect().height();
     if (used - row_h).abs() > 0.5 {
@@ -228,224 +207,130 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
 /// so that the button for it is in sight.
 fn editor_height(theme: &Theme, state: &AppState) -> f32 {
     let waiting = theme.is_pearl() && !state.hud_mode.is_hidden() && !state.is_quietly_done() && voice_of(state) == Voice::Quiet;
-    if waiting { 76.0 } else { 126.0 }
+    if waiting { 76.0 } else { 148.0 }
 }
 
-fn render_left_input(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+const HEAD_H: f32 = 32.0;
+const PAD: f32 = 16.0;
+
+/// What was said on the left, what was written on the right.
+fn writing_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let editor_h = editor_height(theme, state);
-    matched_card(ui, theme, 16, ("sandbox_io", 0), true, |ui, missing| {
-        let editor_h = editor_h + missing;
-        ui.spacing_mut().item_spacing.y = 12.0;
-
-        ui.horizontal(|ui| {
-            draw_icon(ui, Icon::Waveform, 16.0, theme.ink);
-            ui.label(
-                RichText::new(ui_text("听写原文"))
-                    .font(theme.font_bold(TypeScale::Body))
-                    .color(theme.ink),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                porcelain_combo(ui, theme, |ui| {
-                    egui::ComboBox::from_id_salt("sandbox_scene_combo")
-                        .width(120.0)
-                        .icon(combo_chevron)
-                        .selected_text(RichText::new(state.sandbox_scene.title()).font(theme.font(TypeScale::Action)))
-                        .show_ui(ui, |ui| {
-                            for mode in SceneMode::CONCRETE {
-                                ui.selectable_value(
-                                    &mut state.sandbox_scene,
-                                    mode,
-                                    RichText::new(mode.title()).font(theme.font(TypeScale::Action)),
-                                );
-                            }
-                        })
+    section_card(ui, theme, 0, |ui| {
+        let half = (ui.available_width() * 0.5).floor();
+        let row = ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let column = |ui: &mut Ui, contents: &mut dyn FnMut(&mut Ui)| {
+                ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::LEFT), |ui| {
+                    Frame::new().inner_margin(PAD).show(ui, |ui| {
+                        ui.set_width(half - PAD * 2.0);
+                        ui.set_max_width(half - PAD * 2.0);
+                        ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
+                        contents(ui);
+                    });
                 });
-            });
+            };
+            column(ui, &mut |ui| spoken(ui, theme, state, editor_h));
+            column(ui, &mut |ui| written(ui, theme, state, editor_h));
         });
-
-        styled_multiline_edit(
-            ui,
-            theme,
-            "sandbox_raw_edit",
-            &mut state.sandbox_raw_input,
-            &ui_text("输入或粘贴一段口语听写原文…"),
-            editor_h,
-            with_alpha(theme.surface_subtle, 0.78),
-            TypeScale::Editor,
-            false,
-        );
-
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let mut pstyle = ButtonStyle::primary(theme);
-            pstyle.min_height = 36.0;
-            pstyle.pad_x = 13.0;
-            if styled_button(ui, theme, &ui_text("整理文字"), Some(Icon::Wand), None, pstyle, true).clicked() {
-                let raw = state.sandbox_raw_input.clone();
-                state.simulate_raw_text(&raw, state.sandbox_scene, false);
-            }
-
-            let mut sstyle = ButtonStyle::subtle(theme);
-            sstyle.min_height = 36.0;
-            if styled_button(ui, theme, &ui_text("音频文件"), Some(Icon::Folder), None, sstyle, true).clicked() {
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_title(&ui_text("选择本地音频文件"))
-                    .add_filter("Audio", &["wav", "mp3", "m4a", "flac", "ogg", "aiff"])
-                    .pick_file()
-                {
-                    state.transcribe_local_audio_file(path);
-                }
-            }
-
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let sample_id = Id::new("sandbox_samples_menu");
-                let sbtn = ui
-                    .horizontal(|ui| {
-                        ui.style_mut().interaction.selectable_labels = false;
-                        ui.spacing_mut().item_spacing.x = 3.0;
-                        draw_icon(ui, Icon::ChevronDown, 11.0, theme.ink_secondary);
-                        ui.label(
-                            RichText::new(ui_text("样例"))
-                                .font(theme.font(TypeScale::Action))
-                                .color(theme.ink),
-                        );
-                    })
-                    .response
-                    .interact(Sense::click())
-                    .on_hover_cursor(CursorIcon::PointingHand)
-                    .on_hover_text(ui_text("载入试写样例"));
-                if sbtn.clicked() {
-                    ui.memory_mut(|m| m.toggle_popup(sample_id));
-                }
-                let samples = AppState::demo_samples();
-                let mut picked = None;
-                egui::popup_above_or_below_widget(
-                    ui,
-                    sample_id,
-                    &sbtn,
-                    egui::AboveOrBelow::Below,
-                    egui::PopupCloseBehavior::CloseOnClick,
-                    |ui| {
-                        ui.set_min_width(220.0);
-                        for sample in &samples {
-                            let label = format!("{} · {}", sample.title, sample.tag);
-                            if ui.button(RichText::new(label).font(theme.font(TypeScale::Action))).clicked() {
-                                picked = Some(sample.clone());
-                                ui.close_menu();
-                            }
-                        }
-                    },
-                );
-                if let Some(s) = picked {
-                    state.load_demo_sample(&s);
-                }
-            });
-        });
+        let rect = row.response.rect;
+        let x = (rect.left() + half).round();
+        ui.painter().vline(x, rect.top() + PAD..=rect.bottom() - PAD, Stroke::new(1.0_f32, theme.border));
     });
 }
 
-fn render_right_result(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let editor_h = editor_height(theme, state);
-    matched_card(ui, theme, 16, ("sandbox_io", 1), true, |ui, missing| {
-        let editor_h = editor_h + missing;
-        ui.spacing_mut().item_spacing.y = 12.0;
+fn heading(ui: &mut Ui, theme: &Theme, title: &str, trailing: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    centered_row(ui, width, HEAD_H, |ui| {
+        ui.label(RichText::new(title).font(theme.font_bold(TypeScale::Body)).color(theme.ink));
+        ui.with_layout(Layout::right_to_left(Align::Center), trailing);
+    });
+}
 
-        ui.horizontal(|ui| {
-            draw_icon(ui, Icon::AlignLeft, 16.0, theme.ink);
-            ui.label(
-                RichText::new(ui_text("试写结果"))
-                    .font(theme.font_bold(TypeScale::Body))
-                    .color(theme.ink),
-            );
-            if !state.sandbox_text.is_empty() {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    if ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new(ui_text("清空"))
-                                    .font(theme.font(TypeScale::Action))
-                                    .color(theme.ink_secondary),
-                            )
-                            .sense(Sense::click()),
-                        )
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        state.sandbox_text.clear();
-                        state.update_sandbox_live_associations();
-                    }
-                    if ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new(ui_text("复制"))
-                                    .font(theme.font(TypeScale::Action))
-                                    .color(theme.accent),
-                            )
-                            .sense(Sense::click()),
-                        )
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        let txt = state.sandbox_text.clone();
-                        let copied = state.copy_text(&txt);
-                        state.show_banner(ui_text(if copied { "已复制到剪贴板" } else { "剪贴板写入失败，请重试" }), false);
-                    }
-                });
+/// What was said, and under it what to do with it.
+fn spoken(ui: &mut Ui, theme: &Theme, state: &mut AppState, editor_h: f32) {
+    heading(ui, theme, &ui_text("听写原文"), |ui| more_menu(ui, theme, state));
+    let font = theme.font(TypeScale::Editor);
+    text_area(ui, theme, "sandbox_raw_edit", &mut state.sandbox_raw_input, &ui_text("输入或粘贴一段口语听写原文…"), editor_h, font);
+    let width = ui.available_width();
+    centered_row(ui, width, HEAD_H, |ui| {
+        let mut style = ButtonStyle::primary(theme);
+        style.min_height = HEAD_H;
+        if styled_button(ui, theme, &ui_text("整理文字"), None, None, style, true).clicked() {
+            let raw = state.sandbox_raw_input.clone();
+            state.simulate_raw_text(&raw, state.sandbox_scene, false);
+        }
+        let scenes = SceneMode::CONCRETE.map(|m| (m, m.title(), m == state.sandbox_scene));
+        let title = state.sandbox_scene.title();
+        let width = menu_width(ui, theme, [title.as_str()], 0.0);
+        if let Some(scene) = choice_menu(ui, theme, "sandbox_scene", &title, width, &scenes) {
+            state.sandbox_scene = scene;
+        }
+    });
+}
+
+fn more_menu(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    let button = icon_button(ui, theme, Icon::More, HEAD_H, 16.0, theme.ink_secondary, Color32::TRANSPARENT, false, &ui_text("音频文件和样例"));
+    let samples = AppState::demo_samples();
+    let mut items = vec![Some((ui_text("打开音频文件…"), false)), None];
+    items.extend(samples.iter().map(|s| Some((format!("{} · {}", s.title, s.tag), false))));
+    match menu_below(ui, theme, Id::new("sandbox_more_menu"), &button, &items) {
+        Some(0) => {
+            if let Some(path) = rfd::FileDialog::new()
+                .set_title(ui_text("选择本地音频文件"))
+                .add_filter("Audio", &["wav", "mp3", "m4a", "flac", "ogg", "aiff"])
+                .pick_file()
+            {
+                state.transcribe_local_audio_file(path);
             }
-        });
+        }
+        Some(i) => state.load_demo_sample(&samples[i - 2]),
+        None => {}
+    }
+}
 
-        let ph = if state.settings.commit_style == CommitStyle::DirectWithUndo {
-            ui_text("听写或整理后的文字会直接出现在这里。也可以自己输入文字试试联想。")
-        } else {
-            ui_text("在下方浮窗确认后，文字会出现在这里。")
+fn written(ui: &mut Ui, theme: &Theme, state: &mut AppState, editor_h: f32) {
+    heading(ui, theme, &ui_text("试写结果"), |ui| {
+        if state.sandbox_text.is_empty() {
+            return;
+        }
+        ui.spacing_mut().item_spacing.x = 14.0;
+        let link = |ui: &mut Ui, text: &str, ink: Color32| {
+            let words = RichText::new(ui_text(text)).font(theme.font(TypeScale::Action)).color(ink);
+            ui.add(egui::Label::new(words).selectable(false).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).clicked()
         };
-        let resp = styled_multiline_edit(
-            ui,
-            theme,
-            "sandbox_result_edit",
-            &mut state.sandbox_text,
-            &ph,
-            editor_h,
-            with_alpha(theme.surface_subtle, 0.5),
-            TypeScale::Editor,
-            false,
-        );
-        if resp.changed() {
+        if link(ui, "复制", theme.accent) {
+            let text = state.sandbox_text.clone();
+            let copied = state.copy_text(&text);
+            state.show_banner(ui_text(if copied { "已复制到剪贴板" } else { "剪贴板写入失败，请重试" }), false);
+        }
+        if link(ui, "清空", theme.ink_secondary) {
+            state.sandbox_text.clear();
             state.update_sandbox_live_associations();
         }
-
-        if !state.sandbox_live_associations.is_empty() {
-            ui.spacing_mut().item_spacing.y = 7.0;
-            ui.label(
-                RichText::new(ui_text("点击补全"))
-                    .font(theme.font(TypeScale::Caption))
-                    .color(theme.ink_secondary),
-            );
-            let items = state.sandbox_live_associations.clone();
-            let mut chosen = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
-                for item in &items {
-                    if suggestion_chip(ui, theme, &item.display_text, &item.source.label(), true).clicked() {
-                        chosen = Some(item.clone());
-                    }
-                }
-            });
-            if let Some(item) = chosen {
-                state.apply_sandbox_live_association(&item);
+    });
+    let prompt = ui_text(if state.settings.commit_style == CommitStyle::DirectWithUndo {
+        "说的话会写在这里。也可以自己打字，试试「收到」的联想。"
+    } else {
+        "在下方浮窗确认后，文字会出现在这里。"
+    });
+    let font = theme.font(TypeScale::Editor);
+    if text_area(ui, theme, "sandbox_result_edit", &mut state.sandbox_text, &prompt, editor_h, font).changed() {
+        state.update_sandbox_live_associations();
+    }
+    let items = state.sandbox_live_associations.clone();
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
+        for item in &items {
+            if suggestion_chip(ui, theme, &item.display_text, "", true).on_hover_text(item.source.label()).clicked() {
+                chosen = Some(item);
             }
-        } else {
-            ui.horizontal(|ui| {
-                draw_icon(ui, Icon::Lightbulb, 14.0, theme.ink_tertiary);
-                // Must wrap: the English hint at the large size would push the card out of the window.
-                let hint = RichText::new(ui_text("试试输入「收到」或「产品评」，查看联想。"))
-                    .font(theme.font(TypeScale::Note))
-                    .color(theme.ink_tertiary);
-                ui.add(egui::Label::new(hint).wrap());
-            });
         }
     });
+    if let Some(item) = chosen {
+        state.apply_sandbox_live_association(item);
+    }
 }
 
 fn render_candidate_stage(ui: &mut Ui, theme: &Theme, state: &mut AppState, _width: f32) {

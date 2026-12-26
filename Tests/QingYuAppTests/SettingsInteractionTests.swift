@@ -164,7 +164,8 @@ final class SettingsInteractionTests: XCTestCase {
     @MainActor
     func testRecordSaveAndReapplyShortcut() async throws {
         try await withPage(.shortcuts) { page in
-            try await page.click(uiText("录制快捷键"))
+            // A native menu cannot be opened in a hidden window, so its commands are given directly.
+            page.vm.beginHotkeyCapture()
             XCTAssertTrue(page.vm.capturingHotkey)
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
                 modifierFlags: [.control, .shift], timestamp: 1, windowNumber: page.window.windowNumber,
@@ -173,11 +174,11 @@ final class SettingsInteractionTests: XCTestCase {
             try await page.click(uiText("按住说话"))
             try await page.click(uiText("保存"))
             XCTAssertEqual(saved(page).activeHotkey, CustomHotkey(key: 75, modifiers: 5, hold: true))
-            try await page.click(uiText("右 Ctrl × 2"))
+            page.vm.selectHotkeyPreset(.rightControlDoubleTap)
             XCTAssertNil(saved(page).activeHotkey)
-            try await page.click(uiText("录制快捷键"))
+            page.vm.beginHotkeyCapture()
             try await page.click(uiText("取消"))
-            try await page.click("⌃⇧K")
+            page.vm.chooseCustomHotkey(try XCTUnwrap(saved(page).customHotkey))
             XCTAssertEqual(saved(page).hotkeyMode, .pushToTalk)
             XCTAssertEqual(saved(page).activeHotkey?.title, "⌃⇧K")
         }
@@ -188,7 +189,7 @@ final class SettingsInteractionTests: XCTestCase {
         try await withPage(.shortcuts) { page in
             let original = saved(page).hotkeyTitle
             XCTAssertEqual(saved(page).activeCancelHotkey, .escape)
-            try await page.click(uiText("更改按键"))
+            page.vm.beginHotkeyCapture(for: .cancel)
             XCTAssertTrue(page.vm.capturingCancelKey)
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
                 modifierFlags: [.control, .shift], timestamp: 1, windowNumber: page.window.windowNumber,
@@ -196,10 +197,10 @@ final class SettingsInteractionTests: XCTestCase {
             page.vm.recordShortcut(event)
             try await page.click(uiText("保存"))
             XCTAssertEqual(saved(page).activeCancelHotkey, CustomHotkey(key: 75, modifiers: 5, hold: false))
-            try await page.click(uiText("更改按键"))
+            page.vm.beginHotkeyCapture(for: .cancel)
             try await page.click(uiText("取消"))
             XCTAssertEqual(saved(page).activeCancelHotkey.title, "⌃⇧K")
-            try await page.click(uiText("恢复 Esc"))
+            page.vm.chooseCancelHotkey(nil)
             XCTAssertEqual(saved(page).activeCancelHotkey, .escape)
             XCTAssertEqual(saved(page).hotkeyTitle, original)
         }
@@ -231,6 +232,8 @@ final class SettingsInteractionTests: XCTestCase {
             vm.syncFromStore()
         }) { page in
             let previous = page.vm.entries
+            // The buttons come with the pointer. A click on the line keeps them there.
+            try await page.click("时机测试")
             try await page.click(uiText("修订"))
             for _ in 0..<25 where page.window.attachedSheet == nil { try await page.settle() }
             let sheet = try XCTUnwrap(page.window.attachedSheet)
@@ -670,6 +673,7 @@ extension SettingsInteractionTests {
             vm.store.appendHistory(record)
             vm.syncFromStore()
         }) { page in
+            try await page.click(revision)
             try await page.click(uiText("修订"))
             let deadline = ContinuousClock.now + .seconds(5)
             while page.window.attachedSheet == nil, ContinuousClock.now < deadline { try await page.settle() }

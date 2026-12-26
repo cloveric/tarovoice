@@ -1836,8 +1836,8 @@ impl RecordingLook {
 
     pub fn title(self) -> String {
         ui_text(match self {
-            Self::Bar => "一条里有颗珠",
-            Self::Ball => "只有一颗珠",
+            Self::Bar => "长条小球",
+            Self::Ball => "大球",
         })
     }
 }
@@ -2015,7 +2015,8 @@ pub struct AppSettings {
     pub enable_fuzzy_pinyin: bool,
     pub enable_associations: bool,
     pub max_associations: usize,
-    pub auto_learn_corrections: bool,
+    /// On since 0.11. It has a new name because every settings file had saved it as off, chosen or not.
+    pub learn_chosen_homophones: bool,
     /// Watch the text we just typed for a short while and remember the words the owner replaces.
     pub learn_from_edits: bool,
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
@@ -2101,7 +2102,7 @@ impl Default for AppSettings {
             enable_fuzzy_pinyin: true,
             enable_associations: true,
             max_associations: 5,
-            auto_learn_corrections: false,
+            learn_chosen_homophones: true,
             learn_from_edits: true,
             fix_sound_alikes: true,
             restore_clipboard: true,
@@ -2691,8 +2692,8 @@ impl<'de> Deserialize<'de> for AppSettings {
         if let Some(x) = decode_field::<usize>(obj, "maxAssociations") {
             s.max_associations = x.min(20);
         }
-        if let Some(x) = decode_field(obj, "autoLearnCorrections") {
-            s.auto_learn_corrections = x;
+        if let Some(x) = decode_field(obj, "learnChosenHomophones") {
+            s.learn_chosen_homophones = x;
         }
         if let Some(x) = decode_field(obj, "learnFromEdits") {
             s.learn_from_edits = x;

@@ -231,7 +231,7 @@ struct EnginesView: View {
                     }
                     Text(hasPrimary ? uiText("✓ 当前进程已检测到环境变量 \(cfg.apiKeyEnvVar)。") : uiText("尚未检测到环境变量 \(cfg.apiKeyEnvVar)。也可以在「高级参数」里改成「钥匙串保存」。"))
                         .font(.qingYu(.note))
-                        .foregroundStyle(hasPrimary ? QingYuTheme.success : QingYuTheme.inkSecondary)
+                        .foregroundStyle(hasPrimary ? QingYuTheme.ready : QingYuTheme.inkSecondary)
                 } else {
                     if mode == .volcengineDoubao && cfg.volcAuthMode == .appKeyPair {
                         secretRow(
@@ -269,7 +269,7 @@ struct EnginesView: View {
             } else {
                 Text(uiText("当前地址为本机回环（\(cfg.endpoint)），无需 API Key，音频不会离开本机。"))
                     .font(.qingYu(.action))
-                    .foregroundStyle(QingYuTheme.success)
+                    .foregroundStyle(QingYuTheme.ready)
             }
 
             // Collapsible advanced parameters
@@ -832,7 +832,7 @@ struct EnginesView: View {
                 Text(local ? uiText("本机") : uiText("在线"))
                     .font(.qingYu(.action, weight: .bold))
             }
-            .foregroundStyle(local ? QingYuTheme.success : QingYuTheme.warning)
+            .foregroundStyle(location.tint)
             Spacer(minLength: 4)
             Text(local ? uiText("无需密钥") : uiText("需要密钥"))
                 .font(.qingYu(.caption))
@@ -862,7 +862,7 @@ struct EnginesView: View {
                 if inUse {
                     Text(uiText("使用中"))
                         .font(.qingYu(.caption, weight: .medium))
-                        .foregroundStyle(QingYuTheme.success)
+                        .foregroundStyle(QingYuTheme.ready)
                 } else if ready {
                     Text(uiText("已配置"))
                         .font(.qingYu(.caption))
@@ -915,7 +915,7 @@ struct EnginesView: View {
     private func statusLabel(_ text: String, ok: Bool?) -> some View {
         Label(text, systemImage: ok.map { $0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill" } ?? "circle.dashed")
             .font(.qingYu(.action, weight: .medium))
-            .foregroundStyle(ok.map { $0 ? QingYuTheme.success : QingYuTheme.warning } ?? QingYuTheme.inkSecondary)
+            .foregroundStyle(ok.map { $0 ? QingYuTheme.ready : QingYuTheme.warning } ?? QingYuTheme.inkSecondary)
             .lineLimit(1)
             .fixedSize()
     }
@@ -993,7 +993,7 @@ struct EnginesView: View {
                     if let probe = viewModel.localLLMProbeResult {
                         Text(probe.detail)
                             .font(.qingYu(.caption))
-                            .foregroundStyle(probe.reachable ? QingYuTheme.success : QingYuTheme.warning)
+                            .foregroundStyle(probe.reachable ? QingYuTheme.ready : QingYuTheme.warning)
                     }
                 }
                 if let probe = viewModel.localLLMProbeResult, !probe.models.isEmpty {
@@ -1183,7 +1183,7 @@ struct EnginesView: View {
                         .font(.qingYu(.caption, weight: .semibold))
                         .foregroundStyle(
                             outcome.ok
-                                ? (outcome.qualityNote == nil ? QingYuTheme.success : QingYuTheme.warning)
+                                ? (outcome.qualityNote == nil ? QingYuTheme.ready : QingYuTheme.warning)
                                 : QingYuTheme.danger
                         )
                         .lineLimit(2)
@@ -1195,12 +1195,12 @@ struct EnginesView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Image(systemName: cleanPass ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(cleanPass ? QingYuTheme.success : QingYuTheme.warning)
+                            .foregroundStyle(cleanPass ? QingYuTheme.ready : QingYuTheme.warning)
                         Text(cleanPass
                              ? uiText("最近试跑通过 · \(outcome.latencyMs) ms")
                              : uiText("连接成功，但结果会被退回规则版（\(outcome.qualityNote ?? "")）"))
                             .font(.qingYu(.caption, weight: .semibold))
-                            .foregroundStyle(cleanPass ? QingYuTheme.success : QingYuTheme.warning)
+                            .foregroundStyle(cleanPass ? QingYuTheme.ready : QingYuTheme.warning)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Text(outcome.toneStyle == .none
@@ -1230,8 +1230,8 @@ struct EnginesView: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(cleanPass ? QingYuTheme.successSoft.opacity(0.6) : QingYuTheme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(cleanPass ? QingYuTheme.successBorder : QingYuTheme.border, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(cleanPass ? QingYuTheme.readySoft.opacity(0.6) : QingYuTheme.surface))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(cleanPass ? QingYuTheme.readyBorder : QingYuTheme.border, lineWidth: 1))
             }
         }
     }

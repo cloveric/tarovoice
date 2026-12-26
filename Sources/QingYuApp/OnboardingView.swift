@@ -146,7 +146,7 @@ struct OnboardingView: View {
                     Circle().fill(QingYuTheme.primary(current, else: QingYuTheme.surfaceSubtle))
                     // Passing the first step does not set up an engine.
                     if step > index, index > 0 || viewModel.isProviderQuickReady(activeMode) {
-                        Image(systemName: "checkmark").foregroundStyle(QingYuTheme.success)
+                        Image(systemName: "checkmark").foregroundStyle(QingYuTheme.ready)
                     } else {
                         Text(String(index + 1))
                             .foregroundStyle(current ? QingYuTheme.primaryInk : QingYuTheme.inkSecondary)
@@ -430,11 +430,11 @@ struct OnboardingView: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(granted ? QingYuTheme.successSoft : QingYuTheme.surfaceSubtle)
+                    .fill(granted ? QingYuTheme.readySoft : QingYuTheme.surfaceSubtle)
                     .frame(width: 36, height: 36)
                 Image(systemName: icon)
                     .font(.qingYu(.editor, weight: .semibold))
-                    .foregroundStyle(granted ? QingYuTheme.success : QingYuTheme.inkSecondary)
+                    .foregroundStyle(granted ? QingYuTheme.ready : QingYuTheme.inkSecondary)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -447,7 +447,7 @@ struct OnboardingView: View {
             }
             Spacer()
             if granted {
-                PillTag(text: uiText("已允许"), foreground: QingYuTheme.success, background: QingYuTheme.successSoft, icon: "checkmark.circle.fill")
+                PillTag(text: uiText("已允许"), foreground: QingYuTheme.ready, background: QingYuTheme.readySoft, icon: "checkmark.circle.fill")
             } else {
                 Button(buttonTitle, action: action)
                     .buttonStyle(.bordered)

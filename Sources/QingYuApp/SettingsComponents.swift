@@ -1,6 +1,168 @@
 import QingYuCore
 import SwiftUI
 
+/// The name of a group of settings, above its card. What belongs to the whole group stands at the end of the line.
+struct PartTitle<Trailing: View>: View {
+    private let title: String
+    private let note: String?
+    private let icon: String?
+    private let trailing: Trailing
+
+    init(_ title: String, note: String? = nil, icon: String? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+        (self.title, self.note, self.icon) = (title, note, icon)
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let icon { Image(systemName: icon).font(.qingYu(.action, weight: .medium)).foregroundStyle(QingYuTheme.accent) }
+                Text(title).font(.qingYu(.section, weight: .semibold)).foregroundStyle(icon == nil ? QingYuTheme.ink : QingYuTheme.accent)
+                    .accessibilityAddTraits(.isHeader)
+                if let note { Text(note).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 24)
+        .padding(.horizontal, 2).padding(.bottom, -4)
+    }
+}
+
+/// One setting is one line: a symbol, its name, a few words if the name is not enough, and the control at the end.
+/// The words go below the name where the line is too short for them.
+struct LineRow<Control: View>: View {
+    let title: String
+    let icon: String
+    let note: String?
+    let control: Control
+
+    init(_ title: String, icon: String, note: String? = nil, @ViewBuilder control: () -> Control) {
+        (self.title, self.icon, self.note) = (title, icon, note)
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
+            if let note, !note.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 15) {
+                        name.fixedSize()
+                        words(note).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        words(note).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 3)
+                }
+            } else {
+                name
+            }
+            Spacer(minLength: 8)
+            control
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .frame(minHeight: 48)
+    }
+
+    private var name: some View {
+        Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink)
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(text).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
+    }
+}
+
+/// One line for what is folded away under it: its name and how much there is.
+struct FoldRow: View {
+    /// Where the name begins. What is under it begins there as well.
+    static let inset: CGFloat = 47
+
+    let title: String
+    let icon: String
+    let count: Int?
+    let note: String?
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    init(_ title: String, icon: String, count: Int? = nil, note: String? = nil, isOpen: Bool, toggle: @escaping () -> Void) {
+        (self.title, self.icon, self.count, self.note, self.isOpen, self.toggle) = (title, icon, count, note, isOpen, toggle)
+    }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 11) {
+                Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
+                HStack(alignment: .firstTextBaseline, spacing: 15) {
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).fixedSize()
+                        if let count { Text("\(count)").font(.qingYu(.note)).monospacedDigit().foregroundStyle(QingYuTheme.inkTertiary).fixedSize() }
+                    }
+                    if let note { Text(note).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(QingYuTheme.inkTertiary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOpen ? uiText("收起\(title)") : uiText("展开\(title)"))
+        .accessibilityValue(count.map(String.init) ?? "")
+    }
+}
+
+/// Where to look something up on a page.
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var focus: FocusState<Bool>.Binding
+    var submit: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain).font(.qingYu(.action)).focused(focus).onSubmit(submit)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(QingYuTheme.inkTertiary)
+                }
+                .buttonStyle(.plain).help(uiText("清除")).accessibilityLabel(uiText("清除搜索词"))
+            }
+        }
+        .padding(.horizontal, 11).frame(height: 32)
+        .background(QingYuTheme.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay { if focus.wrappedValue { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(QingYuTheme.accent, lineWidth: 1) } }
+    }
+}
+
+/// A line with a switch.
+struct SwitchRow: View {
+    let title: String
+    let icon: String
+    let note: String?
+    @Binding var isOn: Bool
+
+    init(_ title: String, icon: String, note: String? = nil, isOn: Binding<Bool>) {
+        (self.title, self.icon, self.note) = (title, icon, note)
+        _isOn = isOn
+    }
+
+    var body: some View {
+        LineRow(title, icon: icon, note: note) {
+            Toggle("", isOn: $isOn)
+                .labelsHidden().toggleStyle(QingYuSwitch()).controlSize(.small)
+                .accessibilityLabel(title)
+        }
+    }
+}
+
 /// One setting: name and a short note on the left, its control on the right.
 struct SettingRow<Control: View>: View {
     let title: String
@@ -32,84 +194,6 @@ struct SettingRow<Control: View>: View {
     }
 }
 
-/// One line for what is folded away under it: its name, how much there is, and a few things from it.
-struct FoldRow: View {
-    /// Where the name begins. What is under it begins there as well.
-    static let inset: CGFloat = 47
-
-    let title: String
-    let icon: String
-    var count: Int?
-    var sample: [String]
-    let isOpen: Bool
-    let toggle: () -> Void
-
-    init(_ title: String, icon: String, count: Int? = nil, sample: [String] = [], isOpen: Bool, toggle: @escaping () -> Void) {
-        (self.title, self.icon, self.count, self.sample, self.isOpen, self.toggle) = (title, icon, count, sample, isOpen, toggle)
-    }
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 11) {
-                Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).fixedSize()
-                    if let count { Text("\(count)").font(.qingYu(.caption)).monospacedDigit().foregroundStyle(QingYuTheme.inkTertiary).fixedSize() }
-                    if !isOpen {
-                        Text(verbatim: sample.joined(separator: "  ·  ")).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
-                            .lineLimit(1).padding(.leading, 6)
-                    }
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(QingYuTheme.inkTertiary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isOpen ? uiText("收起\(title)") : uiText("展开\(title)"))
-        .accessibilityValue(count.map(String.init) ?? "")
-    }
-}
-
-/// A switch laid out like a `FoldRow`, so that both make one list.
-struct SwitchRow: View {
-    let title: String
-    let icon: String
-    let note: String
-    @Binding var isOn: Bool
-
-    init(_ title: String, icon: String, note: String, isOn: Binding<Bool>) {
-        (self.title, self.icon, self.note) = (title, icon, note)
-        _isOn = isOn
-    }
-
-    var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: icon).font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary).frame(width: 20)
-            HStack(alignment: .firstTextBaseline, spacing: 15) {
-                Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).fixedSize()
-                Text(note).font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Toggle("", isOn: $isOn)
-                .labelsHidden().toggleStyle(QingYuSwitch()).controlSize(.small)
-                .accessibilityLabel(title)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 6)
-        .frame(minHeight: 48)
-    }
-}
-
-struct SettingRowDivider: View {
-    var body: some View {
-        Divider().overlay(QingYuTheme.border).padding(.horizontal, 16)
-    }
-}
-
 struct SettingSwitch: View {
     let title: String
     let subtitle: String
@@ -128,6 +212,12 @@ struct SettingSwitch: View {
                 .toggleStyle(QingYuSwitch())
                 .accessibilityLabel(title)
         }
+    }
+}
+
+struct SettingRowDivider: View {
+    var body: some View {
+        Divider().overlay(QingYuTheme.border).padding(.horizontal, 16)
     }
 }
 

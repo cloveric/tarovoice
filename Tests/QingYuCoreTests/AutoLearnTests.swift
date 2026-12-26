@@ -52,6 +52,16 @@ final class AutoLearnTests: XCTestCase {
                      seedIfEmpty: false)
     }
 
+    func testChosenHomophonesAreLearnedUnlessTurnedOffSince() throws {
+        XCTAssertTrue(AppSettings().learnChosenHomophones)
+        // Every file from before had it as off, because that was the default.
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoLearnCorrections": false}"#.utf8))
+        XCTAssertTrue(settings.learnChosenHomophones)
+        settings.learnChosenHomophones = false
+        settings = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertFalse(settings.learnChosenHomophones)
+    }
+
     func testWordList() {
         let w = Self.words
         for word in ["the", "terrible", "Boat", "商会", "测试", "a"] { XCTAssertEqual(w.kind(of: word), .word, word) }

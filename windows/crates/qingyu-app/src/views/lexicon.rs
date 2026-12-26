@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use egui::{
-    pos2, vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Galley, Id, Key, Layout, Margin,
-    Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    pos2, vec2, Align, Color32, CornerRadius, Frame, Galley, Id, Key, Layout, Margin,
+    Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 use qingyu_core::{
     ui_text, ui_text_fmt, AssociationRule, AssociationSource, ChineseFormatter, ConflictSeverity, EditRisk, ImportRowStatus,
@@ -17,7 +17,7 @@ use crate::state::{undo_label_text, AppState, LexiconEditorModal, LexiconFold, L
 use crate::theme::{with_alpha, Theme, TypeScale};
 use crate::widgets::{
     centered_row, checkbox_row, combo_chevron, elided_galley, fold_row, ghost_button, icon_button, mini_switch, modal_card, page_title_bar,
-    pill_size, pill_tag, primary_button, primary_button_enabled, row_divider, secondary_button, section_card, split_row, stepper_button,
+    part_title, pill_size, pill_tag, primary_button, primary_button_enabled, row_divider, search_field, secondary_button, section_card, split_row, stepper_button,
     styled_button, styled_multiline_edit, styled_text_edit, suggestion_chip, text_width, wrapped_height, ButtonStyle, MINI_SWITCH,
     PAGE_MARGIN, ROW_INSET,
 };
@@ -82,8 +82,8 @@ const KINDS: [LexiconCategory; 6] = [
     LexiconCategory::Phrase,
 ];
 
-/// How it learns and predicts, all in the open, and under it the words: one folded line for each kind, with a few of its
-/// words to recognize it by. A search goes through all of them.
+/// How it learns and predicts, all in the open, and under it the words: one folded line for each kind.
+/// A search goes through all of them.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let search_id = Id::new("lexicon_search_input");
     let no_modal = state.lexicon_editor.is_none() && state.lexicon_import.is_none() && !state.show_onboarding;
@@ -166,18 +166,29 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         }
     }
 
-    Frame::new().inner_margin(Margin { top: 6, bottom: 12, ..PAGE_MARGIN }).show(ui, |ui| search_field(ui, theme, state, search_id, search_focused));
+    let was_searching = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(search_id), searching));
     let mut action = None;
     ScrollArea::vertical().id_salt("lexicon_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
+        Frame::new().inner_margin(Margin { top: 8, ..PAGE_MARGIN }).show(ui, |ui| {
             let w = ui.available_width().max(640.0);
             ui.set_width(w);
             ui.spacing_mut().item_spacing.y = 14.0;
 
-            if searching {
-                if state.lexicon_conflicts_only {
-                    conflict_banner(ui, theme, state, &conflicts);
+            part_title(ui, theme, None, &ui_text("行为联想"), "", |_| {});
+            super::learning_card::render(ui, theme, state);
+            ui.add_space(6.0);
+            // What was found is below. It must not take a scroll to see it.
+            if (searching && !was_searching) || state.lexicon_focus_search {
+                ui.scroll_to_cursor(Some(Align::TOP));
+            }
+            part_title(ui, theme, None, &ui_text("词库"), "", |ui| {
+                let field = search_field(ui, theme, search_id, &mut state.lexicon_search, &ui_text("搜索词条、拼音、首字母或别名  ⌘F"), 330.0);
+                if std::mem::take(&mut state.lexicon_focus_search) {
+                    field.request_focus();
                 }
+            });
+            conflict_banner(ui, theme, state, &conflicts);
+            if searching {
                 section_card(ui, theme, 0, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.add_space(6.0);
@@ -203,11 +214,6 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                     ui.add_space(6.0);
                 });
             } else {
-                part_name(ui, theme, &ui_text("行为联想"));
-                super::learning_card::render(ui, theme, state);
-                ui.add_space(6.0);
-                part_name(ui, theme, &ui_text("词库"));
-                conflict_banner(ui, theme, state, &conflicts);
                 section_card(ui, theme, 0, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for kind in KINDS {
@@ -217,8 +223,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                         }
                         let fold = LexiconFold::Words(kind);
                         let open = state.lexicon_open.contains(&fold);
-                        let sample: Vec<&str> = entries.iter().take(8).map(|e| e.term.as_str()).collect();
-                        if fold_row(ui, theme, icon_for_category(kind), &kind.title(), entries.len(), &sample, open) {
+                        if fold_row(ui, theme, icon_for_category(kind), &kind.title(), Some(entries.len()), "", open) {
                             state.toggle_lexicon_fold(fold);
                         }
                         if open {
@@ -235,13 +240,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                         row_divider(ui, theme);
                     }
                     let open = state.lexicon_open.contains(&LexiconFold::Rules);
-                    let mut sample: Vec<&str> = Vec::new();
-                    for rule in &rules {
-                        if sample.len() < 6 && !sample.contains(&rule.trigger.as_str()) {
-                            sample.push(&rule.trigger);
-                        }
-                    }
-                    if fold_row(ui, theme, Icon::Associations, &ui_text("联想与短语"), rules.len(), &sample, open) {
+                    if fold_row(ui, theme, Icon::Associations, &ui_text("联想与短语"), Some(rules.len()), "", open) {
                         state.toggle_lexicon_fold(LexiconFold::Rules);
                     }
                     if open {
@@ -293,57 +292,6 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         }
         None => {}
     }
-}
-
-fn part_name(ui: &mut Ui, theme: &Theme, name: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(2.0);
-        ui.label(RichText::new(name).font(theme.font_bold(TypeScale::Section)).color(theme.ink));
-    });
-    ui.add_space(-4.0);
-}
-
-fn search_field(ui: &mut Ui, theme: &Theme, state: &mut AppState, id: Id, focused: bool) {
-    let w = ui.available_width();
-    Frame::new()
-        .fill(theme.surface)
-        .stroke(Stroke::new(1.0_f32, if focused { theme.accent } else { theme.border }))
-        .corner_radius(CornerRadius::same(9))
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(w - 26.0);
-            ui.horizontal(|ui| {
-                draw_icon(ui, Icon::Search, 15.0, theme.ink_tertiary);
-                let te = TextEdit::singleline(&mut state.lexicon_search)
-                    .id(id)
-                    .frame(false)
-                    .font(theme.font(TypeScale::Body))
-                    .text_color(theme.ink)
-                    .hint_text(
-                        RichText::new(ui_text("搜索词条、拼音、首字母或别名  ⌘F"))
-                            .font(theme.font(TypeScale::Body))
-                            .color(theme.ink_tertiary),
-                    )
-                    .desired_width((w - 84.0).max(160.0));
-                let resp = ui.add(te);
-                if state.lexicon_focus_search {
-                    state.lexicon_focus_search = false;
-                    resp.request_focus();
-                }
-                if !state.lexicon_search.is_empty() {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if draw_icon(ui, Icon::XCircle, 16.0, theme.ink_tertiary)
-                            .interact(Sense::click())
-                            .on_hover_cursor(CursorIcon::PointingHand)
-                            .clicked()
-                        {
-                            state.lexicon_search.clear();
-                        }
-                    });
-                }
-            });
-        });
 }
 
 /// Shown while a term or an alias stands for more than one entry.

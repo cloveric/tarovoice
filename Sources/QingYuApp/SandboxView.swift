@@ -13,17 +13,19 @@ struct SandboxView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if QingYuTheme.isPearl {
                         PearlStage(viewModel: viewModel).padding(.top, -30).padding(.horizontal, -24)
-                        HomeTranslationRow(viewModel: viewModel).padding(.horizontal, 18).padding(.vertical, 10).porcelain(16)
+                        HomeTranslationRow(viewModel: viewModel).padding(.horizontal, 16).padding(.vertical, 6).porcelain(16)
                     } else {
                         PageSubtitle(uiText("在这里练习听写和整理文字，无需辅助功能权限。"))
                         voiceStrip
                     }
 
-                    HStack(alignment: .top, spacing: 16) {
-                        leftInputColumn
-                            .frame(maxWidth: .infinity)
-                        rightEditorColumn
-                            .frame(maxWidth: .infinity)
+                    SectionCard(padding: 0) {
+                        HStack(alignment: .top, spacing: 0) {
+                            spoken.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            Rectangle().fill(QingYuTheme.border).frame(width: 1).padding(.vertical, 16)
+                            written.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if viewModel.hudMode != .hidden, !viewModel.isQuietlyDone, !QingYuTheme.isPearl || viewModel.pearlVoice == .quiet {
@@ -45,23 +47,11 @@ struct SandboxView: View {
 
     private var titleBar: some View {
         PageTitleBar(uiText("试写与浮窗")) {
-            if QingYuTheme.isPearl {
-                PearlTabs(items: [CommitStyle.directWithUndo, .candidateBar], selection: viewModel.settings.commitStyle,
-                          title: { $0 == .directWithUndo ? uiText("直接上屏") : uiText("浮窗确认") },
-                          choose: { viewModel.settings.commitStyle = $0; viewModel.persistSettings() })
-            } else {
-            Picker(uiText("上屏模式"), selection: Binding(
-                get: { viewModel.settings.commitStyle },
-                set: { viewModel.settings.commitStyle = $0; viewModel.persistSettings() }
-            )) {
-                Text(uiText("直接上屏")).tag(CommitStyle.directWithUndo)
-                Text(uiText("浮窗确认")).tag(CommitStyle.candidateBar)
+            SegmentedPicker([CommitStyle.directWithUndo, .candidateBar], selection: viewModel.settings.commitStyle, minWidth: 76,
+                            title: { $0 == .directWithUndo ? uiText("直接上屏") : uiText("浮窗确认") }) {
+                viewModel.settings.commitStyle = $0; viewModel.persistSettings()
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            .frame(width: 236)
-            }
+            .help(uiText("说完直接把文字插入当前输入框，或先弹出浮窗确认"))
         }
     }
 
@@ -85,7 +75,7 @@ struct SandboxView: View {
                             .font(.qingYu(.editor, weight: .semibold))
                         Text(viewModel.currentEngineLocation.label)
                             .font(.qingYu(.caption, weight: .medium))
-                            .foregroundStyle(viewModel.currentEngineLocation == .cloud ? QingYuTheme.warning : QingYuTheme.success)
+                            .foregroundStyle(viewModel.currentEngineLocation.tint)
                     }
                     HStack(spacing: 9) {
                         KeycapBadge(text: viewModel.settings.hotkeyTitle)
@@ -124,166 +114,108 @@ struct SandboxView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(QingYuTheme.accentBorder.opacity(0.74)))
     }
 
-    private var leftInputColumn: some View {
-        SectionCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label(uiText("听写原文"), systemImage: "waveform")
-                        .font(.qingYu(.body, weight: .semibold))
-                        .foregroundStyle(QingYuTheme.ink)
-                    Spacer()
-                    if QingYuTheme.isPearl {
-                        PearlMenu(label: uiText("场景"), items: SceneMode.concreteCases, selection: viewModel.sandboxScene, title: { $0.title }) { viewModel.sandboxScene = $0 }
-                    } else {
-                    Picker(uiText("场景"), selection: $viewModel.sandboxScene) {
-                        ForEach(SceneMode.concreteCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.large)
-                    .frame(width: 124)
-                    }
-                }
-                .frame(minHeight: 32)
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.qingYu(.body, weight: .semibold)).foregroundStyle(QingYuTheme.ink).accessibilityAddTraits(.isHeader)
+    }
 
-                TextEditor(text: $viewModel.sandboxRawInput)
-                    .font(.qingYu(.editor))
-                    .lineSpacing(6)
-                    .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
-                    .padding(10)
-                    .frame(height: Self.boxHeight)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.surfaceSubtle.opacity(0.75)))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
-
-                    .overlay(alignment: .bottomLeading) {
-                        if !viewModel.sandboxPreview.isEmpty {
-                            Text(verbatim: viewModel.sandboxPreview)
-                                .font(.qingYu(.editor)).foregroundStyle(QingYuTheme.inkSecondary)
-                                .lineLimit(1).truncationMode(.head)
-                                .padding(10).background(QingYuTheme.surface)
-                                .allowsHitTesting(false)
-                        }
-                    }
-
-                HStack(spacing: 8) {
-                    Button {
-                        viewModel.simulateRawText(viewModel.sandboxRawInput, scene: viewModel.sandboxScene)
-                    } label: {
-                        Label(uiText("整理文字"), systemImage: "wand.and.stars")
-                            .font(.qingYu(.action, weight: .semibold))
-                            .foregroundStyle(QingYuTheme.primaryInk)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 9)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.primaryFill))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        pickAudioFile()
-                    } label: {
-                        Label(uiText("音频文件"), systemImage: "folder")
-                            .font(.qingYu(.action, weight: .medium))
-                            .foregroundStyle(QingYuTheme.ink)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 9)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.surfaceSubtle))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 0)
-                    Menu(uiText("样例")) {
+    /// What was said, and under it what to do with it.
+    private var spoken: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                heading(uiText("听写原文"))
+                Spacer()
+                Menu {
+                    Button(uiText("打开音频文件…"), systemImage: "folder") { pickAudioFile() }
+                    Section(uiText("样例")) {
                         ForEach(AppViewModel.demoSamples) { sample in
                             Button("\(sample.title) · \(sample.tag)") { viewModel.loadDemoSample(sample) }
                         }
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .font(.qingYu(.action, weight: .medium))
-                    .help(uiText("载入试写样例"))
+                } label: {
+                    Image(systemName: "ellipsis").font(.qingYu(.body, weight: .medium)).foregroundStyle(QingYuTheme.inkSecondary)
+                        .frame(width: 32, height: 32).contentShape(Rectangle())
                 }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help(uiText("音频文件和样例")).accessibilityLabel(uiText("音频文件和样例"))
             }
-        }
-    }
+            .frame(height: 32)
 
-    private var rightEditorColumn: some View {
-        SectionCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label(uiText("试写结果"), systemImage: "text.alignleft")
-                        .font(.qingYu(.body, weight: .semibold))
-                        .foregroundStyle(QingYuTheme.ink)
-                    Spacer()
-                    if !viewModel.sandboxText.isEmpty {
-                        Button(uiText("复制")) { viewModel.copyText(viewModel.sandboxText) }
-                            .font(.qingYu(.action, weight: .medium))
-                            .buttonStyle(.plain)
-                            .foregroundStyle(QingYuTheme.accent)
-                        Button(uiText("清空")) { viewModel.sandboxText = "" }
-                            .font(.qingYu(.action))
-                            .buttonStyle(.plain)
-                            .foregroundStyle(QingYuTheme.inkSecondary)
-                            .padding(.leading, 10)
-                    }
-                }
-                .frame(minHeight: 32)
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $viewModel.sandboxText)
-                        .font(.qingYu(.editor))
-                        .lineSpacing(6)
-                        .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
-                        .padding(10)
-                        .frame(height: Self.boxHeight)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.isPearl ? QingYuTheme.surfaceSubtle.opacity(0.75) : QingYuTheme.canvas.opacity(0.75)))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(QingYuTheme.border, lineWidth: 1))
-
-                    if viewModel.sandboxText.isEmpty {
-                        Text(viewModel.settings.commitStyle == .directWithUndo ? uiText("听写或整理后的文字会直接出现在这里。也可以自己输入文字试试联想。") : uiText("在下方浮窗确认后，文字会出现在这里。"))
-                            .font(.qingYu(.body))
-                            .foregroundStyle(QingYuTheme.inkTertiary)
-                            .lineSpacing(4)
-                            .padding(15)
+            TextEditor(text: $viewModel.sandboxRawInput)
+                .font(.qingYu(.editor))
+                .lineSpacing(6)
+                .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
+                .padding(.leading, -5)
+                .frame(height: Self.boxHeight)
+                .overlay(alignment: .bottomLeading) {
+                    if !viewModel.sandboxPreview.isEmpty {
+                        Text(verbatim: viewModel.sandboxPreview)
+                            .font(.qingYu(.editor)).foregroundStyle(QingYuTheme.inkSecondary)
+                            .lineLimit(1).truncationMode(.head)
+                            .padding(.vertical, 6).background(QingYuTheme.surface)
                             .allowsHitTesting(false)
                     }
                 }
 
-                if !viewModel.sandboxLiveAssociations.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(uiText("点击补全"))
-                            .font(.qingYu(.caption, weight: .medium))
-                            .foregroundStyle(QingYuTheme.inkSecondary)
-                        FlowLayout(spacing: 6, lineSpacing: 5) {
-                            ForEach(viewModel.sandboxLiveAssociations) { item in
-                                Button {
-                                    viewModel.applySandboxLiveAssociation(item)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text(item.displayText)
-                                            .font(.qingYu(.action))
-                                            .foregroundStyle(QingYuTheme.ink)
-                                        Text(item.source.label)
-                                            .font(.qingYu(.caption, weight: .medium))
-                                            .foregroundStyle(QingYuTheme.indigo)
-                                    }
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QingYuTheme.indigoSoft))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lightbulb")
-                            .font(.qingYu(.note))
-                            .foregroundStyle(QingYuTheme.inkTertiary)
-                        Text(uiText("试试输入「收到」或「产品评」，查看联想。"))
-                            .font(.qingYu(.note))
-                            .foregroundStyle(QingYuTheme.inkTertiary)
+            HStack(spacing: 10) {
+                Button {
+                    viewModel.simulateRawText(viewModel.sandboxRawInput, scene: viewModel.sandboxScene)
+                } label: {
+                    Text(uiText("整理文字"))
+                        .font(.qingYu(.action, weight: .semibold))
+                        .foregroundStyle(QingYuTheme.primaryInk)
+                        .padding(.horizontal, 15).frame(minHeight: 32)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QingYuTheme.primaryFill))
+                }
+                .buttonStyle(.plain)
+                PearlMenu(label: uiText("场景"), items: SceneMode.concreteCases, selection: viewModel.sandboxScene, title: { $0.title }) { viewModel.sandboxScene = $0 }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var written: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                heading(uiText("试写结果"))
+                Spacer()
+                if !viewModel.sandboxText.isEmpty {
+                    Button(uiText("清空")) { viewModel.sandboxText = "" }.foregroundStyle(QingYuTheme.inkSecondary)
+                    Button(uiText("复制")) { viewModel.copyText(viewModel.sandboxText) }.foregroundStyle(QingYuTheme.accent)
+                }
+            }
+            .font(.qingYu(.action, weight: .medium)).buttonStyle(.plain)
+            .frame(height: 32)
+
+            TextEditor(text: $viewModel.sandboxText)
+                .font(.qingYu(.editor))
+                .lineSpacing(6)
+                .scrollContentBackground(.hidden).foregroundStyle(QingYuTheme.ink)
+                .padding(.leading, -5)
+                .frame(height: Self.boxHeight)
+                .overlay(alignment: .topLeading) {
+                    if viewModel.sandboxText.isEmpty {
+                        Text(viewModel.settings.commitStyle == .directWithUndo ? uiText("说的话会写在这里。也可以自己打字，试试「收到」的联想。") : uiText("在下方浮窗确认后，文字会出现在这里。"))
+                            .font(.qingYu(.body)).foregroundStyle(QingYuTheme.inkTertiary)
+                            .lineSpacing(4)
+                            .allowsHitTesting(false)
                     }
                 }
+
+            if !viewModel.sandboxLiveAssociations.isEmpty {
+                FlowLayout(spacing: 6, lineSpacing: 5) {
+                    ForEach(viewModel.sandboxLiveAssociations) { item in
+                        Button {
+                            viewModel.applySandboxLiveAssociation(item)
+                        } label: {
+                            Text(item.displayText).font(.qingYu(.action)).foregroundStyle(QingYuTheme.ink)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(QingYuTheme.indigoSoft))
+                        }
+                        .buttonStyle(.plain)
+                        .help(item.source.label)
+                    }
+                }
+                .accessibilityLabel(uiText("点击补全"))
             }
         }
     }

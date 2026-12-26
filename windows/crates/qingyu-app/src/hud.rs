@@ -54,20 +54,12 @@ pub enum HudAction {
     DragMoved(Pos2),
 }
 
-pub fn location_color(theme: &Theme, loc: EngineLocation) -> Color32 {
-    match loc {
-        EngineLocation::Local => theme.success,
-        EngineLocation::Cloud => theme.warning,
-        EngineLocation::Simulated => theme.ink_tertiary,
-    }
-}
-
 /// Outline color of the live HUD. Shared by our own painted frame and the DWM window border.
 pub fn hud_border_color(theme: &Theme, mode: &HUDMode) -> Color32 {
     match mode {
         HUDMode::FocusMismatch(_) => theme.warning_border,
         HUDMode::Error(_) => theme.danger_border,
-        HUDMode::Committed(t) if !t.is_paste_request() => theme.success_border,
+        HUDMode::Committed(t) if !t.is_paste_request() => theme.ready_border(),
         _ => theme.floating_border(),
     }
 }
@@ -394,7 +386,7 @@ pub fn render_recording_capsule(
             vertical_divider(ui, 12.0, theme.border);
             if let Some(action) = action { action_badge(ui, theme, action); }
 
-            let loc_col = location_color(theme, location);
+            let loc_col = theme.place(location);
             let loc_tip = ui_text_fmt(
                 "目标：{0}（{1}）· {2}",
                 &[app_name, &scene.title(), &location.detail_label()],
@@ -483,7 +475,7 @@ pub fn render_transcribing_capsule(
                 attach_hud_drag(ui, drag_resp.rect, Id::new("hud_tr_drag"), true, actions);
             }
 
-            let loc_col = location_color(theme, location);
+            let loc_col = theme.place(location);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 draw_icon(ui, icon_for_location(location), 13.0, loc_col);
@@ -681,7 +673,7 @@ pub fn render_candidate_hud(
                     }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let loc_col = location_color(theme, session.engine_location);
+                        let loc_col = theme.place(session.engine_location);
                         let tip = format!(
                             "{} · {} · {}",
                             session.engine_location.detail_label(),
@@ -1607,7 +1599,7 @@ pub fn render_committed_toast(
     is_desktop: bool,
     actions: &mut Vec<HudAction>,
 ) {
-    let meaning = (!toast.is_paste_request()).then_some(theme.success_border);
+    let meaning = (!toast.is_paste_request()).then_some(theme.ready_border());
     pill_frame(ui, theme, meaning, Margin { left: 14, right: 6, top: 4, bottom: 4 }, |ui| {
         set_button_row_height(ui, theme, TypeScale::Caption, 30.0);
         ui.horizontal(|ui| {
@@ -1618,7 +1610,7 @@ pub fn render_committed_toast(
                     let (icon, color) = if toast.is_paste_request() {
                         (Icon::ArrowUpRight, theme.accent)
                     } else {
-                        (Icon::CheckCircle, theme.success)
+                        (Icon::CheckCircle, theme.ready())
                     };
                     draw_icon(ui, icon, 14.0, color);
                     elided_line(ui, &toast.outcome_title, theme.font(TypeScale::Caption), theme.ink_secondary, 190.0);

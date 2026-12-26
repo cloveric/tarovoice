@@ -3,6 +3,7 @@ import QingYuCore
 
 struct ModesView: View {
     @ObservedObject var viewModel: AppViewModel
+    @State private var showsExample = false
     private let sampleRaw = "嗯，那个，我们先把Mac上的原型跑通,不对,是先测一下延迟!第一，响应够快。第二，支持中文排版。"
 
     private enum RepairMode: CaseIterable {
@@ -22,71 +23,40 @@ struct ModesView: View {
         VStack(spacing: 0) {
             PageTitleBar(uiText("场景与排版"))
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    group(uiText("场景"), note: uiText("本机整理和 AI 润色都会参考"))
-                    sceneCard
-
-                    group(uiText("排版"), note: uiText("本机整理和 AI 润色都生效"))
+                VStack(alignment: .leading, spacing: 14) {
+                    PartTitle(uiText("排版"))
                     typographyCard
 
-                    group(uiText("口语整理"), note: uiText("只管本机整理，交给 AI 润色的句子由 AI 处理"))
+                    PartTitle(uiText("口语整理"), note: uiText("只管本机整理，交给 AI 润色的句子由 AI 处理")).padding(.top, 6)
                     spokenCard
-                }
-                .pageMargins(top: 8)
-            }
-        }
-    }
 
-    private var sceneCard: some View {
-        SectionCard(padding: 0) {
-            VStack(spacing: 0) {
-                SettingRow(uiText("使用场景"), sceneNote) {
-                    SegmentedPicker(SceneMode.allCases, selection: scene, minWidth: 62, title: { $0.shortTitle }) {
-                        viewModel.settings.defaultScene = $0
-                        viewModel.persistSettings()
-                    }
+                    exampleCard.padding(.top, 6)
                 }
-                preview
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+                .pageMargins(top: 12)
             }
         }
     }
 
     private var sceneNote: String {
         switch scene {
-        case .auto: return uiText("按当前应用自动选，比如微信用聊天，VS Code 用代码")
-        case .coding: return uiText("保留英文术语和代码格式，不自动触发 AI 润色")
+        case .auto: return uiText("跟着当前应用走")
+        case .coding: return uiText("保留代码格式，不自动润色")
         default: return scene.subtitle
         }
-    }
-
-    /// Runs the real offline formatter, so every switch below shows its effect here.
-    private var preview: some View {
-        let output = ChineseFormatter.format(
-            rawText: sampleRaw,
-            scene: scene == .auto ? .general : scene,
-            settings: viewModel.settings,
-            entries: viewModel.entries
-        )
-        let pendingRepair = output.edits.contains { $0.kind == .selfCorrection && !$0.applied }
-        return Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
-            SampleLine(uiText("原话"), sampleRaw, strong: false)
-            SampleLine(uiText("本机整理"), output.primaryText, strong: true)
-            if pendingRepair {
-                SampleLine(uiText("提示"), uiText("检测到一处改口，可在浮窗的「建议」里确认"), strong: false)
-            }
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(QingYuTheme.surfaceSubtle))
     }
 
     private var typographyCard: some View {
         let style = viewModel.settings.punctuationStyle
         return SectionCard(padding: 0) {
             VStack(spacing: 0) {
-                SettingRow(uiText("标点风格"), style.summary) {
+                LineRow(uiText("使用场景"), icon: "square.grid.2x2", note: sceneNote) {
+                    SegmentedPicker(SceneMode.allCases, selection: scene, minWidth: 58, title: { $0.shortTitle }) {
+                        viewModel.settings.defaultScene = $0
+                        viewModel.persistSettings()
+                    }
+                }
+                SettingRowDivider()
+                LineRow(uiText("标点风格"), icon: "text.quote", note: style == .standard ? nil : style.summary) {
                     SegmentedPicker(PunctuationStyle.allCases, selection: style, minWidth: 76, title: { $0.title }) {
                         viewModel.settings.punctuationStyle = $0
                         viewModel.persistSettings()
@@ -94,14 +64,12 @@ struct ModesView: View {
                 }
                 if style != .standard {
                     SettingRowDivider()
-                    SettingSwitch(uiText("只在聊天时用这种标点"), uiText("文档、邮件和代码保持标准标点"),
-                                  isOn: setting(\.punctuationChatOnly))
+                    SwitchRow(uiText("只在聊天时用这种标点"), icon: "bubble.left.and.bubble.right", isOn: setting(\.punctuationChatOnly))
                 }
                 SettingRowDivider()
-                SettingSwitch(uiText("中英文之间加空格"), uiText("在 Mac 上用 Swift 开发"), isOn: setting(\.autoSpaceCJK))
+                SwitchRow(uiText("中英文之间加空格"), icon: "space", note: uiText("在 Mac 上用 Swift 开发"), isOn: setting(\.autoSpaceCJK))
                 SettingRowDivider()
-                SettingSwitch(uiText("统一成中文标点"), uiText("中文旁边的 , ? ! 转成全角，网址和数字不变"),
-                              isOn: setting(\.normalizePunctuation))
+                SwitchRow(uiText("统一成中文标点"), icon: "text.badge.checkmark", note: uiText("网址和数字不变"), isOn: setting(\.normalizePunctuation))
             }
         }
     }
@@ -109,19 +77,39 @@ struct ModesView: View {
     private var spokenCard: some View {
         SectionCard(padding: 0) {
             VStack(spacing: 0) {
-                SettingSwitch(uiText("去掉口水词"), uiText("去掉「嗯、啊、那个」，保留「那个文件」这类正常用语"),
-                              isOn: setting(\.removeFillers))
+                SwitchRow(uiText("去掉口水词"), icon: "scissors", note: uiText("嗯、啊、那个"), isOn: setting(\.removeFillers))
                 SettingRowDivider()
-                SettingRow(uiText("中途改口"), repairNote) {
-                    SegmentedPicker(RepairMode.allCases, selection: repairMode, minWidth: 62, title: { $0.title }) { mode in
+                LineRow(uiText("中途改口"), icon: "arrow.uturn.backward", note: repairNote) {
+                    SegmentedPicker(RepairMode.allCases, selection: repairMode, minWidth: 58, title: { $0.title }) { mode in
                         viewModel.settings.applySelfCorrection = mode != .off
                         viewModel.settings.autoApplyHighRiskEdits = mode == .auto
                         viewModel.persistSettings()
                     }
                 }
                 SettingRowDivider()
-                SettingSwitch(uiText("自动分点"), uiText("说「第一、第二」或「首先、其次」时排成列表"),
-                              isOn: setting(\.autoBulletedList))
+                SwitchRow(uiText("自动分点"), icon: "list.number", note: uiText("说「第一、第二」时排成列表"), isOn: setting(\.autoBulletedList))
+            }
+        }
+    }
+
+    /// Runs the real offline formatter, so every switch above shows its effect here.
+    private var exampleCard: some View {
+        SectionCard(padding: 0) {
+            VStack(spacing: 0) {
+                FoldRow(uiText("看看效果"), icon: "eye", isOpen: showsExample) { showsExample.toggle() }
+                if showsExample {
+                    let output = ChineseFormatter.format(rawText: sampleRaw, scene: scene == .auto ? .general : scene,
+                                                         settings: viewModel.settings, entries: viewModel.entries)
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                        SampleLine(uiText("原话"), sampleRaw, strong: false)
+                        SampleLine(uiText("本机整理"), output.primaryText, strong: true)
+                        if output.edits.contains(where: { $0.kind == .selfCorrection && !$0.applied }) {
+                            SampleLine(uiText("提示"), uiText("检测到一处改口，可在浮窗的「建议」里确认"), strong: false)
+                        }
+                    }
+                    .padding(.leading, FoldRow.inset).padding(.trailing, 16).padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
@@ -133,13 +121,11 @@ struct ModesView: View {
 
     private var repairNote: String {
         switch repairMode {
-        case .suggest: return uiText("听到「不对，是……」时给出建议，由你确认")
+        case .suggest: return uiText("听到「不对，是……」时问你")
         case .auto: return uiText("直接删掉改口前的话，词库里的高风险别名也会自动替换")
         case .off:
             // Settings saved by older versions can still combine these two.
-            return viewModel.settings.autoApplyHighRiskEdits
-                ? uiText("不检测改口，词库里的高风险别名仍会自动替换")
-                : uiText("不检测「不对，是……」这类改口")
+            return viewModel.settings.autoApplyHighRiskEdits ? uiText("不检测改口，词库里的高风险别名仍会自动替换") : ""
         }
     }
 
@@ -148,18 +134,5 @@ struct ModesView: View {
             get: { viewModel.settings[keyPath: key] },
             set: { viewModel.settings[keyPath: key] = $0; viewModel.persistSettings() }
         )
-    }
-
-    private func group(_ title: String, note: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(.qingYu(.section, weight: .semibold))
-                .foregroundStyle(QingYuTheme.ink)
-            Text(note)
-                .font(.qingYu(.caption))
-                .foregroundStyle(QingYuTheme.inkTertiary)
-        }
-        .padding(.leading, 2)
-        .padding(.top, 2)
     }
 }
