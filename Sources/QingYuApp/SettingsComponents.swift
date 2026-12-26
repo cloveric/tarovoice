@@ -120,6 +120,8 @@ struct FoldRow: View {
 /// Where to look something up on a page.
 struct SearchField: View {
     let prompt: String
+    /// What a screen reader calls it, if not by the prompt.
+    var name: String?
     @Binding var text: String
     var focus: FocusState<Bool>.Binding
     var submit: () -> Void = {}
@@ -128,7 +130,7 @@ struct SearchField: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.qingYu(.action)).foregroundStyle(QingYuTheme.inkTertiary)
             TextField(prompt, text: $text)
-                .textFieldStyle(.plain).font(.qingYu(.action)).focused(focus).onSubmit(submit)
+                .textFieldStyle(.plain).font(.qingYu(.action)).focused(focus).onSubmit(submit).accessibilityLabel(name ?? prompt)
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(QingYuTheme.inkTertiary)

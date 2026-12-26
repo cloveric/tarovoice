@@ -140,6 +140,7 @@ final class HUDInteractionTests: XCTestCase {
     func testDragStaysInSessionAndDoesNotClickLauncher() async throws {
         try await withHUD { hud in
             let (vm, panel) = (hud.vm, hud.panel)
+            vm.settings.showPasteNotice = true
             vm.hudMode = .candidates(await vm.pipeline.buildSession(rawText: "测试！测试！"))
             vm.commitCurrentResult()
             guard case .committed = vm.hudMode else { return XCTFail("Expected the sent banner") }
@@ -189,9 +190,11 @@ final class HUDInteractionTests: XCTestCase {
         try await withHUD { hud in
             let vm = hud.vm
             XCTAssertFalse(vm.settings.showPasteNotice)
-            vm.hudMode = toast()
-            XCTAssertTrue(vm.isQuietlyDone)
-            for mode in [toast(clipboard: true), toast(sandbox: true), toast(late: "b"), .hidden] {
+            for mode in [toast(), toast(sandbox: true)] {
+                vm.hudMode = mode
+                XCTAssertTrue(vm.isQuietlyDone)
+            }
+            for mode in [toast(clipboard: true), toast(late: "b"), .hidden] {
                 vm.hudMode = mode
                 XCTAssertFalse(vm.isQuietlyDone)
             }

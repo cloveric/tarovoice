@@ -1137,11 +1137,11 @@ fn a_finished_dictation_says_nothing_unless_asked_to() {
     use crate::state::{CommittedToast, HUDMode};
     let mut page = Page::open(AppTab::Shortcuts);
     page.state.is_floating_panel_visible = true;
-    let toast = |page: &mut Page, late: Option<&str>| {
+    let toast = |page: &mut Page, on_home: bool, late: Option<&str>| {
         page.state.hud_mode = HUDMode::Committed(CommittedToast {
             text: "好的。".into(),
             raw_text: "好的。".into(),
-            inserted_into_sandbox: false,
+            inserted_into_sandbox: on_home,
             outcome_title: String::new(),
             outcome_note: String::new(),
             is_clipboard_fallback: false,
@@ -1155,10 +1155,11 @@ fn a_finished_dictation_says_nothing_unless_asked_to() {
         });
         (page.state.is_quietly_done(), page.state.shows_live_hud())
     };
-    assert_eq!(toast(&mut page, None), (true, false));
-    assert_eq!(toast(&mut page, Some("好的，收到。")), (false, true), "a better version is something to choose");
+    assert_eq!(toast(&mut page, false, None), (true, false));
+    assert_eq!(toast(&mut page, true, None), (true, false));
+    assert_eq!(toast(&mut page, false, Some("好的，收到。")), (false, true), "a better version is something to choose");
     page.state.settings.show_paste_notice = true;
-    assert_eq!(toast(&mut page, None), (false, true));
+    assert_eq!(toast(&mut page, false, None), (false, true));
 }
 
 #[test]

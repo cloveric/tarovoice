@@ -1447,7 +1447,7 @@ final class AppViewModel: ObservableObject {
     /// The text is in place and there is nothing to choose, so nobody needs to be told.
     var isQuietlyDone: Bool {
         guard case .committed(let toast) = hudMode else { return false }
-        return !settings.showPasteNotice && toast.isPasteRequest && toast.latePolishedText == nil
+        return !settings.showPasteNotice && !toast.isClipboardFallback && toast.latePolishedText == nil
     }
 
     func toggleDrawer(_ drawer: HUDDrawer) {

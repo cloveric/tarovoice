@@ -1307,7 +1307,7 @@ impl AppState {
     /// The text is in place and there is nothing to choose, so nobody needs to be told.
     pub fn is_quietly_done(&self) -> bool {
         matches!(&self.hud_mode, HUDMode::Committed(toast)
-            if !self.settings.show_paste_notice && toast.is_paste_request() && toast.late_polished_text.is_none())
+            if !self.settings.show_paste_notice && !toast.is_clipboard_fallback && toast.late_polished_text.is_none())
     }
 
     pub fn build_showcase_session(&self, raw: &str, scene: SceneMode, app_name: &str, latency_ms: i64) -> CandidateSession {

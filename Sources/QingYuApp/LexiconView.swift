@@ -167,11 +167,10 @@ struct LexiconView: View {
     }
 
     private var searchField: some View {
-        SearchField(prompt: uiText("搜索词条、拼音、首字母或别名  ⌘F"), text: $searchText, focus: $searchFocused) {
+        SearchField(prompt: uiText("搜索词条、拼音、首字母或别名  ⌘F"), name: uiText("搜索词库词条"), text: $searchText, focus: $searchFocused) {
             viewModel.selectedLexiconID = visibleEntries.first?.id
             listFocused = true
         }
-        .accessibilityLabel(uiText("搜索词库词条"))
         .frame(width: 330)
         .background {
             // Hidden shortcut helper for ⌘F
