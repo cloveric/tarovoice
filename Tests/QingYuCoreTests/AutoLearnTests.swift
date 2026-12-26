@@ -263,6 +263,47 @@ final class AutoLearnTests: XCTestCase {
 
     // MARK: - Following the field
 
+    func testRetypingAChineseNameBeforeSend() {
+        var t = EditTracker()
+        _ = t.update("草稿 林陈宇", at: 0)
+        XCTAssertTrue(t.adopt("林陈宇", raw: "林陈宇。", caret: 6))
+        _ = t.update("草稿 林", at: 1)
+        _ = t.update("草稿 林辰", at: 1.1)
+        _ = t.update("草稿 林辰宇", at: 1.2)
+        _ = t.update("草稿 林辰宇明天", at: 1.3)
+        let results = t.update("", at: 1.4)
+        XCTAssertEqual(results.map(\.kept), ["林辰宇"])
+        guard let result = results.first else { return }
+        let pairs = EditLearning.pairs(before: result.typed, after: result.kept, raw: result.raw, entries: [], words: Self.words)
+        let s = store()
+        XCTAssertTrue(result.hasty)
+        XCTAssertEqual(s.learn(pairs, hasty: result.hasty).map(\.to), ["林辰宇"])
+        let reloaded = LexiconStore(dataDirectory: s.dataDirectory, seedIfEmpty: false)
+        let prep = ChineseFormatter.prepareForLLM(rawText: "林晨宇。", entries: reloaded.entries, settings: AppSettings(), includeRelatedTerms: false)
+        XCTAssertEqual(prep.text, "林辰宇。")
+        let out = ChineseFormatter.format(rawText: "林晨宇。", scene: .general, settings: AppSettings(), entries: reloaded.entries,
+                                          externalPolishedText: "林陈雨。")
+        XCTAssertEqual(out.primaryText, "林辰宇。")
+    }
+
+    func testLearnedNameStillRespectsUserChoices() {
+        var name = entry("林辰宇<林陈宇")
+        var settings = AppSettings()
+        func format(_ text: String) -> String {
+            ChineseFormatter.format(rawText: text, scene: .general, settings: settings, entries: [name]).primaryText
+        }
+        XCTAssertFalse(format("`林晨宇`").contains("林辰宇"))
+        XCTAssertTrue(format("林晨宇。").contains("林辰宇"))
+        settings.fixSoundAlikes = false
+        XCTAssertEqual(format("林晨宇。"), "林晨宇。")
+        settings.fixSoundAlikes = true
+        name.rejectedAliases = ["林晨宇"]
+        XCTAssertEqual(format("林晨宇。"), "林晨宇。")
+        name.rejectedAliases = nil
+        name.enabled = false
+        XCTAssertEqual(format("林晨宇。"), "林晨宇。")
+    }
+
     func testTrackerFollowsTheTypedText() {
         var t = EditTracker()
         _ = t.update("前面 先看 terroberg 吧 后面", at: 0)

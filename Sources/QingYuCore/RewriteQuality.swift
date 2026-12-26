@@ -172,8 +172,17 @@ extension ChineseFormatter {
     /// Near misses of a known name (“terroberg”). Ordinary words are never among them.
     static func soundEdits(in text: String, entries: [LexiconEntry], settings: AppSettings, aliases: [TextEditItem]) -> [TextEditItem] {
         guard settings.fixSoundAlikes, let words = CommonWords.shared else { return [] }
-        let taken = protectedRanges(text) + nameRanges(in: text) + aliases.flatMap { $0.aliasRanges ?? [] }
-        return SoundAlike.edits(in: text, entries: entries, words: words, excluding: taken)
+        var taken = protectedRanges(text) + aliases.flatMap { $0.aliasRanges ?? [] }
+        let names = nameRanges(in: text)
+        var learned: [TextEditItem] = []
+        // Names are normally protected. Only a unique, taught homophone may override that.
+        for span in names where span.length == 3 && !taken.contains(where: { NSIntersectionRange($0, span).length > 0 }) {
+            let heard = (text as NSString).substring(with: span)
+            guard let entry = SoundAlike.nameVariant(heard, entries: entries, words: words) else { continue }
+            learned.append(SoundAlike.edit(heard, entry, [span]))
+            taken.append(span)
+        }
+        return learned + SoundAlike.edits(in: text, entries: entries, words: words, excluding: taken + names)
     }
 
     /// Words in the prepared text that may be a misheard name. The model decides, the rules never replace these.

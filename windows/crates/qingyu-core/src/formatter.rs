@@ -35,7 +35,7 @@ pub const NEGATION_TOKENS: &[&str] = &[
     "不", "勿",
 ];
 
-const PERSON_TITLES: &[&str] = &[
+pub(crate) const PERSON_TITLES: &[&str] = &[
     "老师", "经理", "主任", "总监", "博士", "教授", "先生", "女士", "小姐", "同学", "医生",
     "大夫", "律师", "队长", "局长", "总", "工", "哥", "姐", "叔", "姨",
 ];
@@ -74,7 +74,7 @@ fn protected_common_words() -> &'static HashSet<&'static str> {
     })
 }
 
-fn common_surnames() -> &'static HashSet<char> {
+pub(crate) fn common_surnames() -> &'static HashSet<char> {
     static SET: OnceLock<HashSet<char>> = OnceLock::new();
     SET.get_or_init(|| COMMON_SURNAMES_STR.chars().collect())
 }
@@ -455,9 +455,20 @@ impl ChineseFormatter {
     ) -> Vec<TextEditItem> {
         let Some(words) = words.filter(|_| settings.fix_sound_alikes) else { return Vec::new() };
         let mut taken = protected_ranges(text);
-        taken.extend(name_byte_ranges(text, &HashSet::new()));
         taken.extend(aliases.iter().flat_map(|e| e.alias_ranges.iter().flatten()));
-        crate::sound_alike::edits(text, entries, words, &taken)
+        let names = name_byte_ranges(text, &HashSet::new());
+        let mut learned = Vec::new();
+        for &(start, end) in &names {
+            if overlaps_any(&taken, (start, end)) { continue; }
+            let heard = &text[start..end];
+            if let Some(entry) = crate::sound_alike::name_variant(heard, entries, words) {
+                learned.push(crate::sound_alike::edit(heard, entry, (start, end)));
+                taken.push((start, end));
+            }
+        }
+        taken.extend(names);
+        learned.extend(crate::sound_alike::edits(text, entries, words, &taken));
+        learned
     }
 
     /// Words in the prepared text that may be a misheard name. The model decides, the rules never replace these.
