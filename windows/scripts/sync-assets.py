@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Sync localization tables and Windows icon assets from the macOS source of truth.
+"""Sync localization tables and bundle the transparent Windows icon artwork.
 
 Usage:
-  python3 windows/scripts/sync-assets.py          # regenerate i18n JSON + Windows icons (if sips/PIL available)
-  python3 windows/scripts/sync-assets.py --check  # verify en.json / ja.json match Localizable.strings
+  python3 windows/scripts/sync-assets.py          # regenerate i18n JSON + Windows ICO (if sips/PIL available)
+  python3 windows/scripts/sync-assets.py --check  # verify shared assets and embedded icons
 """
 import argparse
 import json
-import os
 import re
 import shutil
 import struct
@@ -18,11 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RESOURCES = ROOT / "Sources" / "QingYuApp" / "Resources"
-MASTER_ICON = ROOT / "docs" / "assets" / "app-icon-macos.png"
-MASTER_ICON_SIZE = 1024
-# macOS master icon has HIG squircle padding + drop shadow; alpha >= 128 spans (100, 100, 924, 924).
-# Crop to the solid tile so Windows taskbar/desktop/tray icons match native visual size at 16..256 px.
-MASTER_TILE_SIZE = 824
+ICON_SIZES = (16, 20, 24, 32, 48, 64, 128, 256)
 I18N_OUT = ROOT / "windows" / "assets" / "i18n"
 ICON_OUT = ROOT / "windows" / "assets" / "icons"
 # Name in shared/ and windows/assets/, and the Swift type that holds the same text.
@@ -136,66 +131,46 @@ def resize_png(src: Path, size: int, dst: Path) -> None:
     raise RuntimeError("Neither macOS sips nor Python Pillow is available to resize icons.")
 
 
-def crop_master_tile(src: Path, dst: Path) -> None:
-    if shutil.which("sips"):
-        probe = subprocess.run(
-            ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(src)],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        dims = {}
-        for line in probe.stdout.splitlines():
-            if ":" in line:
-                k, v = line.split(":", 1)
-                dims[k.strip()] = v.strip()
-        w, h = int(dims["pixelWidth"]), int(dims["pixelHeight"])
-        if (w, h) != (MASTER_ICON_SIZE, MASTER_ICON_SIZE):
-            raise ValueError(f"Expected {MASTER_ICON_SIZE}x{MASTER_ICON_SIZE} master icon, got {w}x{h}")
-        subprocess.run(
-            ["sips", "-c", str(MASTER_TILE_SIZE), str(MASTER_TILE_SIZE), str(src), "--out", str(dst)],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        return
-    try:
-        from PIL import Image
-        with Image.open(src) as im:
-            if im.size != (MASTER_ICON_SIZE, MASTER_ICON_SIZE):
-                raise ValueError(f"Expected {MASTER_ICON_SIZE}x{MASTER_ICON_SIZE} master icon, got {im.size}")
-            inset = (MASTER_ICON_SIZE - MASTER_TILE_SIZE) // 2
-            box = (inset, inset, inset + MASTER_TILE_SIZE, inset + MASTER_TILE_SIZE)
-            im.convert("RGBA").crop(box).save(dst, "PNG")
-        return
-    except ImportError:
-        pass
-    raise RuntimeError("Neither macOS sips nor Python Pillow is available to crop icons.")
+def icon_sources() -> dict:
+    # Windows uses a free-standing phoenix. The small artwork has thicker voice bars.
+    return {32: ICON_OUT / "tray-32.png", 256: ICON_OUT / "icon-256.png"}
 
 
 def sync_icons() -> None:
-    ICON_OUT.mkdir(parents=True, exist_ok=True)
-    if not MASTER_ICON.is_file():
-        raise FileNotFoundError(f"Missing master icon: {MASTER_ICON}")
+    sources = icon_sources()
+    pngs = {size: src.read_bytes() for size, src in sources.items()}
     with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-        tile = tmp_path / "tile.png"
-        crop_master_tile(MASTER_ICON, tile)
-        pngs = {}
-        for size in (16, 20, 24, 32, 48, 64, 128, 256):
-            p = tmp_path / f"icon_{size}.png"
-            resize_png(tile, size, p)
-            pngs[size] = p.read_bytes()
-        build_ico_from_pngs(pngs, ICON_OUT / "qingyu.ico")
-        (ICON_OUT / "tray-32.png").write_bytes(pngs[32])
-        (ICON_OUT / "icon-256.png").write_bytes(pngs[256])
+        for size in ICON_SIZES:
+            if size in pngs:
+                continue
+            output = Path(tmp) / f"icon_{size}.png"
+            resize_png(sources[32 if size < 32 else 256], size, output)
+            pngs[size] = output.read_bytes()
+    build_ico_from_pngs(pngs, ICON_OUT / "qingyu.ico")
     print(f"Synced icons -> {ICON_OUT}")
+
+
+def check_icons() -> None:
+    """Check all layers and the two original PNGs without needing an image library."""
+    data = (ICON_OUT / "qingyu.ico").read_bytes()
+    if data[:6] != struct.pack("<HHH", 0, 1, len(ICON_SIZES)):
+        raise ValueError("invalid ICO directory")
+    sources = icon_sources()
+    for i, size in enumerate(ICON_SIZES):
+        w, h, _, _, _, _, length, start = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        png = data[start:start + length]
+        if ((w or 256, h or 256) != (size, size) or len(png) != length
+                or not png.startswith(b"\x89PNG\r\n\x1a\n")
+                or png[16:24] != struct.pack(">II", size, size)):
+            raise ValueError(f"invalid {size}px ICO layer")
+        if size in sources and png != sources[size].read_bytes():
+            raise ValueError(f"ICO does not match {sources[size].name}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true", help="Verify generated i18n JSON matches .strings")
-    parser.add_argument("--skip-icons", action="store_true", help="Skip regenerating .ico / tray PNG")
+    parser.add_argument("--check", action="store_true", help="Verify shared assets and Windows icons")
+    parser.add_argument("--skip-icons", action="store_true", help="Skip regenerating .ico")
     args = parser.parse_args()
 
     I18N_OUT.mkdir(parents=True, exist_ok=True)
@@ -239,12 +214,12 @@ def main() -> int:
             print(f"OK: {name} synced")
 
     if args.check:
-        for req in ("qingyu.ico", "tray-32.png", "icon-256.png"):
-            p = ICON_OUT / req
-            if not p.is_file() or p.stat().st_size == 0:
-                print(f"MISSING ICON: {p}", file=sys.stderr)
-                return 1
-        print("OK: Windows icons present")
+        try:
+            check_icons()
+        except (OSError, ValueError, struct.error) as error:
+            print(f"ICON ERROR: {error}", file=sys.stderr)
+            return 1
+        print("OK: Windows ICO layers match tray and app artwork")
         return 0
 
     if not args.skip_icons:
