@@ -106,19 +106,33 @@ final class AutoLearnTests: XCTestCase {
         }
     }
 
+    func testWindowContextDefaultsOnAndRespectsSavedPreference() throws {
+        let decoder = JSONDecoder()
+        XCTAssertTrue(AppSettings().useWindowContext)
+        let older = try decoder.decode(AppSettings.self, from: Data(#"{"fixSoundAlikes":false}"#.utf8))
+        XCTAssertTrue(older.useWindowContext)
+        XCTAssertFalse(older.fixSoundAlikes)
+        for enabled in [false, true] {
+            let data = Data(#"{"useWindowContext":\#(enabled)}"#.utf8)
+            let saved = try decoder.decode(AppSettings.self, from: data)
+            XCTAssertEqual(saved.useWindowContext, enabled)
+            let reloaded = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(saved))
+            XCTAssertEqual(reloaded.useWindowContext, enabled)
+        }
+    }
+
     func testWindowContextIsOptionalAndNeverEntersModelInput() throws {
         let entries = [entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")]
         let raw = "给林晨宇。"
         let context = SpellingContext(entries: entries, preceding: "林晨雨")
-        var cfg = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        XCTAssertFalse(cfg.useWindowContext)
+        var cfg = AppSettings()
+        cfg.useWindowContext = false
         func format(_ scene: SceneMode = .general, _ action: DictationAction? = nil) -> FormatOutput {
             ChineseFormatter.format(rawText: raw, scene: scene, settings: cfg, entries: entries, action: action, context: context)
         }
         let before = ChineseFormatter.prepareForLLM(rawText: raw, entries: entries, settings: cfg, includeRelatedTerms: true)
         XCTAssertEqual(format().primaryText, raw)
         cfg.useWindowContext = true
-        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(cfg)).useWindowContext)
         let out = format()
         XCTAssertEqual(out.primaryText, "给林晨雨。")
         let index = try XCTUnwrap(out.edits.firstIndex { $0.kind == .aliasCorrection })

@@ -2028,7 +2028,6 @@ pub struct AppSettings {
     pub learn_from_edits: bool,
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     pub fix_sound_alikes: bool,
-    #[serde(default)]
     pub use_window_context: bool,
     pub restore_clipboard: bool,
     /// A line on the desktop after every insertion. The text itself is there to see, so it is off.
@@ -2113,7 +2112,7 @@ impl Default for AppSettings {
             learn_chosen_homophones: true,
             learn_from_edits: true,
             fix_sound_alikes: true,
-            use_window_context: false,
+            use_window_context: true,
             restore_clipboard: true,
             show_paste_notice: false,
             terminal_paste: TerminalPaste::default(),

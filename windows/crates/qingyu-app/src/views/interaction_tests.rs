@@ -1138,7 +1138,7 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
     page.state.undo_lexicon_action();
     assert!(!aliases(&page, "Bot").contains(&"boat".to_owned()));
 
-    assert!(!page.stored().use_window_context);
+    assert!(page.stored().use_window_context);
     let switches: [(&str, fn(&AppSettings) -> bool); 7] = [
         ("我改过的词自动记住", |s| s.learn_from_edits),
         ("参考当前窗口", |s| s.use_window_context),

@@ -8,19 +8,19 @@
 
 Speak a reply, a note or a line of code. **QingYu** types it at your cursor, remembers the names you teach it and can run entirely on your computer.
 
-**New in v0.11.1** · [Meet the pearl phoenix](#whats-new).
+**New in v0.11.2** · [Window context is on by default](#whats-new).
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
 
-[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-CLI-v0.11.1-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.1)
+[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-CLI-v0.11.2-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.2)
 
 Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.1" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.2" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,11 +30,11 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 ## What’s new
 
-The new app icon pairs the colors of the pearl on Home with QingYu’s phoenix crest. Look for it in the Mac Dock or the Windows taskbar.
+**Two names that sound alike?** QingYu checks the current window against your dictionary on your device while you speak. **Use window context** is on by default on Mac and Windows. Updates keep your saved choice. You can turn it off in **Learning & Words**.
 
 **Click the pearl on Home and speak.** Your words stay on Home until you copy them. Use the dictation shortcut in another app to type at the cursor. Each setting now has its own row. Open a history entry to compare what you said with what was typed.
 
-**Two names that sound alike?** Turn on **Use window context** in **Learning & Words**. While you speak, QingYu looks for matching dictionary spellings in the current window, on your device. The feature starts off. AI polish now accepts substantial rewrites, and you can repair names older versions learned in two pieces.
+You can also repair names older versions learned in two pieces. AI polish now accepts substantial rewrites.
 
 <p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Learning &amp; Words with automatic learning controls, recently learned words and optional suggestions"></a></p>
 
@@ -105,7 +105,7 @@ A one-character change can use the words around it. You can also reopen a saved 
 
 If an earlier version learned a name in two pieces, reopen that edit, leave the full name checked and click **Add to dictionary**. QingYu can merge the two matching fragments even if the full name is already in your dictionary. **Undo learning** restores the entries and keeps your edited text.
 
-**Two names that sound alike?** In **Learning & Words**, turn on **Fix words that sound alike** and **Use window context**. If both 林辰宇 and 林晨雨 are in your dictionary, a mention in the current draft can help QingYu choose the spelling. It uses only what is ready when you stop speaking.
+**Two names that sound alike?** In **Learning & Words**, check that **Fix words that sound alike** and **Use window context** are both on. If both 林辰宇 and 林晨雨 are in your dictionary, a mention in the current draft can help QingYu choose the spelling. It uses only what is ready when you stop speaking.
 
 ## AI polish
 
@@ -146,7 +146,7 @@ QingYu stays quiet once the text is in. To see when it has sent the paste shortc
 
 - **Audio** stays on your device with a local engine. Cloud transcription needs consent for each provider. Recognition requests omit your personal dictionary.
 - **Text** can go to a separate service when you enable online AI polish. Spelling hints repeat at most ten matching terms already in the corrected transcript, and at most eight dictionary entries that sound like a word in it. Choose a local model for offline polish.
-- **Window context** is off by default. During dictation the desktop app can match text before the caret, the window title and visible messages above the text field against your dictionary. These matches stay on this device and don't enter the recognition or polish request. Apps that expose no such text work as before.
+- **Window context** is on by default unless you have a saved preference. During dictation the desktop app can match text before the caret, the window title and visible messages above the text field against your dictionary. These matches stay on this device and don't enter the recognition or polish request. Apps that expose no such text work as before.
 - **Your corrections.** To see which word you replaced, QingYu reads the text field for about a minute after inserting text, up to three while you keep editing. The comparison stays in memory on your computer. Only the misheard word and its correction are saved. With AI polish on, just the words you changed go to that service, which decides whether they are worth remembering. Password fields and private apps are never read. Turn it off in **Learning & Words**.
 - **Private apps** use local recognition and formatting, skip history and ask before insertion. Keys can live in the system credential store, the current session or environment variables. [Data handling](SECURITY.md)
 

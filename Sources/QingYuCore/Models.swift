@@ -1378,7 +1378,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     public var fixSoundAlikes: Bool = true
     /// Match existing terms against the current window while recording. Never serialized with a transcript.
-    public var useWindowContext: Bool = false
+    public var useWindowContext: Bool = true
     public var restoreClipboard: Bool = true
     /// A line on the desktop after every insertion. The text itself is there to see, so it is off.
     public var showPasteNotice: Bool = false
