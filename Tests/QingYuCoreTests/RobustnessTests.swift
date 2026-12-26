@@ -174,6 +174,19 @@ final class RobustnessTests: XCTestCase {
         XCTAssertNil(ChineseFormatter.languageReviewNote(from: "好的。", to: "好。", instruction: ""))
     }
 
+    func testLongPrefixesStillProtectTheWholeTokenAndAdjacentSpans() {
+        let prefix = String(repeating: "a123", count: 140)
+        let email = "\(prefix).test+1@example.org"
+        let identifier = "\(prefix)_id"
+        let text = "发给\(email)，再找 \(identifier)，还有 10.0.0.1next_key。"
+        let spans = ChineseFormatter.protectedRanges(text).map { (text as NSString).substring(with: $0) }
+        XCTAssertEqual(spans, [email, identifier, "10.0.0.1", "next_key"])
+        let masked = ChineseFormatter.applyPunctuationStyle("\(email)，10.0.0.1next_key，\(prefix)(a,b)。", style: .minimal)
+        for term in [email, "10.0.0.1next_key", "\(prefix)(a,b)"] {
+            XCTAssertTrue(masked.contains(term))
+        }
+    }
+
     /// Took over 20 seconds before patterns were compiled once and searched only when they can match.
     func testLongRunsOfDigitsStayFast() {
         let start = Date()

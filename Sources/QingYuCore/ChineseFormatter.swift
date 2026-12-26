@@ -697,14 +697,19 @@ public enum ChineseFormatter {
 
     // One pass on the original string, so overlapping URL/code/path patterns never
     // capture a placeholder emitted for another match.
+    // A suffix of a failed email or identifier prefix cannot succeed either.
+    // Start once per run, including immediately after an earlier protected span (\G).
+    private static let emailPattern = #"(?:\G|(?<![A-Za-z0-9._%+-]))[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#
+    private static let identifierPattern = #"(?:\G|(?<![A-Za-z0-9]))[A-Za-z0-9]+_[A-Za-z0-9_]+"#
+
     private static let protectedPattern = try! NSRegularExpression(pattern: [
         #"\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60"#,
         #"“[^”]*”|「[^」]*」|『[^』]*』|"[^"\n]*""#,
         #"https?://[^\s，。！？；：、)」”]+"#,
-        #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+        emailPattern,
         #"(?:[~.]?/|[A-Za-z]:\\)[\p{L}0-9._~:/\\-]+"#,
         #"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?"#,
-        #"[A-Za-z0-9]+_[A-Za-z0-9_]+"#
+        identifierPattern
     ].joined(separator: "|"), options: [.caseInsensitive])
 
     static func protectedRanges(_ text: String) -> [NSRange] {
@@ -1249,15 +1254,15 @@ public enum ChineseFormatter {
     private static let punctuationProtectedPattern = try! NSRegularExpression(pattern: [
         #"\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60"#,
         #"https?://[^\s，。！？；：、)」”]+"#,
-        #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+        emailPattern,
         #"(?:[~.]?/|[A-Za-z]:\\)[\p{L}0-9._~:/\\-]+"#,
         #"《[^》\n]+》"#,
-        #"[A-Za-z_][A-Za-z0-9_]*\([^()\n]*\)"#,
+        #"(?:\G|(?<![A-Za-z_]))[A-Za-z_][A-Za-z0-9_]*\([^()\n]*\)"#,
         #"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?"#,
         #"(?<![0-9A-Za-z])v?\d+(?:\.\d+)+"#,
         #"(?<![0-9])\d{1,2}[:：]\d{1,2}(?:[:：]\d{2})?(?![0-9])"#,
         #"\b\d{1,3}(?:,\d{3})+\b"#,
-        #"[A-Za-z0-9]+_[A-Za-z0-9_]+"#,
+        identifierPattern,
         #"(?m)^[ \t]*(?:\d{1,2}(?:\.(?=[ \t])|、)|[一二三四五六七八九十]+、)"#
     ].joined(separator: "|"), options: [.caseInsensitive])
 
