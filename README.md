@@ -101,6 +101,8 @@ Open **History → Edit** to compare what the model heard with what was inserted
 
 A one-character change can use the words around it. You can also reopen a saved edit, add a missed term or undo the learning while keeping the revised text. Existing messages stay unchanged. You can also simply correct the word in the text field you are typing in.
 
+If an earlier version learned a name in two pieces, reopen that edit, select the full name and save. QingYu combines the two matching fragments. You can undo this change in the dictionary.
+
 **Two names that sound alike?** In **Learning & Words**, turn on **Fix words that sound alike** and **Use window context**. If both 林辰宇 and 林晨雨 are in your dictionary, a mention in the current draft can help QingYu choose the spelling. It uses only what is ready when you stop speaking.
 
 ## AI polish

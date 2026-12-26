@@ -73,26 +73,45 @@ impl SpellingContext {
                 spans.push((start, end));
             }
         }
+        // A non-surname spelling needs a homophone of an actual correction.
+        if active.iter().any(|e| self.rank(&e.term) >= 2 && !e.history_aliases.is_empty()) {
+            let alone = text.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c));
+            if alone.chars().count() == 3 {
+                if let Some(a) = text.find(alone) { spans.push((a, a + alone.len())); }
+            }
+            for (i, c) in text.match_indices(|c| "给请让找由是叫问".contains(c)) {
+                let a = i + c.len();
+                if text[a..].starts_with(|ch| common_surnames().contains(&ch)) { continue; }
+                let b = text[a..].char_indices().nth(3).map_or(text.len(), |(j, _)| a + j);
+                spans.push((a, b));
+            }
+        }
         for (a, b) in spans {
             if taken.iter().any(|&(s, e)| s < b && a < e) { continue; }
             let heard = &text[a..b];
             if heard.chars().count() != 3 || !PinyinHelper::is_pure_cjk(heard)
-                || !heard.starts_with(|c| common_surnames().contains(&c)) || words.contains(heard)
+                || words.contains(heard)
                 || PERSON_TITLES.contains(&heard.chars().skip(1).collect::<String>().as_str())
                 || heard.strip_suffix('者').is_some_and(|stem| words.contains(stem))
                 || entries.iter().any(|e| e.enabled && (e.term == heard
                     || e.aliases.iter().chain(&e.heard_as).any(|s| s == heard))) { continue; }
+            let surname = heard.starts_with(|c| common_surnames().contains(&c));
             let sounds = PinyinHelper::analyze(heard).syllables;
             if sounds.len() != 3 { continue; }
             let mut best = None;
             let mut top = 0;
             for &e in &active {
                 let target = PinyinHelper::analyze(&e.term).syllables;
-                if target.len() != 3 || sounds[0] != target[0] || sounds[2] != target[2]
-                    || e.rejected_aliases.iter().any(|s| s == heard)
-                    || ChineseFormatter::number_or_negation_risk(heard, &e.term).is_some() { continue; }
+                if target.len() != 3 || e.rejected_aliases.iter().any(|s| s == heard) { continue; }
                 let priority = self.rank(&e.term);
-                let exact = sounds[1] == target[1];
+                if surname {
+                    if sounds[0] != target[0] || sounds[2] != target[2] { continue; }
+                } else if priority < 2 || !e.history_aliases.iter().any(|s| {
+                    sound_alike::one_homophone(heard, s) && e.aliases.contains(s)
+                        && sound_alike::plausible(s, &e.term, false)
+                }) { continue; }
+                if ChineseFormatter::number_or_negation_risk(heard, &e.term).is_some() { continue; }
+                let exact = !surname || sounds[1] == target[1];
                 // Different middle syllable only for a taught name, a misspelled
                 // homophonous surname, and an identical written last character.
                 if !exact && (priority < 2 || heard.chars().next() == e.term.chars().next()

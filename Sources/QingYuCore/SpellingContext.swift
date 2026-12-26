@@ -57,27 +57,48 @@ public struct SpellingContext: Equatable, Sendable {
         if let re = cachedRegex(#"(?<=联系|通知|转交|谢谢|我是)[\p{Han}]{3}"#) {
             spans += re.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
         }
+        // The recognizer can spell the surname as a non-surname. In that case
+        // require a homophone of an actual correction, not just a nearby name.
+        if active.contains(where: { rank($0.term) >= 2 && $0.historyAliases?.isEmpty == false }) {
+            let alone = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: ".,!?。，！？")))
+            if alone.count == 3, let r = text.range(of: alone) { spans.append(NSRange(r, in: text)) }
+            if let re = cachedRegex(#"(?<=[给请让找由是叫问])[\p{Han}]{3}"#) {
+                for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                    if let r = Range(m.range, in: text), !ChineseFormatter.commonSurnames.contains(text[r.lowerBound]) {
+                        spans.append(m.range)
+                    }
+                }
+            }
+        }
         var result: [TextEditItem] = []
         for span in spans where !taken.contains(where: { NSIntersectionRange($0, span).length > 0 }) {
             guard let range = Range(span, in: text) else { continue }
             let heard = String(text[range])
             guard heard.count == 3, PinyinHelper.isPureCJK(heard),
-                  let first = heard.first, ChineseFormatter.commonSurnames.contains(first), !words.contains(heard),
+                  let first = heard.first, !words.contains(heard),
                   !ChineseFormatter.personTitles.contains(String(heard.dropFirst())),
                   !(heard.last == "者" && words.contains(String(heard.prefix(2)))),
                   !entries.contains(where: { $0.enabled && ($0.term == heard || $0.aliases.contains(heard)
                        || $0.heardAs?.contains(heard) == true) }) else { continue }
+            let surname = ChineseFormatter.commonSurnames.contains(first)
             let sounds = SoundAlike.syllables(heard)
-            guard sounds.allSatisfy({ !$0.isEmpty }) else { continue }
+            guard sounds.count == 3, sounds.allSatisfy({ !$0.isEmpty }) else { continue }
             var best: LexiconEntry?
             var top = 0
             for entry in active {
-                let target = SoundAlike.syllables(entry.term)
-                guard sounds[0] == target[0], sounds[2] == target[2],
-                      entry.rejectedAliases?.contains(heard) != true,
-                      ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil else { continue }
                 let priority = rank(entry.term)
-                let exact = sounds[1] == target[1]
+                let target = SoundAlike.syllables(entry.term)
+                guard target.count == 3, entry.rejectedAliases?.contains(heard) != true else { continue }
+                if surname {
+                    guard sounds[0] == target[0], sounds[2] == target[2] else { continue }
+                } else {
+                    guard priority >= 2, entry.historyAliases?.contains(where: {
+                        SoundAlike.oneHomophone(heard, $0) && entry.aliases.contains($0)
+                            && SoundAlike.plausible($0, entry.term)
+                    }) == true else { continue }
+                }
+                guard ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil else { continue }
+                let exact = !surname || sounds[1] == target[1]
                 // A new middle syllable is evidence only with an already taught name,
                 // a homophonous *misspelled* surname and the exact final character.
                 // Leave people with the same written surname and a different given name alone.
