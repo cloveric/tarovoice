@@ -748,6 +748,7 @@ pub struct AppState {
     xasr_preview: Option<crate::xasr_preview::XasrPreview>,
     draft_interrupted: bool,
     pub locked_focus: Option<FocusSnapshot>,
+    window_context: qingyu_platform::WindowContextCapture,
     pub recording_destination: Option<AudioDestination>,
     pub recording_in_sandbox: bool,
     pub recording_commit_style: Option<CommitStyle>,
@@ -1011,6 +1012,7 @@ impl AppState {
             xasr_preview: None,
             draft_interrupted: false,
             locked_focus: None,
+            window_context: Default::default(),
             recording_destination: None,
             recording_in_sandbox: true,
             recording_commit_style: None,
@@ -1385,6 +1387,7 @@ impl AppState {
         );
         let recommended = out.recommended_index.min(out.candidates.len().saturating_sub(1));
         CandidateSession {
+            spelling_context: Default::default(),
             id: Uuid::new_v4(),
             raw_text: raw.to_string(),
             edited_text: out.primary_text,
@@ -1690,6 +1693,9 @@ impl AppState {
         let reset_learning = self.store.lock().is_ok_and(|s|
             s.settings.learn_from_edits != self.settings.learn_from_edits
                 || s.settings.private_app_bundle_ids != self.settings.private_app_bundle_ids);
+        if reset_learning || !self.settings.use_window_context || !self.settings.fix_sound_alikes {
+            self.window_context.cancel();
+        }
         if reset_learning {
             self.discard_edit_tracking();
             if self.system_hooks_enabled && self.settings.learn_from_edits { self.start_edit_observer(); }
@@ -2068,13 +2074,14 @@ impl AppState {
                             cur_cached != next.cached_llm_polish || cur_rejected != next.polish_rejected;
                         if polish_changed {
                             let ext = if cur_rejected { None } else { cur_cached.as_deref() };
-                            let formatted = ChineseFormatter::format_for_action(
+                            let formatted = ChineseFormatter::format_with_context(
                                 &cur_raw,
                                 next.scene,
                                 &self.settings,
                                 &self.entries,
                                 ext,
                                 next.action,
+                                &next.context_for(&self.settings),
                             );
                             let assoc = if self.settings.enable_associations {
                                 self.pipeline
@@ -2142,13 +2149,14 @@ impl AppState {
                         self.pending_direct_polish = None;
                         match result {
                             Ok(Some(res)) if !res.text.trim().is_empty() && !res.bypassed_for_privacy => {
-                                let formatted = ChineseFormatter::format_for_action(
+                                let formatted = ChineseFormatter::format_with_context(
                                     &session.raw_text,
                                     session.scene,
                                     &self.settings,
                                     &self.entries,
                                     Some(&res.text),
                                     session.action,
+                                    &session.context_for(&self.settings),
                                 );
                                 if let Some(action) = session.action.filter(|_| formatted.primary_style != CandidateStyle::AiPolished) {
                                     self.last_polish_failed = true;
@@ -2217,12 +2225,14 @@ impl AppState {
                         toast.committed_at = Instant::now();
                         match result {
                             Ok(Some(res)) if !res.text.trim().is_empty() && !res.bypassed_for_privacy => {
-                                let formatted = ChineseFormatter::format(
+                                let formatted = ChineseFormatter::format_with_context(
                                     &session.raw_text,
                                     session.scene,
                                     &self.settings,
                                     &self.entries,
                                     Some(&res.text),
+                                    session.action,
+                                    &session.context_for(&self.settings),
                                 );
                                 let accepted = formatted.primary_style == CandidateStyle::AiPolished;
                                 if accepted && formatted.primary_text != toast.text {
@@ -2295,18 +2305,20 @@ impl AppState {
                                     session.scene,
                                     session.is_private_app,
                                     session.action,
+                                    session.context_for(&self.settings),
                                 ))
                             } else {
                                 None
                             };
-                            if let Some((has_edits, polish_rejected, raw, scene, is_private, action)) = formatted_res {
-                                let formatted = ChineseFormatter::format_for_action(
+                            if let Some((has_edits, polish_rejected, raw, scene, is_private, action, context)) = formatted_res {
+                                let formatted = ChineseFormatter::format_with_context(
                                     &raw,
                                     scene,
                                     &self.settings,
                                     &self.entries,
                                     Some(&res.text),
                                     action,
+                                    &context,
                                 );
                                 let translated = action.and_then(DictationAction::language).is_some();
                                 if has_edits || polish_rejected {
@@ -2707,6 +2719,7 @@ impl AppState {
     }
 
     fn begin_recording(&mut self, in_sandbox: bool, preferred_hwnd: Option<usize>, action: Option<DictationAction>) {
+        self.window_context.cancel();
         self.settle_edits();
         self.end_xasr_preview();
         self.draft_interrupted = false;
@@ -2844,6 +2857,13 @@ impl AppState {
             }
         }
 
+        if self.system_hooks_enabled && !is_private_target && self.settings.use_window_context
+            && self.settings.fix_sound_alikes && scene != SceneMode::Coding
+            && action.and_then(DictationAction::language).is_none() {
+            if let Some(snapshot) = focus.as_ref() {
+                self.window_context.start(snapshot.clone(), Arc::clone(&self.store));
+            }
+        }
         self.locked_focus = focus;
         self.recording_in_sandbox = in_sandbox;
         self.recording_commit_style = Some(self.settings.commit_style);
@@ -3047,6 +3067,7 @@ impl AppState {
     }
 
     pub fn stop_recording_and_transcribe(&mut self) {
+        let spelling_context = self.window_context.take();
         if let Some(live) = &mut self.xasr_preview { live.freeze(); }
         if !self.recorder.is_recording() {
             return;
@@ -3088,7 +3109,7 @@ impl AppState {
         self.preserved_audio_duration_ms = duration_ms;
         self.preserved_audio_destination = Some(dest.clone());
         self.preserved_audio_sandbox = in_sandbox;
-        self.start_transcription(audio.path, duration_ms, in_sandbox, dest, true);
+        self.transcribe_captured(audio.path, duration_ms, in_sandbox, dest, true, spelling_context);
     }
 
     pub fn transcribe_local_audio_file(&mut self, path: PathBuf) {
@@ -3113,6 +3134,14 @@ impl AppState {
         in_sandbox: bool,
         dest: AudioDestination,
         delete_on_success: bool,
+    ) {
+        // A retry or a file never reuses another recording's window.
+        self.transcribe_captured(audio_path, duration_ms, in_sandbox, dest, delete_on_success, Default::default());
+    }
+
+    fn transcribe_captured(
+        &mut self, audio_path: PathBuf, duration_ms: i64, in_sandbox: bool, dest: AudioDestination,
+        delete_on_success: bool, spelling_context: qingyu_core::SpellingContext,
     ) {
         let current_dest = self.current_audio_destination(in_sandbox);
         if !dest.permits(&current_dest) {
@@ -3208,7 +3237,7 @@ impl AppState {
                                 scene_override,
                                 local_rules_only: true,
                             },
-                            RuleSessionOptions { action, ..Default::default() },
+                            RuleSessionOptions { action, spelling_context, ..Default::default() },
                         )
                         .await;
                     Ok((rule_session, asr_changed))
@@ -4245,6 +4274,7 @@ impl AppState {
     }
 
     pub fn dismiss_hud(&mut self) {
+        self.window_context.cancel();
         self.end_xasr_preview();
         if let Some((session, in_sandbox)) = self.pending_direct_polish.take() {
             self.direct_polish_committed = true;
@@ -6119,6 +6149,7 @@ impl AppState {
         if !self.launching_updater {
             self.cleanup_update_work_dir();
         }
+        self.window_context.cancel();
         // Quitting is not a decision to throw speech away: offer it again on the next start.
         if let Ok(Some(audio)) = self.recorder.stop() {
             self.in_flight_owned_audio.insert(audio.path);

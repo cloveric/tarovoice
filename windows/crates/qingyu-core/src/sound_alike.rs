@@ -93,9 +93,9 @@ struct Term<'a> {
 }
 
 /// Words close to a lexicon term, unless they are words of their own.
-pub(crate) fn edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
-    let mut out = latin_edits(text, entries, words, blocked);
-    out.extend(chinese_edits(text, entries, words, blocked));
+pub(crate) fn edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
+    let mut out = latin_edits(text, entries, words, blocked, context);
+    out.extend(chinese_edits(text, entries, words, blocked, context));
     out
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn isolated_name(text: &str, entries: &[LexiconEntry], words: &Common
     found.map(|e| edit(heard, e, span))
 }
 
-fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
+fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
     let tokens = latin_words(text);
     if tokens.is_empty() {
         return Vec::new();
@@ -233,7 +233,7 @@ fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocke
                 continue;
             }
             let heard = &text[span.0..span.1];
-            let Some(term) = best_match(heard, &spelled[i..i + size], &terms, &keys, words) else { continue };
+            let Some(term) = best_match(heard, &spelled[i..i + size], &terms, &keys, words, context) else { continue };
             if heard != term.entry.term {
                 results.push(edit(heard, term.entry, span));
             }
@@ -256,6 +256,7 @@ pub(crate) fn is_camel(text: &str) -> bool {
 
 fn best_match<'t, 'a>(
     heard: &str, parts: &[&str], terms: &'t [Term<'a>], keys: &HashSet<&[u8]>, words: &CommonWords,
+    context: &crate::SpellingContext,
 ) -> Option<&'t Term<'a>> {
     let key = letters(heard);
     // Only the spacing or the capitals differ.
@@ -301,7 +302,8 @@ fn best_match<'t, 'a>(
             continue;
         }
         let score = folded_distance(&key, &sound, &term.key, &term.sound);
-        if score <= limit(term.key.len()) && score < best.map_or(1.0, |b| b.0) {
+        if score <= limit(term.key.len()) && best.is_none_or(|(prev, other)| score < prev ||
+            (score == prev && context.rank(&term.entry.term) > context.rank(&other.entry.term))) {
             best = Some((score, term));
         }
     }
@@ -392,8 +394,11 @@ fn chinese_terms<'a>(entries: impl Iterator<Item = &'a LexiconEntry>) -> Vec<(&'
 
 /// Chinese names that sound the same. Two characters are easily another word,
 /// so they must also be left over when the sentence is split into words.
-fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
-    let terms = chinese_terms(entries.iter());
+fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
+    let mut terms = chinese_terms(entries.iter());
+    if !context.is_empty() {
+        terms.sort_by_key(|(entry, size)| std::cmp::Reverse((*size, context.rank(&entry.term))));
+    }
     if terms.is_empty() || !PinyinHelper::contains_cjk(text) {
         return Vec::new();
     }

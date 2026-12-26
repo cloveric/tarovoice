@@ -17,6 +17,10 @@ struct LearningCard: View {
                 if !recent.isEmpty { lately }
                 SettingRowDivider()
                 row(uiText("读音很像的词直接改对"), "waveform", uiText("对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。"), \.fixSoundAlikes)
+                if viewModel.settings.fixSoundAlikes {
+                    SettingRowDivider()
+                    row(uiText("参考当前窗口"), "text.viewfinder", uiText("在本机对照前文和可见文字，区分词库里的人名和术语。"), \.useWindowContext)
+                }
                 SettingRowDivider()
                 row(uiText("模糊音匹配"), "arrow.left.arrow.right", uiText("z 和 zh、in 和 ing、n 和 l 当成同一个音。"), \.enableFuzzyPinyin)
                 SettingRowDivider()

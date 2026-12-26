@@ -52,6 +52,81 @@ final class AutoLearnTests: XCTestCase {
                      seedIfEmpty: false)
     }
 
+    func testWindowContextCases() throws {
+        struct Row: Decodable {
+            let text: String, terms: [String], preceding: String?, title: String?, visible: String?, ai: String?, expected: String
+        }
+        let data = try Data(contentsOf: Self.root.appendingPathComponent("eval/window_context_cases.json"))
+        var cfg = AppSettings()
+        cfg.useWindowContext = true
+        for (index, row) in try JSONDecoder().decode([Row].self, from: data).enumerated() {
+            let entries = row.terms.map(entry)
+            let context = SpellingContext(entries: entries, preceding: row.preceding ?? "", title: row.title ?? "", visible: row.visible ?? "")
+            let out = ChineseFormatter.format(rawText: row.text, scene: .general, settings: cfg, entries: entries,
+                                              externalPolishedText: row.ai, context: context)
+            XCTAssertEqual(out.primaryText, row.expected, "case \(index + 1): \(row.text)")
+            XCTAssertEqual(ChineseFormatter.recomputeText(rawText: row.text, edits: out.edits, settings: cfg, scene: .general),
+                           out.primaryText, "replay case \(index + 1)")
+        }
+    }
+
+    func testWindowContextIsOptionalAndNeverEntersModelInput() throws {
+        let entries = [entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")]
+        let raw = "给林晨宇。"
+        let context = SpellingContext(entries: entries, preceding: "林晨雨")
+        var cfg = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        XCTAssertFalse(cfg.useWindowContext)
+        func format(_ scene: SceneMode = .general, _ action: DictationAction? = nil) -> FormatOutput {
+            ChineseFormatter.format(rawText: raw, scene: scene, settings: cfg, entries: entries, action: action, context: context)
+        }
+        let before = ChineseFormatter.prepareForLLM(rawText: raw, entries: entries, settings: cfg, includeRelatedTerms: true)
+        XCTAssertEqual(format().primaryText, raw)
+        cfg.useWindowContext = true
+        XCTAssertTrue(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(cfg)).useWindowContext)
+        let out = format()
+        XCTAssertEqual(out.primaryText, "给林晨雨。")
+        let index = try XCTUnwrap(out.edits.firstIndex { $0.kind == .aliasCorrection })
+        var edits = out.edits
+        edits[index].applied = false
+        XCTAssertEqual(ChineseFormatter.recomputeText(rawText: raw, edits: edits, settings: cfg, scene: .general), raw)
+        let after = ChineseFormatter.prepareForLLM(rawText: raw, entries: entries, settings: cfg, includeRelatedTerms: true)
+        XCTAssertEqual(before.text, after.text)
+        XCTAssertEqual(before.matchedTerms, after.matchedTerms)
+        XCTAssertEqual(format(.coding).primaryText, raw)
+        XCTAssertEqual(format(.general, .translate(.english)).primaryText, raw)
+        cfg.fixSoundAlikes = false
+        XCTAssertEqual(format().primaryText, raw)
+        XCTAssertTrue(SpellingContext(entries: entries, preceding: "林辰宇" + String(repeating: "甲", count: 240)).isEmpty)
+        XCTAssertTrue(SpellingContext(entries: entries, preceding: "未收录", visible: "林陈宇").isEmpty)
+    }
+
+    @MainActor
+    func testWindowContextIsPerRecordingAndRespectsPrivacy() async {
+        let s = store()
+        defer { try? FileManager.default.removeItem(at: s.dataDirectory) }
+        s.replaceEntries([entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")])
+        s.settings.useWindowContext = true
+        s.settings.privateAppBundleIDs = ["test.private"]
+        let pipeline = DictationPipeline(store: s)
+        let context = SpellingContext(entries: s.entries, preceding: "林晨雨")
+        let raw = "给林晨宇。"
+        let first = await pipeline.buildRuleSession(rawText: raw, activeBundleID: "test.editor", spellingContext: context)
+        XCTAssertEqual(first.editedText, "给林晨雨。")
+        let rebuilt = await pipeline.rebuildSession(first, forScene: .general)
+        XCTAssertEqual(rebuilt.editedText, first.editedText)
+        let next = await pipeline.buildRuleSession(rawText: raw, activeBundleID: "test.editor")
+        XCTAssertEqual(next.editedText, raw)
+        let hidden = await pipeline.buildRuleSession(rawText: raw, activeBundleID: "test.editor",
+            target: FocusTarget(pid: 2, bundleID: "TEST.PRIVATE", appName: "Editor"), spellingContext: context)
+        XCTAssertEqual(hidden.editedText, raw)
+        XCTAssertTrue(hidden.spellingContext.isEmpty)
+        s.settings.useWindowContext = false
+        let disabled = await pipeline.rebuildSession(first, forScene: .general)
+        XCTAssertEqual(disabled.editedText, raw)
+        XCTAssertTrue(disabled.spellingContext.isEmpty)
+        XCTAssertTrue(s.history.isEmpty)
+    }
+
     func testWordList() {
         let w = Self.words
         for word in ["the", "terrible", "Boat", "商会", "测试", "a"] { XCTAssertEqual(w.kind(of: word), .word, word) }

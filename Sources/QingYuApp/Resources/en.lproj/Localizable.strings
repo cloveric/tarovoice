@@ -1363,6 +1363,8 @@
 "处理拿不准的词" = "Checked a doubtful word";
 "我改过的词自动记住" = "Remember the words I correct";
 "上屏后留意约一分钟。开着 AI 润色时，只把改动的词发给它判断要不要记。密码框和隐私应用不读。" = "Reads the field for about a minute. With AI polish on, only the words you changed are sent to it. Never reads passwords or private apps.";
+"参考当前窗口" = "Use window context";
+"在本机对照前文和可见文字，区分词库里的人名和术语。" = "Match nearby text to names and terms in your dictionary, on this device.";
 "读音很像的词直接改对" = "Fix words that sound alike";
 "对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。" = "Every change can be undone. With AI polish on, it also settles names heard as ordinary words.";
 "最近记住" = "Lately";

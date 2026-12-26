@@ -344,7 +344,7 @@ impl LexiconDoubt {
         // Judged in its sentence: a lone unknown word passes for a foreign language and is left alone there.
         let fixed = |word: &str, sentence: &str| {
             fixes_sound_alikes
-                && edits(sentence, entries, words, &[]).iter().any(|e| e.original.to_lowercase().contains(&word.to_lowercase()))
+                && edits(sentence, entries, words, &[], &Default::default()).iter().any(|e| e.original.to_lowercase().contains(&word.to_lowercase()))
         };
         for (_, (text, sentence, count)) in seen {
             let heard = letters(&text);

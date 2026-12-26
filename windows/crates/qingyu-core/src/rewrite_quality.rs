@@ -162,7 +162,7 @@ impl ChineseFormatter {
                     || (coding_mode && is_case_only_ascii));
                 item
             })
-            .chain(Self::sound_edits(trimmed, entries, settings, &alias_plan, words))
+            .chain(Self::sound_edits(trimmed, entries, settings, &alias_plan, words, &Default::default()))
             .collect();
         let prepared = applying_aliases(&applied_aliases, trimmed);
 

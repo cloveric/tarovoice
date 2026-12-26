@@ -452,12 +452,13 @@ impl ChineseFormatter {
     /// Near misses of a known name ("terroberg"). Ordinary words are never among them.
     pub(crate) fn sound_edits(
         text: &str, entries: &[LexiconEntry], settings: &AppSettings, aliases: &[TextEditItem], words: Option<&CommonWords>,
+        context: &crate::SpellingContext,
     ) -> Vec<TextEditItem> {
         let Some(words) = words.filter(|_| settings.fix_sound_alikes) else { return Vec::new() };
         let mut taken = protected_ranges(text);
         taken.extend(aliases.iter().flat_map(|e| e.alias_ranges.iter().flatten()));
         let names = name_byte_ranges(text, &HashSet::new());
-        let mut learned = Vec::new();
+        let mut learned = context.name_edits(text, entries, words, &names, &mut taken);
         for &(start, end) in &names {
             if overlaps_any(&taken, (start, end)) { continue; }
             let heard = &text[start..end];
@@ -467,7 +468,7 @@ impl ChineseFormatter {
             }
         }
         taken.extend(names);
-        learned.extend(crate::sound_alike::edits(text, entries, words, &taken));
+        learned.extend(crate::sound_alike::edits(text, entries, words, &taken, context));
         learned
     }
 
@@ -492,6 +493,22 @@ impl ChineseFormatter {
         action: Option<DictationAction>,
         words: Option<&CommonWords>,
     ) -> FormatOutput {
+        Self::format_inner(raw_text, scene, settings, entries, external_polished_text, action, words, &Default::default())
+    }
+
+    pub fn format_with_context(
+        raw_text: &str, scene: SceneMode, settings: &AppSettings, entries: &[LexiconEntry],
+        external_polished_text: Option<&str>, action: Option<DictationAction>, context: &crate::SpellingContext,
+    ) -> FormatOutput {
+        Self::format_inner(raw_text, scene, settings, entries, external_polished_text, action, CommonWords::shared(), context)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn format_inner(
+        raw_text: &str, scene: SceneMode, settings: &AppSettings, entries: &[LexiconEntry],
+        external_polished_text: Option<&str>, action: Option<DictationAction>, words: Option<&CommonWords>,
+        context: &crate::SpellingContext,
+    ) -> FormatOutput {
         let trimmed_raw = raw_text.trim();
         if trimmed_raw.is_empty() {
             return FormatOutput {
@@ -513,6 +530,10 @@ impl ChineseFormatter {
             scene
         };
         let coding_mode = effective_scene == SceneMode::Coding;
+        let empty = crate::SpellingContext::default();
+        let context = if settings.use_window_context && settings.fix_sound_alikes && !coding_mode && language.is_none() {
+            context
+        } else { &empty };
 
         let mut edits: Vec<TextEditItem> = Vec::new();
         let mut working = trimmed_raw.to_string();
@@ -532,10 +553,12 @@ impl ChineseFormatter {
                 || (coding_mode && is_case_only_ascii));
             edits.push(e);
         }
-        for mut item in Self::sound_edits(&working, entries, settings, &edits, words) {
+        let sound_start = edits.len();
+        for mut item in Self::sound_edits(&working, entries, settings, &edits, words, context) {
             item.id = next_id("sound");
             edits.push(item);
         }
+        let sound_end = edits.len();
         working = applying_aliases(&edits, &working);
         let after_safe_aliases = working.clone();
 
@@ -681,7 +704,8 @@ impl ChineseFormatter {
         };
         let restorations = normalized_ai.as_deref().filter(|_| !coding_mode)
             .map(|s| spelling_edits(s, &after_safe_aliases, if language.is_none() { entries } else { &spellings },
-                words.filter(|_| language.is_none() && settings.fix_sound_alikes)))
+                words.filter(|_| language.is_none() && settings.fix_sound_alikes),
+                &edits[sound_start..sound_end], context))
             .unwrap_or_default();
         let ai_punct = settings.punctuation_style_for(effective_scene, action);
         let external_norm_owned = normalized_ai.as_deref().map(|s| applying_aliases(&restorations, s));
@@ -1962,7 +1986,8 @@ pub(crate) fn find_alias_matches(text: &str, alias: &str, blocked: &[(usize, usi
         .collect()
 }
 
-fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry], words: Option<&CommonWords>) -> Vec<TextEditItem> {
+fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry], words: Option<&CommonWords>,
+                  sounds: &[TextEditItem], context: &crate::SpellingContext) -> Vec<TextEditItem> {
     let blocked = protected_ranges(prepared);
     let protected_result = protected_ranges(result);
     let mut missing = HashMap::new();
@@ -1978,6 +2003,22 @@ fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry], words:
         true
     }).cloned().collect();
     let mut edits: Vec<_> = alias_edits(result, &active, true).into_iter().filter(|e| e.applied).collect();
+    // The model does not see the window. Reconcile a retained mishearing only
+    // where the exact same spelling occurred in the original recording.
+    if !context.is_empty() {
+        let mut excluded = protected_result.clone();
+        excluded.extend(edits.iter().flat_map(|e| e.alias_ranges.iter().flatten()));
+        for e in sounds.iter().filter(|e| context.rank(&e.replacement) > 0 && missing.contains_key(&e.replacement)) {
+            let ranges = find_alias_matches(result, &e.original, &excluded);
+            let heard: usize = sounds.iter().filter(|x| x.original == e.original && x.replacement == e.replacement)
+                .map(|e| e.alias_ranges.as_ref().map_or(0, Vec::len)).sum();
+            if ranges.is_empty() || ranges.len() > heard { continue; }
+            excluded.extend(&ranges);
+            let mut fix = e.clone();
+            fix.alias_ranges = Some(ranges);
+            edits.push(fix);
+        }
+    }
     if edits.is_empty() && active.len() == 1
         && prepared.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c)) == active[0].term {
         if let Some(fix) = words.and_then(|w| crate::sound_alike::isolated_name(result, entries, w, &protected_result)) {

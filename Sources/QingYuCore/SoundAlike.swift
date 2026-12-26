@@ -71,9 +71,9 @@ public enum SoundAlike {
 
     /// Words close to a lexicon term, unless they are words of their own.
     static func edits(in text: String, entries: [LexiconEntry], words: CommonWords,
-                      excluding blocked: [NSRange]) -> [TextEditItem] {
-        latinEdits(in: text, entries: entries, words: words, blocked: blocked)
-            + chineseEdits(in: text, entries: entries, words: words, blocked: blocked)
+                      excluding blocked: [NSRange], context: SpellingContext = .init()) -> [TextEditItem] {
+        latinEdits(in: text, entries: entries, words: words, blocked: blocked, context: context)
+            + chineseEdits(in: text, entries: entries, words: words, blocked: blocked, context: context)
     }
 
     static func edit(_ original: String, _ entry: LexiconEntry, _ ranges: [NSRange]) -> TextEditItem {
@@ -150,7 +150,7 @@ public enum SoundAlike {
     }
 
     private static func latinEdits(in text: String, entries: [LexiconEntry], words: CommonWords,
-                                   blocked: [NSRange]) -> [TextEditItem] {
+                                   blocked: [NSRange], context: SpellingContext) -> [TextEditItem] {
         let ns = text as NSString
         let tokens = word.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
         guard !tokens.isEmpty else { return [] }
@@ -181,7 +181,7 @@ public enum SoundAlike {
                       heard.filter({ $0 == " " }).count == size - 1,
                       !blocked.contains(where: { NSIntersectionRange($0, span).length > 0 }) else { continue }
                 let key = letters(heard)
-                guard let term = match(key, heard: heard, parts: parts, terms: terms, keys: keys, words: words) else { continue }
+                guard let term = match(key, heard: heard, parts: parts, terms: terms, keys: keys, words: words, context: context) else { continue }
                 if heard != term.entry.term { results.append(edit(heard, term.entry, [span])) }
                 i += size
                 continue next
@@ -192,7 +192,7 @@ public enum SoundAlike {
     }
 
     private static func match(_ key: [UInt8], heard: String, parts: [String], terms: [Term],
-                              keys: Set<[UInt8]>, words: CommonWords) -> Term? {
+                              keys: Set<[UInt8]>, words: CommonWords, context: SpellingContext) -> Term? {
         // Only the spacing or the capitals differ.
         if let same = terms.first(where: { $0.key == key }) {
             guard !rejects(same.entry, heard) else { return nil }
@@ -222,7 +222,11 @@ public enum SoundAlike {
             // InputMethod is a word of its own next to InputMethodKit.
             if abs(term.key.count - key.count) > 1, term.key.starts(with: key) || key.starts(with: term.key) { continue }
             let score = distance(key, term.key, sounds: (sound, term.sound))
-            if score <= limit(term.key.count), score < best?.score ?? 1 { best = (score, term) }
+            guard score <= limit(term.key.count) else { continue }
+            // Only break a tie. An unrelated visible word can never win over a closer match.
+            if let current = best, score > current.score ||
+                (score == current.score && context.rank(term.entry.term) <= context.rank(current.term.entry.term)) { continue }
+            best = (score, term)
         }
         return best?.term
     }
@@ -263,6 +267,12 @@ public enum SoundAlike {
         }
     }
 
+    /// Reuse the same per-character pronunciation cache as the ordinary matcher.
+    /// Only the transcript and existing lexicon spellings reach this function.
+    static func syllables(_ text: String) -> [String] {
+        readings(Array(text)).map(\.full)
+    }
+
     /// Chinese text with the sound of every character.
     private struct Spoken {
         let chars: [Character]
@@ -296,7 +306,7 @@ public enum SoundAlike {
     /// Chinese names that sound the same. Two characters are easily another word,
     /// so they must also be left over when the sentence is split into words.
     private static func chineseEdits(in text: String, entries: [LexiconEntry], words: CommonWords,
-                                     blocked: [NSRange]) -> [TextEditItem] {
+                                     blocked: [NSRange], context: SpellingContext) -> [TextEditItem] {
         let terms = entries.filter { $0.enabled && (2...8).contains($0.term.count) && PinyinHelper.isPureCJK($0.term) }
         guard !terms.isEmpty else { return [] }
         let spoken = Spoken(text, words: words)
@@ -304,7 +314,11 @@ public enum SoundAlike {
         var taken = blocked
         var results: [TextEditItem] = []
         let known = Set(entries.map(\.term))
-        for entry in terms.sorted(by: { $0.term.count > $1.term.count }) {
+        let ordered = terms.sorted {
+            if context.isEmpty || $0.term.count != $1.term.count { return $0.term.count > $1.term.count }
+            return context.rank($0.term) > context.rank($1.term)
+        }
+        for entry in ordered {
             let want = readings(Array(entry.term))
             guard spoken.chars.count >= want.count else { continue }
             for start in 0...(spoken.chars.count - want.count) where !spoken.sounds[start].full.isEmpty {

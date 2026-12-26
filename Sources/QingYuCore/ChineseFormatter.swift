@@ -185,7 +185,8 @@ public enum ChineseFormatter {
         settings: AppSettings,
         entries: [LexiconEntry],
         externalPolishedText: String? = nil,
-        action: DictationAction? = nil
+        action: DictationAction? = nil,
+        context: SpellingContext = .init()
     ) -> FormatOutput {
         let trimmedRaw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedRaw.isEmpty else {
@@ -206,6 +207,8 @@ public enum ChineseFormatter {
         if let tone = action?.tone { settings.rewriteToneStyle = tone }
         let effectiveScene: SceneMode = (scene == .auto) ? .general : scene
         let codingMode = (effectiveScene == .coding)
+        let context = settings.useWindowContext && settings.fixSoundAlikes && !codingMode && language == nil
+            ? context : SpellingContext()
 
         var edits: [TextEditItem] = []
         var working = trimmedRaw
@@ -232,7 +235,8 @@ public enum ChineseFormatter {
             }
             edits.append(e)
         }
-        for var item in soundEdits(in: working, entries: entries, settings: settings, aliases: aliasPlan) {
+        let sounds = soundEdits(in: working, entries: entries, settings: settings, aliases: aliasPlan, context: context)
+        for var item in sounds {
             item.id = nextID("sound")
             edits.append(item)
         }
@@ -361,7 +365,8 @@ public enum ChineseFormatter {
         let spellings = language == nil ? entries : entries.filter { !$0.term.unicodeScalars.contains(where: PinyinHelper.isCJKScalar) }
         let restorations = normalizedAI.map { result in
             spellingEdits(in: result, prepared: afterSafeAliases, entries: spellings, coding: codingMode,
-                          restoreIsolatedName: language == nil && settings.fixSoundAlikes)
+                          restoreIsolatedName: language == nil && settings.fixSoundAlikes,
+                          contextual: context.isEmpty ? [] : sounds.filter { context.rank($0.replacement) > 0 })
         } ?? []
         let aiPunct = settings.effectivePunctuationStyle(for: effectiveScene, action: action)
         let externalNormalized = normalizedAI.map { applyingAliases(restorations, to: $0) }
@@ -778,7 +783,7 @@ public enum ChineseFormatter {
     /// Keep the model's wording, including its omissions and self-corrections.
     /// Only reconcile names actually present in the input, never the entire lexicon.
     private static func spellingEdits(in result: String, prepared: String, entries: [LexiconEntry],
-                                      coding: Bool, restoreIsolatedName: Bool) -> [TextEditItem] {
+                                      coding: Bool, restoreIsolatedName: Bool, contextual: [TextEditItem]) -> [TextEditItem] {
         guard !coding else { return [] }
         let blocked = protectedRanges(prepared)
         let initials = Set(prepared)
@@ -797,7 +802,22 @@ public enum ChineseFormatter {
             missing[entry.term] = count
             return true
         }
-        let edits = collectAliasEdits(in: result, entries: active, restoring: true).filter(\.applied)
+        var edits = collectAliasEdits(in: result, entries: active, restoring: true).filter(\.applied)
+        // The model did not see our window matches. Reconcile only the exact mishearing
+        // still present in its reply, never add omitted words or change extra repetitions.
+        if !contextual.isEmpty {
+            var excluded = alreadyProtected + edits.flatMap { $0.aliasRanges ?? [] }
+            for var item in contextual where missing[item.replacement] != nil {
+                guard let regex = makeAliasRegex(item.original) else { continue }
+                let ranges = availableRanges(regex, in: result, excluding: excluded)
+                let heard = contextual.filter { $0.original == item.original && $0.replacement == item.replacement }
+                    .reduce(0) { $0 + ($1.aliasRanges?.count ?? 0) }
+                guard !ranges.isEmpty, ranges.count <= heard else { continue }
+                item.aliasRanges = ranges
+                edits.append(item)
+                excluded.append(contentsOf: ranges)
+            }
+        }
         // Polishing sometimes respells a single name even after the raw transcript was fixed.
         if restoreIsolatedName, edits.isEmpty, active.count == 1,
            prepared.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？"))) == active[0].term,

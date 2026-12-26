@@ -362,6 +362,7 @@ final class AppViewModel: ObservableObject {
     var sandboxPreview: String { activeRecordingTargetSandbox ? previewFallback : "" }
 
     private var recordingFocus: TextInjector.InputFocus?
+    private let windowContext = WindowContextCapture()
     private var recordingCommitStyle: CommitStyle?
     /// The translation or style asked for with a feature shortcut. Nil for an ordinary dictation.
     @Published private(set) var recordingAction: DictationAction?
@@ -554,6 +555,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func shutDown(keepsUnfinishedAudio: Bool? = nil) {
+        windowContext.cancel()
         discardEditTracking()
         editObserver.shutDown()
         let keepsAudio = keepsUnfinishedAudio ?? systemHooksEnabled
@@ -1199,6 +1201,9 @@ final class AppViewModel: ObservableObject {
         QingYuTheme.currentPalette = settings.palette
         QingYuTheme.pearl = settings.pearl
         applyAppearance()
+        if !settings.useWindowContext || !settings.fixSoundAlikes || settings.privateAppBundleIDs != store.settings.privateAppBundleIDs {
+            windowContext.cancel()
+        }
         if !settings.learnFromEdits || settings.privateAppBundleIDs != store.settings.privateAppBundleIDs {
             discardEditTracking()
         }
@@ -1706,6 +1711,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func dismissHUD(discardPreservedAudio: Bool = true) {
+        windowContext.cancel()
         endXASRPreview()
         if commitPendingDirectPolishIfAny() {
             return
@@ -1938,6 +1944,11 @@ final class AppViewModel: ObservableObject {
                 setHUDMode(.recording(appName: appName, scene: scene, location: loc), openPanel: true)
                 // After the focus was recorded above, so waking the app cannot change what a paste is checked against.
                 if let target = capturedTarget, watchesEdits(in: target, isPrivate: isPrivate) { editObserver.prepare(for: target) }
+                if let target = capturedTarget, systemHooksEnabled, settings.useWindowContext, settings.fixSoundAlikes,
+                   !isPrivate, !pipeline.isPrivateApp(bundleID: target.bundleID), !target.bundleID.isEmpty,
+                   scene != .coding, action?.language == nil {
+                    windowContext.start(target: target, expected: recordingFocus, entries: store.entries)
+                }
                 if systemHooksEnabled { pipeline.preconnect(for: bundleID, requested: action != nil) }
                 if (settings.aiPolishEnabled || action != nil) && !pipeline.isPrivateApp(bundleID: bundleID) {
                     let preset = settings.activeRewritePreset
@@ -1975,6 +1986,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func stopRecordingAndTranscribe() {
+        let spellingContext = windowContext.take()
         endXASRPreview()
         // A key-up can arrive while macOS is still resolving microphone access.
         startTask?.cancel()
@@ -2005,11 +2017,12 @@ final class AppViewModel: ObservableObject {
             return
         }
 
-        transcribeRecording(rec, target: target, inSandbox: targetSandbox)
+        transcribeRecording(rec, target: target, inSandbox: targetSandbox, spellingContext: spellingContext)
     }
 
     /// Everything after the microphone closes.
-    func transcribeRecording(_ rec: (url: URL, durationMs: Int), target: FocusTarget?, inSandbox targetSandbox: Bool) {
+    func transcribeRecording(_ rec: (url: URL, durationMs: Int), target: FocusTarget?, inSandbox targetSandbox: Bool,
+                             spellingContext: SpellingContext = .init()) {
         capturedTarget = target
         if recordingDestination == nil {
             let bundleID = target?.bundleID ?? "local.qingyu.sandbox"
@@ -2021,7 +2034,8 @@ final class AppViewModel: ObservableObject {
         preservedAudioDurationMs = rec.durationMs
         preservedAudioSandbox = targetSandbox
 
-        runTranscription(url: rec.url, durationMs: rec.durationMs, inSandbox: targetSandbox, target: target, deleteOnSuccess: true)
+        runTranscription(url: rec.url, durationMs: rec.durationMs, inSandbox: targetSandbox, target: target, deleteOnSuccess: true,
+                         spellingContext: spellingContext)
     }
 
     func retryPreservedAudio() {
@@ -2058,7 +2072,8 @@ final class AppViewModel: ObservableObject {
         durationMs: Int,
         inSandbox: Bool,
         target: FocusTarget?,
-        deleteOnSuccess: Bool
+        deleteOnSuccess: Bool,
+        spellingContext: SpellingContext = .init()
     ) {
         let appName = inSandbox ? sandboxTargetAppName : (target?.appName ?? uiText("当前应用"))
         let bundleID = inSandbox ? "local.qingyu.sandbox" : (target?.bundleID ?? "")
@@ -2101,7 +2116,8 @@ final class AppViewModel: ObservableObject {
                     activeBundleID: bundleID,
                     target: target,
                     sceneOverride: sceneOverride,
-                    action: action
+                    action: action,
+                    spellingContext: spellingContext
                 )
                 guard !Task.isCancelled else { return }
                 let willPolish = !asrChanged && pipeline.shouldAutoPolish(
@@ -2405,6 +2421,7 @@ final class AppViewModel: ObservableObject {
                         rewriteEngineLabel: res.engineLabel,
                         llmLatencyMs: res.latencyMs,
                         action: ruleSession.action,
+                        spellingContext: ruleSession.spellingContext,
                         sessionID: ruleSession.id
                     )
                     guard !Task.isCancelled, self.polishRequestID == reqID, !self.directPolishCommitted else { return }
@@ -2463,7 +2480,8 @@ final class AppViewModel: ObservableObject {
                         scene: ruleSession.scene,
                         settings: self.settings,
                         entries: self.store.entries,
-                        externalPolishedText: res.text
+                        externalPolishedText: res.text,
+                        context: self.pipeline.isPrivateApp(bundleID: ruleSession.activeBundleID) ? .init() : ruleSession.spellingContext
                     )
                     if formatted.primaryStyle == .aiPolished {
                         self.recordPolishSuccess(res)
@@ -2597,7 +2615,8 @@ final class AppViewModel: ObservableObject {
                         settings: self.settings,
                         entries: self.store.entries,
                         externalPolishedText: res.text,
-                        action: target.action
+                        action: target.action,
+                        context: self.pipeline.isPrivateApp(bundleID: target.activeBundleID) ? .init() : target.spellingContext
                     ).candidates.first { $0.style == .aiPolished }?.text ?? res.text
                     target.candidates.removeAll { $0.style == .aiPolished }
                     target.candidates.insert(
@@ -2629,6 +2648,7 @@ final class AppViewModel: ObservableObject {
                     llmLatencyMs: res.latencyMs,
                     isPolishing: false,
                     action: current.action,
+                    spellingContext: current.spellingContext,
                     sessionID: sessionID
                 )
                 guard !Task.isCancelled, self.polishRequestID == reqID else { return }
