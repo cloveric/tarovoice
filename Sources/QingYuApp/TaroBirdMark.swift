@@ -29,9 +29,8 @@ private enum QingYuAppIconLoader {
     }()
 }
 
-/// Minimalist, crisp sibling-product bird emblem inspired by TaroBird's flame-orange bird,
-/// paired with delicate speech-wave arcs to signify voice input ("清语 · TaroBird 系列").
-/// Uses the bundled studio artwork when available and falls back to the built-in vector mark.
+/// The pearl phoenix artwork with a separate recording dot.
+/// The vector mark is a fallback for builds without the bundled PNG.
 struct QingYuLogoMark: View {
     var size: CGFloat = 28
     var isRecording: Bool = false

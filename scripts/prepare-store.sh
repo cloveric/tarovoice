@@ -17,7 +17,7 @@ swiftc -parse-as-library -swift-version 6 scripts/store/NativeCommitProbe.swift 
 # Stage the current sources, including the uncommitted UI, without credentials or personal data.
 cp Package.swift "$STAGE/"
 cp scripts/build-app.sh scripts/com.tarobird.qingyu.local-asr.plist "$STAGE/scripts/"
-cp docs/assets/app-icon-macos.png "$STAGE/docs/assets/"
+cp docs/assets/app-icon-macos{,-small}.png "$STAGE/docs/assets/"
 ditto Sources "$STAGE/Sources"
 ditto Tests "$STAGE/Tests"
 cd "$STAGE"

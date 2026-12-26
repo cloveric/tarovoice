@@ -88,17 +88,19 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Generate AppIcon.icns from the repository's studio macOS icon artwork (falls back to vector mark).
+# Generate AppIcon.icns. The small artwork has a larger silhouette and wider voice bars.
 TMP_ICON="$(mktemp -d "$ROOT/.build/qingyu-icon.XXXXXX")"
 trap 'rm -rf "$TMP_ICON"' EXIT
 ICONSET="$TMP_ICON/AppIcon.iconset"
 mkdir -p "$ICONSET"
 
 MASTER_ICON="$ROOT/docs/assets/app-icon-macos.png"
+SMALL_ICON="$ROOT/docs/assets/app-icon-macos-small.png"
+[[ -f "$SMALL_ICON" ]] || SMALL_ICON="$MASTER_ICON"
 if [[ -f "$MASTER_ICON" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
-  sips -z 16 16     "$MASTER_ICON" --out "$ICONSET/icon_16x16.png" >/dev/null
-  sips -z 32 32     "$MASTER_ICON" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-  sips -z 32 32     "$MASTER_ICON" --out "$ICONSET/icon_32x32.png" >/dev/null
+  sips -z 16 16     "$SMALL_ICON" --out "$ICONSET/icon_16x16.png" >/dev/null
+  sips -z 32 32     "$SMALL_ICON" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+  sips -z 32 32     "$SMALL_ICON" --out "$ICONSET/icon_32x32.png" >/dev/null
   sips -z 64 64     "$MASTER_ICON" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
   sips -z 128 128   "$MASTER_ICON" --out "$ICONSET/icon_128x128.png" >/dev/null
   sips -z 256 256   "$MASTER_ICON" --out "$ICONSET/icon_128x128@2x.png" >/dev/null

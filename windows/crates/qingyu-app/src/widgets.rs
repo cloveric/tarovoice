@@ -1046,12 +1046,7 @@ pub fn segmented_control<T: Copy + PartialEq>(
     changed
 }
 
-/// The bundled Windows icon is already cropped to the 824x824 squircle tile from the 1024x1024
-/// macOS master (matching the previous 26/256 inset inside the padded source). Trim ~1.25 px so
-/// the anti-aliased edge stays inside our painted border without double-cropping.
-const LOGO_TILE_UV: (f32, f32) = (1.25 / 256.0, 254.75 / 256.0);
-
-/// App icon tile. When `recording`, adds a red dot at the top right corner.
+/// Keep the phoenix silhouette transparent, with an independent recording indicator.
 pub fn logo_mark(
     ui: &mut Ui,
     theme: &Theme,
@@ -1061,21 +1056,11 @@ pub fn logo_mark(
 ) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     if ui.is_rect_visible(rect) {
-        let cr = (size * 0.24).round().clamp(3.0, 255.0) as u8;
-        let radius = CornerRadius::same(cr);
         if let Some(tex) = texture {
-            let (lo, hi) = LOGO_TILE_UV;
-            Image::new(tex)
-                .uv(Rect::from_min_max(pos2(lo, lo), pos2(hi, hi)))
-                .fit_to_exact_size(vec2(size, size))
-                .corner_radius(radius)
-                .paint_at(ui, rect);
+            Image::new(tex).fit_to_exact_size(rect.size()).paint_at(ui, rect);
         } else {
-            ui.painter().rect_filled(rect, radius, Color32::from_rgb(240, 120, 40));
-            ui.painter().circle_filled(rect.center(), size * 0.24, Color32::WHITE);
+            ui.painter().circle_filled(rect.center(), size * 0.39, theme.accent);
         }
-        let edge = if theme.dark { Color32::from_black_alpha(90) } else { Color32::from_black_alpha(26) };
-        ui.painter().rect_stroke(rect, radius, Stroke::new(1.0_f32, edge), StrokeKind::Inside);
         if recording {
             let dot = (size * 0.28).clamp(7.0, 13.0);
             let center = pos2(rect.right() - dot * 0.15, rect.top() + dot * 0.15);
