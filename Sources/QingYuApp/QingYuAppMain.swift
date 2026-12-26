@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import QingYuCore
+import AVFoundation
 
 /// Brings the main window back when the Dock icon is clicked.
 @MainActor
@@ -605,17 +606,22 @@ private enum PreviewSnapshotRenderer {
         return r1 && r2 && r3 && r4 && r5 && r6 && step2OK && r7 && r8 && r9
     }
 
-    /// The homepage images. A `windows.png` or `windows-dark.png` in the directory adds the two-platform one.
+    /// The homepage images, each in light and dark. A `windows.png` or `windows-dark.png` in the directory adds the
+    /// two-platform one. `live` and `live-dark` get the frames of the moving banner.
     static func renderHomepage(to directory: String) -> Bool {
         let dirURL = URL(fileURLWithPath: directory, isDirectory: true)
-        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: dirURL.appendingPathComponent("pages"), withIntermediateDirectories: true)
         let tempData = FileManager.default.temporaryDirectory
             .appendingPathComponent("qingyu-readme-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempData) }
 
         func model(_ name: String, sense: Bool = false) -> AppViewModel {
-            let vm = AppViewModel(dataDirectory: tempData.appendingPathComponent(name), enableSystemHooks: false,
-                                  secretStore: InMemorySecretStore())
+            let secrets = InMemorySecretStore()
+            try? secrets.saveLLM("example", presetID: "deepseek", storage: .keychain)
+            let vm = AppViewModel(dataDirectory: tempData.appendingPathComponent(name), enableSystemHooks: false, secretStore: secrets)
+            vm.settings.rewritePresetID = "deepseek"
+            vm.settings.aiPolishEnabled = true
+            vm.refreshActiveRewriteSecret()
             vm.micPermission = .authorized
             vm.accessibilityTrusted = true
             vm.settings.asrMode = .localQwenHTTP
@@ -636,67 +642,137 @@ private enum PreviewSnapshotRenderer {
                              candidates: [CandidateItem(rank: 1, style: .polished, text: text)], engineLocation: .local)
         }
 
-        let learn = model("learn")
-        let revision: (raw: String, sent: String, revised: String) = (
-            readmeText("请用 AGY 做时机测试。", "Send the notes to AGY.", "AGY に議事録を送ります。"),
-            readmeText("请用 HY 做时机测试。", "Send the notes to HY.", "HY に議事録を送ります。"),
-            readmeText("请用 AGY 做实机测试。", "Send the notes to AGY.", "AGY に議事録を送ります。"))
-        let record = HistoryRecord(activeAppName: uiText("备忘录"), scene: .general, rawText: revision.raw,
-            finalText: revision.sent, selectedStyle: .polished, asrEngineLabel: "Qwen3-ASR", asrLatencyMs: 530)
-
-        let shortcut = model("shortcut")
-        shortcut.settings.customHotkey = CustomHotkey(key: 165, modifiers: 0, hold: true)
-        shortcut.settings.useCustomHotkey = true
-        let local = model("local", sense: true)
-
-        let panel = model("panel")
-        panel.history = [uiText("明天下午三点半开产品评审会。"), uiText("记得带上相机和备用电池。")].map {
-            HistoryRecord(activeAppName: uiText("备忘录"), scene: .notes, rawText: $0, finalText: $0,
-                          selectedStyle: .polished, asrEngineLabel: uiText("本机千问"), asrLatencyMs: 637)
+        // Every key in use, so that the pages show what they are for.
+        let keys = model("keys")
+        keys.settings.hotkeyPreset = .rightOptionHold
+        keys.settings.hotkeyMode = .pushToTalk
+        if InterfaceLanguage.active.resolved() == .english {
+            keys.settings.changeShortcut(.translate(.english), to: .translate(.japanese))
+            keys.settings.changeShortcut(.translateInStyle(.english, .warm), to: .translateInStyle(.japanese, .warm))
         }
-        defer { QingYuTheme.pearl = .dawn }
-        var panels: [NSImage] = []
-        for (pearl, dark) in [(PearlColour.sea, false), (.jade, false), (.dawn, false), (.violet, true)] {
-            QingYuTheme.pearl = pearl
-            let view = QuickPanel(viewModel: panel)
-                .background(RoundedRectangle(cornerRadius: 20).fill(QingYuTheme.hudBackground))
-                .fixedSize()
-            let size = NSHostingView(rootView: view).fittingSize
-            guard let image = capture(view, size: size, dark: dark, transparent: true)?.image(size) else { return false }
-            panels.append(image)
+        for (shortcut, key) in zip(keys.settings.mainShortcuts, [UInt16(49), 50, 51]) {
+            keys.settings.setHotkey(CustomHotkey(key: key, modifiers: 2, hold: false), for: shortcut.action)
         }
-        QingYuTheme.pearl = .dawn
 
-        let lexicon = model("lexicon")
+        let taught = readmeText("石燕", "Prya", "美崎"), name = readmeText("时砚", "Priya", "美咲")
+        let learn = model("learn"), lexicon = model("lexicon")
         if InterfaceLanguage.active.resolved() != .chinese {
             lexicon.entries = lexicon.entries.filter { entry in
                 entry.category == .tech && ([entry.term, entry.note] + entry.aliases).allSatisfy { $0.allSatisfy(\.isASCII) }
             }
             lexicon.store.replaceEntries(lexicon.entries)
         }
-        lexicon.selectedSection = .lexicon
+        // Taught the way an edit teaches it.
+        var news: [LearnedCorrection] = []
+        for vm in [learn, lexicon] {
+            news = vm.store.learn([EditPair(from: taught, to: name, certain: true),
+                                   EditPair(from: "gutuup", to: "GitHub", certain: true)])
+            let settings = vm.settings
+            vm.syncFromStore()
+            vm.settings = settings
+        }
+        guard let learned = news.first else { return false }
 
+        let history = model("history")
+        let day: TimeInterval = 86_400, today = Calendar.current.startOfDay(for: Date()).addingTimeInterval(11 * 3600 + 26 * 60)
+        history.history = [
+            (0, "备忘录", readmeText("评审会改到明天下午三点半。", "The review is at 3:30 tomorrow.", "レビュー会は明日の15時半からです。")),
+            (-1500, "备忘录", readmeText("把 API 文档发到项目群里。", "Post the API docs in the project chat.", "API の資料をプロジェクトのチャットに送ります。")),
+            (-day, "备忘录", readmeText("周末一起去看日出吧。", "Let’s watch the sunrise this weekend.", "週末、一緒に日の出を見に行こう。")),
+            (-day - 5400, "备忘录", readmeText("记得带上相机和备用电池。", "Remember the camera and a spare battery.", "カメラと予備のバッテリーを忘れずに。"))
+        ].map { offset, app, text in
+            HistoryRecord(timestamp: today.addingTimeInterval(offset), activeAppName: uiText(app), scene: .notes, rawText: text, finalText: text,
+                          selectedStyle: .polished, asrEngineLabel: "SenseVoice", asrLatencyMs: 210)
+        }
+        let clips = tempData.appendingPathComponent("clips", isDirectory: true)
+        try? FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
+        guard writeSilence(to: clips.appendingPathComponent("rec-example.wav")) else { return false }
+        let lost = model("lost")
+        lost.history = history.history
+        lost.recoverRecordings(in: clips)
+        guard lost.pendingRecordings.count == 1 else { return false }
+
+        let local = model("local", sense: true)
+        defer { QingYuTheme.pearl = .dawn; PearlPose.moment = nil }
+        guard saveOffscreenWindow(ReadmeSocial(), size: ReadmeSocial.size, dark: false,
+                                  to: dirURL.appendingPathComponent("social.png")) else { return false }
         for dark in [false, true] {
             let suffix = dark ? "-dark" : ""
-            guard saveOffscreenWindow(ReadmeBanner(), size: ReadmeBanner.size, dark: dark, transparent: true,
-                                      to: dirURL.appendingPathComponent("hero-banner\(suffix).png")) else { return false }
-            func card(_ name: String, _ view: some View) -> Bool {
-                saveOffscreenWindow(view, size: ReadmeCard<EmptyView>.size, dark: dark, transparent: true,
-                                    to: dirURL.appendingPathComponent("card-\(name)\(suffix).png"))
+            QingYuTheme.pearl = .dawn
+            // Shown instead of the moving one to people who turned motion off.
+            guard dark || saveOffscreenWindow(ReadmeBanner(), size: ReadmeBanner.size, dark: false, transparent: true,
+                                              to: dirURL.appendingPathComponent("hero-banner.png")),
+                  saveOffscreenWindow(ReadmePearls(), size: ReadmePearls.size, dark: dark, transparent: true,
+                                      to: dirURL.appendingPathComponent("pearls\(suffix).png")) else { return false }
+            func card(_ name: String, _ pearl: PearlColour, _ view: some View) -> Bool {
+                QingYuTheme.pearl = pearl
+                defer { QingYuTheme.pearl = .dawn }
+                return saveOffscreenWindow(view, size: ReadmeCard<EmptyView>.size, dark: dark, transparent: true,
+                                           to: dirURL.appendingPathComponent("card-\(name)\(suffix).png"))
             }
-            guard card("learn", ReadmeLearnCard(viewModel: learn, record: record, draft: revision.revised)),
-                  card("language", ReadmeLanguageCard(sessions: sessions)),
-                  card("shortcut", ReadmeShortcutCard(viewModel: shortcut)),
-                  card("local", ReadmeLocalCard(viewModel: local)),
-                  card("polish", ReadmePolishCard()),
-                  card("theme", ReadmeThemeCard(panels: panels)) else { return false }
-            guard let windows = NSImage(contentsOf: dirURL.appendingPathComponent("windows\(suffix).png")) else { continue }
-            let macSize = NSSize(width: 1180, height: 740)
-            guard let mac = capture(MainWindowView(viewModel: lexicon), size: macSize, dark: dark, titled: true)?.image(macSize),
-                  saveOffscreenWindow(ReadmePlatforms(mac: mac, windows: windows), size: ReadmePlatforms.size, dark: dark,
-                                      transparent: true, to: dirURL.appendingPathComponent("platforms\(suffix).png")) else { return false }
+            guard card("dictate", .dawn, ReadmeDictateCard(viewModel: keys)),
+                  card("live", .sea, ReadmeLiveCard()),
+                  card("learn", .jade, ReadmeLearnCard(viewModel: learn, learned: learned)),
+                  card("polish", .peach, ReadmePolishCard()),
+                  card("tone", .amber, ReadmeToneCard(viewModel: keys)),
+                  card("local", .violet, ReadmeLocalCard(viewModel: local)),
+                  card("language", .moon, ReadmeLanguageCard(sessions: sessions)),
+                  card("history", .smoke, ReadmeHistoryCard(viewModel: lost)) else { return false }
+
+            let pages: [(String, NavSection, AppViewModel)] = [
+                ("home", .home, keys), ("shortcuts", .shortcuts, keys), ("learning", .lexicon, lexicon), ("modes", .modes, keys),
+                ("engines", .engines, local), ("theme", .theme, keys), ("history", .history, history), ("privacy", .permissions, keys)
+            ]
+            for (name, section, vm) in pages {
+                vm.selectedSection = section
+                guard saveMainWindow(vm, width: 1080, height: 720, dark: dark,
+                                     to: dirURL.appendingPathComponent("pages/\(name)\(suffix).png")) else { return false }
+            }
+
+            if let windows = NSImage(contentsOf: dirURL.appendingPathComponent("windows\(suffix).png")) {
+                let macSize = NSSize(width: 1180, height: 760)
+                keys.selectedSection = .shortcuts
+                guard let mac = capture(MainWindowView(viewModel: keys), size: macSize, dark: dark, titled: true)?.image(macSize),
+                      saveOffscreenWindow(ReadmePlatforms(mac: mac, windows: windows), size: ReadmePlatforms.size, dark: dark,
+                                          transparent: true, to: dirURL.appendingPathComponent("platforms\(suffix).png")) else { return false }
+            }
+            guard only == nil || only!.contains("live") else { continue }
+            guard renderMovingBanner(to: dirURL.appendingPathComponent("live\(suffix)", isDirectory: true), dark: dark) else { return false }
         }
         return true
+    }
+
+    /// Follows the pearl through one dictation and takes a picture for every frame.
+    private static func renderMovingBanner(to folder: URL, dark: Bool) -> Bool {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let keep = only
+        only = nil
+        defer { PearlPose.moment = nil; only = keep }
+        var motion = PearlMotion(), time = 0.0
+        // It already flows when the picture starts.
+        for _ in 0..<240 { motion.step(1 / 60, loudness: 0) }
+        let steps = Int(60 / ReadmeMoment.framesPerSecond)
+        for frame in 0..<ReadmeMoment.frames {
+            let moment = ReadmeMoment(frame: frame, parts: ReadmeBanner.parts)
+            if motion.voice != moment.voice {
+                if motion.voice == .working { motion.celebrate() }
+                motion.set(moment.voice)
+            }
+            PearlPose.moment = motion
+            guard saveOffscreenWindow(ReadmeBanner(moment: moment), size: ReadmeBanner.size, dark: dark, transparent: true,
+                                      to: folder.appendingPathComponent(String(format: "%03d.png", frame))) else { return false }
+            for _ in 0..<steps { motion.step(1 / 60, loudness: ReadmeMoment.loudness(time)); time += 1 / 60 }
+        }
+        return true
+    }
+
+    private static func writeSilence(to url: URL) -> Bool {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000),
+              let file = try? AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000,
+                                                                      AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16]) else { return false }
+        buffer.frameLength = 96_000
+        return (try? file.write(from: buffer)) != nil
     }
 
     private static func makeHUDShowcase(session: CandidateSession, enumSession: CandidateSession, dark: Bool) -> some View {
@@ -908,7 +984,7 @@ private enum PreviewSnapshotRenderer {
     }
 
     /// `--only name,name` draws just these. All of them take minutes.
-    private static let only: Set<String>? = {
+    private static var only: Set<String>? = {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "--only"), i + 1 < args.count else { return nil }
         return Set(args[i + 1].split(separator: ",").map(String.init))

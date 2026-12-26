@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>清语 · Mac 与 Windows 多语言语音输入法 | TaroVoice</title>
-  <meta name="description" content="清语是 Mac 和 Windows 上的本地语音输入法。用 X-ASR 实时预览中英文，或用 SenseVoice 和千问听写日语。修订历史记录即可教会清语常用写法。">
+  <meta name="description" content="按住一个键说话，整理好的文字落在光标处。Mac 和 Windows 上的本地语音输入法，能记住你改过的人名和术语，也能换语气、换语言。">
   <meta property="og:title" content="清语 · QingYu | TaroVoice">
-  <meta property="og:description" content="清语是 Mac 和 Windows 上的本地语音输入法。用 X-ASR 实时预览中英文，或用 SenseVoice 和千问听写日语。修订历史记录即可教会清语常用写法。">
+  <meta property="og:description" content="按住一个键说话，整理好的文字落在光标处。Mac 和 Windows 上的本地语音输入法，能记住你改过的人名和术语，也能换语气、换语言。">
   <meta property="og:image" content="https://raw.githubusercontent.com/cloveric/tarovoice/main/docs/assets/hero-banner.png">
   <meta property="og:type" content="website">
   <link rel="alternate" hreflang="en" href="../index.html">
@@ -19,7 +19,7 @@
 <header>
   <nav class="wrap">
     <a class="brand" href="index.html"><img src="../assets/app-icon-macos.png" width="39" height="39" alt="">清语 <small>TaroVoice</small></a>
-    <a class="wide" href="#features">试试看</a>
+    <a class="wide" href="#try">试试看</a>
     <a class="wide" href="#providers">引擎</a>
     <a class="wide" href="#install">安装</a>
     <a href="../index.html" lang="en">English</a>
@@ -29,19 +29,37 @@
   <div class="wrap pair hero">
     <div>
       <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
-      <h1>开口说话。<br><em>落笔成文。</em></h1>
-      <p>Mac 按 <kbd>⌥</kbd> <kbd>空格</kbd>，Windows 按 <kbd>Alt</kbd> <kbd>空格</kbd> 开始听写，再按一次结束。打开 X-ASR 实时预览，Mac 在光标旁或录音浮窗显示，Windows 可在支持的输入框里边说边写。说完后，清语用你的词库纠正拼写，再写入定稿。</p>
+      <h1>说出来，<br><em>就写好了。</em></h1>
+      <p>按住一个键说话，松开，整理好的文字就落在光标处。清语会记住你改过的人名和术语，识别与整理都可以留在本机。</p>
+      <p class="keys">Mac 默认按 <kbd>⌥</kbd> <kbd>空格</kbd>，Windows 按 <kbd>Alt</kbd> <kbd>空格</kbd>，按一下开始，再按一下结束。也可以改成按住说话。</p>
       <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg">下载 Mac 版 <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">安装指南 →</a></div>
       <small>v0.11.2 &nbsp; · &nbsp; Mac DMG（已公证） &nbsp; · &nbsp; Windows EXE（暂未签名）<br>支持中、英、日三种界面语言 · Mac 原生 SwiftUI，Windows 纯 Rust + egui。</small>
     </div>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="../assets/panels-dark.png">
-      <img src="../assets/panels-light.png" width="1920" height="1520" alt="清语浮标和菜单栏面板，直接上屏默认已开启">
-    </picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/platforms-dark.webp"><img src="../assets/home/platforms.webp" width="2000" height="1280" alt="Mac 上的快捷键与翻译页，和 Windows 上的主题页"></picture>
   </div>
 </header>
 <main class="wrap">
-  <section class="pair" id="features">
+  <section id="features">
+    <p class="eyebrow">它能做什么</p>
+    <h2>说话就好，别的它来。</h2>
+    <div class="cards">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-dictate-dark.webp"><img loading="lazy" src="../assets/home/card-dictate.webp" width="960" height="808" alt="按住一个键，说完就出字。字直接落在光标处，用哪个键、怎么按都能换。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-live-dark.webp"><img loading="lazy" src="../assets/home/card-live.webp" width="960" height="808" alt="边说，边看见字。选 X-ASR，中英文边说边显示，说完再整理成定稿。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-learn-dark.webp"><img loading="lazy" src="../assets/home/card-learn.webp" width="960" height="808" alt="改过一次，它就记住。在输入框里把石燕改成时砚，之后听成这样会直接写对。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-polish-dark.webp"><img loading="lazy" src="../assets/home/card-polish.webp" width="960" height="808" alt="口语变成能发的字。去掉口水词，改口只留最后一句，三档整理程度。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-tone-dark.webp"><img loading="lazy" src="../assets/home/card-tone.webp" width="960" height="808" alt="换个语气，换种语言。风格、翻译、翻译＋风格各配一个键，七种风格，四种语言。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-local-dark.webp"><img loading="lazy" src="../assets/home/card-local.webp" width="960" height="808" alt="声音留在你的电脑里。四个本机模型不联网也能用，另有八种在线接口。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-language-dark.webp"><img loading="lazy" src="../assets/home/card-language.webp" width="960" height="808" alt="说哪种语言，就写哪种语言。中英日可以混着说，开了 AI 润色也还是原来的语言。"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-history-dark.webp"><img loading="lazy" src="../assets/home/card-history.webp" width="960" height="808" alt="说过的话，不会丢。麦克风断开、睡眠或意外退出后，录音七天内都能重试。"></picture>
+    </div>
+  </section>
+  <section id="pearl">
+    <p class="eyebrow">主题</p>
+    <h2>一颗会发光的珠。</h2>
+    <p>说话时，它浮在桌面上，跟着你的声音动。八种颜色，深浅都有，窗口的底色跟着变。</p>
+    <div class="strip"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/pearls-dark.webp"><img loading="lazy" src="../assets/home/pearls.webp" width="2000" height="472" alt="八颗玻璃珠：霞、海、玉、桃、紫、琥珀、月白、墨晶"></picture></div>
+  </section>
+  <section class="pair" id="try">
     <div>
       <p class="eyebrow">本地整理示例</p>
       <h2>一句话，看看清语怎么写。</h2>
@@ -67,13 +85,15 @@
       </div>
     </div>
   </section>
-  <section class="pair" id="screenshots">
-    <img loading="lazy" src="../assets/edit.png" width="1240" height="960" alt="浮窗展示删改标记和每一项的撤销按钮">
-    <div>
-      <p class="eyebrow">原文与改动</p>
-      <h2>想把「嗯」留下来？</h2>
-      <p>在浮窗里打开「改动」，点一下撤销就能保留句首的语气词，整理好的 API 拼写也还在。常用的人名和项目名，给它们加个词库别名。</p>
-      <a href="../assets/lexicon-light.png">查看个人词库 ↗</a>
+  <section id="screenshots">
+    <p class="eyebrow">每一页</p>
+    <h2>一行一件事。</h2>
+    <p>左边是名字，右边是开关。不常用的收了起来。</p>
+    <div class="cards pages">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/shortcuts-dark.webp"><img loading="lazy" src="../assets/pages/shortcuts.webp" width="1600" height="1067" alt="快捷键与翻译"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/learning-dark.webp"><img loading="lazy" src="../assets/pages/learning.webp" width="1600" height="1067" alt="行为联想及词库"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/theme-dark.webp"><img loading="lazy" src="../assets/pages/theme.webp" width="1600" height="1067" alt="主题"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/history-dark.webp"><img loading="lazy" src="../assets/pages/history.webp" width="1600" height="1067" alt="历史记录"></picture>
     </div>
   </section>
   <section class="pair" id="providers">
@@ -83,7 +103,7 @@
       <p>中英混说、想实时看草稿，选 X-ASR。日语听写可用轻量的 SenseVoice，也可复用 TaroBird 的千问服务。在线识别可用自己的密钥连接，AI 润色也可以在本机完成。</p>
       <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">本机部署 ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/docs/PROVIDERS.md">在线配置 ↗</a></div>
     </div>
-    <a href="../assets/engines-xasr.png"><img loading="lazy" src="../assets/engines-xasr.png" width="2440" height="1616" alt="本机识别设置中选中 X-ASR 后出现「在输入框实时预览」开关"></a>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/engines-dark.webp"><img loading="lazy" src="../assets/pages/engines.webp" width="1600" height="1067" alt="识别与润色页：SenseVoice、Paraformer、X-ASR 和 Qwen3-ASR 并排"></picture>
   </section>
   <section id="install">
     <p class="eyebrow">第一次使用</p>

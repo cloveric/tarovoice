@@ -5,6 +5,8 @@ import QingYuCore
 /// Pictures have no display link: they show one moment.
 @MainActor enum PearlPose {
     static var still = false
+    /// The moment to show, for the moving picture on the homepage.
+    static var moment: PearlMotion?
 }
 
 /// The ball with its shadow, and the ground around it that carries the voice outward.
@@ -42,7 +44,7 @@ struct PearlView: View {
 
     private func picture(_ look: PearlLiveView.Look, _ size: CGSize) -> CGImage? {
         guard size.width > 4, size.height > 4 else { return nil }
-        let motion = PearlMotion.posed(voice)
+        let motion = still ? .posed(voice) : PearlPose.moment ?? .posed(voice)
         return PearlRenderer.shared?.still(motion, PearlLiveView.uniforms(motion, look, size, max(2, scale)), scale: max(2, scale))
     }
 }

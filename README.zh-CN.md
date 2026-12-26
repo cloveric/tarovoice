@@ -2,11 +2,11 @@
 
 [English](README.md) &nbsp; · &nbsp; **简体中文** &nbsp; · &nbsp; [日本語](README.ja.md)
 
-<a href="https://github.com/cloveric/tarovoice/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/hero-banner-dark.webp"><img src="docs/assets/home/hero-banner.webp" width="100%" alt="清语输入法 · 在 Mac 和 Windows 上用语音输入一条团队消息"></picture></a>
+<a href="https://github.com/cloveric/tarovoice/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/live-dark.webp"><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/home/hero-banner.webp"><img src="docs/assets/home/live.webp" width="100%" alt="清语输入法：按住一个键说话，整理好的文字落进团队聊天的输入框"></picture></a>
 
 # 清语输入法 · Mac 和 Windows 上的本地语音输入
 
-回消息、记想法、写代码，按下快捷键就能说。**清语**把文字写到光标处，还能记住你教过的人名和术语。识别与整理都可以留在本机。
+按住一个键说话，松开，整理好的文字就落在光标处。回消息、记想法、写代码都一样。**清语**会记住你改过的人名和术语，识别与整理都可以留在本机。
 
 **v0.11.2 更新** · [「参考当前窗口」默认开启](#最近更新)。
 
@@ -24,39 +24,34 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
-[最近更新](#最近更新) · [开始使用](#开始使用) · [选择识别引擎](#选择识别引擎) · [教清语记住写法](#教清语记住写法) · [AI 润色](#ai-润色) · [快捷键](#快捷键与上屏) · [其他功能](#其他常用功能) · [隐私](#数据与隐私) · [构建](#从源码构建)
+[最近更新](#最近更新) · [开始使用](#开始使用) · [快捷键与上屏](#快捷键与上屏) · [识别引擎](#选择识别引擎) · [记住写法](#教清语记住写法) · [AI 润色](#ai-润色) · [其他功能](#其他常用功能) · [隐私](#数据与隐私) · [构建](#从源码构建)
 
 </div>
 
+<p align="center">
+  <a href="#快捷键与上屏"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-dictate-dark.webp"><img src="docs/assets/home/card-dictate.webp" width="49%" alt="按住一个键，说完就出字。字直接落在光标处，用哪个键、怎么按都能换。"></picture></a>
+  <a href="#选择识别引擎"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-live-dark.webp"><img src="docs/assets/home/card-live.webp" width="49%" alt="边说，边看见字。选 X-ASR，中英文边说边显示，说完再整理成定稿。"></picture></a>
+  <a href="#教清语记住写法"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-learn-dark.webp"><img src="docs/assets/home/card-learn.webp" width="49%" alt="改过一次，它就记住。在输入框里把石燕改成时砚，之后听成这样会直接写对。"></picture></a>
+  <a href="#ai-润色"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-polish-dark.webp"><img src="docs/assets/home/card-polish.webp" width="49%" alt="口语变成能发的字。去掉口水词，改口只留最后一句，三档整理程度。"></picture></a>
+  <a href="#快捷键与上屏"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-tone-dark.webp"><img src="docs/assets/home/card-tone.webp" width="49%" alt="换个语气，换种语言。风格、翻译、翻译＋风格各配一个键，七种风格，四种语言。"></picture></a>
+  <a href="#选择识别引擎"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-local-dark.webp"><img src="docs/assets/home/card-local.webp" width="49%" alt="声音留在你的电脑里。四个本机模型不联网也能用，另有八种在线接口。"></picture></a>
+  <a href="#ai-润色"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-language-dark.webp"><img src="docs/assets/home/card-language.webp" width="49%" alt="说哪种语言，就写哪种语言。中英日可以混着说，开了 AI 润色也还是原来的语言。"></picture></a>
+  <a href="#其他常用功能"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-history-dark.webp"><img src="docs/assets/home/card-history.webp" width="49%" alt="说过的话，不会丢。麦克风断开、睡眠或意外退出后，录音七天内都能重试。"></picture></a>
+</p>
+
 ## 最近更新
 
-**同音人名，参考前文来区分。** 清语在你说话时将当前窗口的文字与本机词库比对。Mac 和 Windows 新装默认开启「参考当前窗口」，升级保留已保存的选择。可在「行为联想及词库」中关闭。
+从 0.9 到 0.11，清语里里外外换了一遍。Mac 和 Windows 一起换的。
 
-**点首页的珠，说完就能复制。** 想直接输入其他应用，先把光标放在输入框，再按听写快捷键。新版设置一项一行，历史按天分组，点开就能对照识别原文和上屏文字。
-
-以前拆成两段的姓名也可以修复了。AI 润色不会再因为改动幅度大而被退回。
-
-<p align="center"><a href="docs/assets/learning.png"><img src="docs/assets/learning.png" width="736" alt="行为联想及词库页的自动记词开关、最近记住的词和可选纠错建议"></a></p>
-
-**一颗会发光的珠。** 首页中间的玻璃珠，点一下就能说话。说话时桌面上有一颗大珠跟着声音动，点一下结束，也可以拖到别处。在「主题」里有八种颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
-
-<p align="center"><a href="docs/assets/theme.png"><img src="docs/assets/theme.png" width="736" alt="主题页：八种颜色的珠，以及说话时桌面上显示的大珠和细条"></a></p>
-
-**翻译和风格，可以一起用。** 按一个键说中文，出来的就是温暖亲和的英语。只翻译、只换语气，或者两样一起，都能各配一个键，在「快捷键与翻译」里设置。点桌面浮标或菜单栏（Windows 是托盘）图标，还能在快捷面板里直接选好语言和风格，平时的听写键就按它们来，随时可以关掉。
-
-<p align="center"><a href="docs/assets/shortcuts.png"><img src="docs/assets/shortcuts.png" width="736" alt="快捷键与翻译页：翻译、风格、翻译＋风格各有一个键，下面又添加了三个"></a></p>
-
-**本机小模型 Paraformer。** 出字快，内存占用不到 SenseVoice 的一半，旧电脑也能用。以中文为主，不加标点，强烈建议同时开启 AI 润色。[安装 Paraformer](docs/LOCAL_ASR.md#paraformer)
-
-**说过的话不丢。** 上一段还在识别时可以直接说下一段。麦克风断开、电脑睡眠或程序意外退出后，录音可以重试，最多保留 7 天。隐私应用里的录音不保留。
-
-**选模型更直观。** 在「识别与润色 → 本机识别」并排比较 SenseVoice、Paraformer、X-ASR 和千问。服务未连接时直接显示设置方法，连好后展开「服务与安装」可查看端口或复制安装提示词。
-
-**边说边看草稿。** 选择 **X-ASR** 并打开「在输入框实时预览」。Mac 在光标旁或录音浮窗显示，说完才写入定稿。Windows 开启直接上屏后，可在支持的输入框里实时更新。录音时按 <kbd>Esc</kbd> 可取消。
-
-<p align="center"><a href="docs/assets/engines-xasr.png"><img src="docs/assets/engines-xasr.png" width="736" alt="本机识别设置中选中 X-ASR 后出现「在输入框实时预览」开关"></a></p>
-
-[首次安装 X-ASR](docs/LOCAL_ASR.md#x-asr) · 已经能实时预览的用户直接更新清语即可。仅当服务不支持预览时，才需要[更新服务脚本](scripts/xasr-worker.cjs)并重启，无需重新下载模型。
+| | 以前 | 现在 |
+| --- | --- | --- |
+| **样子** | 四套配色 | 一颗会发光的玻璃珠，八种颜色，深浅都有。图标是同色的小凤凰 |
+| **说话时** | 一根细条 | 桌面上浮着一颗大珠，跟着声音动。点一下结束，也可以拖走 |
+| **快捷键** | 听写键 | 说话、风格、翻译、翻译＋风格，各配一个键，不够还能再加 |
+| **记住写法** | 去历史记录里修订 | 在输入框里改对一次就行 |
+| **同音人名** | 只听读音 | 还会参考当前窗口里的前文，只在本机对照，可以关掉 |
+| **本机模型** | 三个 | 加了省内存的 Paraformer，旧电脑也能用 |
+| **设置** | 一页堆着许多说明 | 一行一件事：左边是名字，右边是开关 |
 
 [完整更新日志](CHANGELOG.md)
 
@@ -72,14 +67,48 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 | --- | --- |
 | 明天把 Git Hub 上的 A P I 文档发给我。 | 明天把 **GitHub** 上的 **API** 文档发给我。 |
 
+## 一颗会发光的珠
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/pearls-dark.webp"><img src="docs/assets/home/pearls.webp" width="100%" alt="八颗玻璃珠：霞、海、玉、桃、紫、琥珀、月白、墨晶"></picture>
+
+首页中间的珠，点一下就能说话，说完留在首页，可以复制。在别的应用里按快捷键，桌面上会浮起一颗大珠，跟着你的声音发光。在「主题」里选颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark.webp"><img src="docs/assets/home/platforms.webp" width="100%" alt="Mac 上的快捷键与翻译页，和 Windows 上的主题页"></picture>
+
+<details>
+<summary><b>看看每一页</b></summary>
+<br>
 <p align="center">
-  <a href="#ai-润色"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-language-dark.webp"><img src="docs/assets/home/card-language.webp" width="49%" alt="说哪种语言，就写哪种语言。中英日可以混着说，开了 AI 润色也还是原来的语言。"></picture></a>
-  <a href="#教清语记住写法"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-learn-dark.webp"><img src="docs/assets/home/card-learn.webp" width="49%" alt="改过一次，它就记住。把 HY 改回 AGY，勾选要记的词，WHY 里的字母不会跟着变。"></picture></a>
-  <a href="#ai-润色"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-polish-dark.webp"><img src="docs/assets/home/card-polish.webp" width="49%" alt="口语变成能发的字。三档整理程度，七种语气，本机模型和自己的 API Key 都能用。"></picture></a>
-  <a href="#选择识别引擎"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-local-dark.webp"><img src="docs/assets/home/card-local.webp" width="49%" alt="识别可以全在本机。SenseVoice 用 CPU 就能跑，也可以换千问，另有八种在线接口。"></picture></a>
-  <a href="#快捷键与上屏"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-shortcut-dark.webp"><img src="docs/assets/home/card-shortcut.webp" width="49%" alt="快捷键自己录。按住说话，或按一下开始、再按一下结束。说到一半想重来，按 Esc 取消。"></picture></a>
-  <a href="#其他常用功能"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/card-theme-dark.webp"><img src="docs/assets/home/card-theme.webp" width="49%" alt="八种颜色的珠。窗口的底色跟着变，深浅都有。说话时，它跟着声音发光。"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/home-dark.webp"><img src="docs/assets/pages/home.webp" width="49%" alt="首页"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/shortcuts-dark.webp"><img src="docs/assets/pages/shortcuts.webp" width="49%" alt="快捷键与翻译"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/learning-dark.webp"><img src="docs/assets/pages/learning.webp" width="49%" alt="行为联想及词库"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/modes-dark.webp"><img src="docs/assets/pages/modes.webp" width="49%" alt="场景与排版"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/engines-dark.webp"><img src="docs/assets/pages/engines.webp" width="49%" alt="识别与润色"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/theme-dark.webp"><img src="docs/assets/pages/theme.webp" width="49%" alt="主题"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/history-dark.webp"><img src="docs/assets/pages/history.webp" width="49%" alt="历史记录"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/privacy-dark.webp"><img src="docs/assets/pages/privacy.webp" width="49%" alt="权限与隐私"></picture>
 </p>
+</details>
+
+## 快捷键与上屏
+
+| 键 | 说完得到什么 | 默认按键 |
+| --- | --- | --- |
+| **说话键** | 你说的话，整理好 | <kbd>⌥</kbd> + <kbd>空格</kbd>，Windows 是 <kbd>Alt</kbd> + <kbd>空格</kbd> |
+| **取消键** | 停下，什么都不写 | <kbd>Esc</kbd> |
+| **风格键** | 同一句话，换成温暖亲和、严谨专业等语气 | 自己录 |
+| **翻译键** | 英语、中文、日语或韩语的译文 | 自己录 |
+| **翻译＋风格键** | 译文，直接是那种语气 | 自己录 |
+
+都在 **快捷键与翻译** 里设置，点右边的按键就能换。单键、组合键都行，可以选「按住说话」或「按键切换」。单独录入左、右 Control 也能长按说话。想省事，直接选长按右 Option（Windows 为右 Alt），或者「右 Ctrl × 2」：双击开始，再双击结束。切回预设会保留上次录制的键。
+
+**说到一半想取消，按取消键。** 按住说话时不用先松手，正在识别或上屏前润色时也能取消。
+
+**风格和翻译不影响平时的听写。** 不够用就在「更多快捷键」里继续添加。听写设为长按右 Option 时，把翻译设为 ⌥ + 空格，说话途中加按空格也能改成翻译。点桌面浮标或菜单栏（Windows 是托盘）图标，还能在快捷面板里选好语言和风格，平时的听写键就按它们来，随时可以关掉。
+
+结果由 AI 润色里配置的服务生成，不必打开润色开关。失败时浮窗显示原文，可以重试或复制，不会自动上屏。隐私应用里不能使用。
+
+说完后默认不弹提示。想知道粘贴快捷键有没有发出去，在 **快捷键与翻译** 打开「上屏后提示一下」。终端没出字时，点提示上的复制图标取回本次文字，也可以从浮标的面板或历史记录里复制，再手动粘贴。Windows 可为[常用终端和远程桌面](windows/README.md)单独选择 **Ctrl+V**、**Ctrl+Shift+V** 或 **Shift+Insert**。清语不会替你按回车。
 
 ## 选择识别引擎
 
@@ -94,6 +123,10 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 | 已有云端 API Key | [八种在线接入方式](docs/PROVIDERS.md) | 阿里千问、豆包、Gemini、Google STT、OpenAI、Groq、Deepgram 或兼容接口，费用以服务商为准。 |
 
 跳过欢迎页也可以在 **识别与润色 → 本机识别** 配置。`8412` 上已有兼容的 SenseVoice 服务也能复用。界面支持中文、英文和日文，能听懂哪些语言取决于所选模型。
+
+**边说边看草稿。** 选择 **X-ASR** 并打开「在输入框实时预览」。Mac 在光标旁或录音浮窗显示，说完才写入定稿。Windows 开启直接上屏后，可在支持的输入框里实时更新。录音时按 <kbd>Esc</kbd> 可取消。
+
+[首次安装 X-ASR](docs/LOCAL_ASR.md#x-asr) · 已经能实时预览的用户直接更新清语即可。仅当服务不支持预览时，才需要[更新服务脚本](scripts/xasr-worker.cjs)并重启，无需重新下载模型。
 
 ## 教清语记住写法
 
@@ -117,23 +150,9 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 - **使用自己的密钥** · DeepSeek、千问、豆包、Gemini、OpenAI、Groq 或兼容服务。
 - **想控制表达方式** · 可选整理程度、语气或添加自己的要求。等待超时时先用本机结果，稍后有可用的润色稿再决定是否采用。
 
-## 快捷键与上屏
-
-说到一半想取消，按 **Esc** 即可。按住说话时不用先松手，正在识别或上屏前润色时也能取消。在 **快捷键与翻译 → 取消键** 可以更改按键或恢复 Esc。
-
-打开 **快捷键与翻译**，点「说话键」右边的按键，选「录制快捷键…」，按下单键或组合键，选「按住说话」或「按键切换」后保存。单独录入左、右 Control 都可以长按说话。切回预设会保留上次录制的键。
-
-也可以直接选长按右 Option（Windows 为右 Alt）。键盘有右 Ctrl 的话，还能选「右 Ctrl × 2」，双击开始，再双击结束。
-
-**说中文，直接上屏英文。** 在 **快捷键与翻译** 里给「翻译」录一个键，选好英语、中文、日语或韩语，用这个键说话，出来的就是译文。「风格」也有自己的键，说完直接是温暖亲和、严谨专业等语气。「翻译＋风格」一个键同时做两样。不够用就在「更多快捷键」里继续添加，原来的听写快捷键不受影响。听写设为长按右 Option 时，把翻译设为 ⌥ + 空格，说话途中加按空格也能改成翻译。结果由 AI 润色里配置的服务生成，不必打开润色开关。失败时浮窗显示原文，可以重试或复制，不会自动上屏。隐私应用里不能使用。
-
-说完后默认不弹提示。想知道粘贴快捷键有没有发出去，在 **快捷键与翻译** 打开「上屏后提示一下」。终端没出字时，点提示上的复制图标取回本次文字，也可以从浮标的面板或历史记录里复制，再手动粘贴。Windows 可为[常用终端和远程桌面](windows/README.md)单独选择 **Ctrl+V**、**Ctrl+Shift+V** 或 **Shift+Insert**。清语不会替你按回车。
-
-[快捷键设置](docs/assets/shortcuts.png) · [浅色浮窗](docs/assets/hud-light.png) · [深色浮窗](docs/assets/hud-dark.png) · [词库](docs/assets/lexicon-light.png) · [首页](docs/assets/home-light.png)
-
 ## 其他常用功能
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark.webp"><img src="docs/assets/home/platforms.webp" width="100%" alt="Mac 上的行为联想及词库与 Windows 上的 AI 润色设置"></picture>
+**说过的话不丢。** 上一段还在识别时可以直接说下一段。麦克风断开、电脑睡眠或程序意外退出后，录音可以重试，最多保留 7 天。隐私应用里的录音不保留。
 
 - **词库** · 加入人名和项目名，可按词条、拼音、首字母或别名搜索，支持 JSON 导入导出。
 - **场景** · 聊天、代码、邮件、笔记各有排版方式，也可以按当前应用自动选。

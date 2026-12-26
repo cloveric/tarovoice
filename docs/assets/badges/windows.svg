@@ -2,8 +2,8 @@
   <title>Windows 10 / 11</title>
   <clipPath id="edges"><rect width="143" height="22" rx="4"/></clipPath>
   <g clip-path="url(#edges)">
-    <path fill="#363330" d="M0 0h143v22H0z"/>
-    <path fill="#2165a3" d="M80 0h63v22H80z"/>
+    <path fill="#3a3344" d="M0 0h143v22H0z"/>
+    <path fill="#3a6db0" d="M80 0h63v22H80z"/>
   </g>
   <g transform="translate(6 4) scale(.875)" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path fill="#fff" stroke="none" d="M1 1h6.5v6.5H1zm7.5 0H15v6.5H8.5zM1 8.5h6.5V15H1zm7.5 0H15V15H8.5z"/></g>
   <g fill="#fff" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11.5" font-weight="500" text-anchor="middle">

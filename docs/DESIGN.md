@@ -45,7 +45,7 @@ tarovoice/
 ├── README.md / README.zh-CN.md / README.ja.md
 ├── docs/
 │   ├── DESIGN.md / PROVIDERS.md / LOCAL_ASR.md
-│   └── assets/                  # 宣传头图、1024px 应用图标与 2x 界面截图
+│   └── assets/                  # 应用图标、徽章，以及首页图片（home）和每一页的截图（pages）
 ├── Sources/
 │   ├── QingYuCore/              # 纯 Foundation 核心（模型/拼音/词库/排版/联想/多云 ASR/润色/管线）
 │   ├── QingYuApp/               # 原生 SwiftUI + AppKit 应用（向导/主窗口/菜单栏/浮窗/钥匙串/图标）

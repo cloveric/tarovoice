@@ -13,10 +13,10 @@
 ```sh
 dist/QingYu.app/Contents/MacOS/QingYuApp --render-previews .build/preview-ja --language ja
 (cd windows && cargo build -p qingyu-app)
-PYTHON=/path/to/python ./scripts/render-readme.sh --home-only
+PYTHON=/path/to/python ./scripts/render-readme.sh
 ```
 
-最后一条命令刷新三个 README 用的图片（`docs/assets/home/*.webp`，含深色版）。去掉 `--home-only` 会同时刷新网站和正文链接用的 PNG 截图。其中的 Windows 界面由 Windows 版程序在 macOS 上自行渲染，`PYTHON` 要指向装有 Pillow 的 Python。英文文件名带 `-en`，日文带 `-ja`，中文没有语言后缀。发布时请同时核对三个 README 和网站的安装包版本、语言说明及截图。
+最后一条命令刷新三个 README 和网站用的全部图片：`docs/assets/home` 里是横幅、功能卡和长图，`docs/assets/pages` 里是每一页的截图，都有深色版。横幅 `live*.webp` 会动，`hero-banner*.webp` 是给「减少动态效果」用的静态版，`docs/assets/hero-banner*.png` 用作分享链接的配图。三种语言依次用低优先级渲染。其中的 Windows 界面由 Windows 版程序在 macOS 上自行渲染，`PYTHON` 要指向装有 Pillow 的 Python。英文文件名带 `-en`，日文带 `-ja`，中文没有语言后缀。发布时请同时核对三个 README 和网站的安装包版本、语言说明及截图。
 
 ## 从源码编译与打包（需 macOS 14+ 与 Xcode 命令行工具）
 
@@ -86,12 +86,12 @@ xcrun swiftc -parse-as-library -O -I "$bin" eval/benchmark_window_context.swift 
 
 | 检查项 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 核心库单元测试（含云端协议 Mock 与 173 条 AI 润色质量基线） | `swift test` (`QingYuCoreTests`) | **89 / 89 通过** |
-| 应用状态、直接上屏与密钥不落盘测试 | `swift test` (`QingYuAppTests`) | **92 / 92 通过** |
+| 核心库单元测试（含云端协议 Mock 与 173 条 AI 润色质量基线） | `swift test` (`QingYuCoreTests`) | **139 / 139 通过** |
+| 应用状态、直接上屏与密钥不落盘测试 | `swift test` (`QingYuAppTests`) | **148 / 148 通过** |
 | Swift 6 严格并发模式编译 | `swift build -Xswiftc -swift-version -Xswiftc 6` | **通过** |
-| Windows 版 Rust 工作区单元测试（在 Mac 上运行，含 173 条共用 AI 润色质量基线） | `cargo test --workspace --locked` | **164 / 164 通过** |
+| Windows 版 Rust 工作区单元测试（在 Mac 上运行，含 173 条共用 AI 润色质量基线） | `cargo test --workspace --locked` | **279 / 279 通过** |
 | Windows x64 持续集成测试（Rust 工作区） | `cargo test --workspace --locked` | [测试与正式包冒烟验证通过](https://github.com/cloveric/tarovoice/actions/runs/50697151089) |
-| Python 评测脚本、常驻服务与手机桥接单元测试 | `python3 -B -m unittest discover -s eval -p 'test*.py'` | **25 / 25 通过** |
+| Python 评测脚本、常驻服务与手机桥接单元测试 | `python3 -B -m unittest discover -s eval -p 'test*.py'` | **30 / 30 通过** |
 | Release 打包、签名与 DMG 校验 | `build-app.sh release` + `codesign` + `build-dmg.sh` | **通过（本地构建与磁盘镜像校验，正式包见 GitHub Releases）** |
 
 ### 2. 本机 Qwen3-ASR 0.6B 合成语音基线（⚠️ 非真实人声）
