@@ -447,9 +447,9 @@ final class SettingsInteractionTests: XCTestCase {
             }
             try await page.click(uiText("展开"))
             XCTAssertTrue(vm.enginesUI.moreOpen)
-            let guarded = vm.settings.rewriteStrictGuard
-            try await page.click(uiText("防跑偏拦截"))
-            XCTAssertEqual(vm.settings.rewriteStrictGuard, !guarded)
+            let showsInstruction = try await page.isShown(uiText("补充要求"))
+            XCTAssertTrue(showsInstruction)
+            XCTAssertFalse(page.showsText("防跑偏拦截"))
 
             try await page.click(uiText("开关 AI 润色"))
             XCTAssertFalse(vm.settings.aiPolishEnabled)
@@ -615,6 +615,17 @@ final class SettingsInteractionTests: XCTestCase {
             XCTAssertEqual(vm.associations.first { $0.id == rule.id }?.enabled, !rule.enabled)
             try await page.click(uiText("收起\(rules)"))
             // How it learns and predicts is not folded.
+            let context = uiText("参考当前窗口")
+            XCTAssertFalse(vm.settings.useWindowContext)
+            try await page.click(context)
+            XCTAssertTrue(saved(page).useWindowContext)
+            try await page.click(uiText("读音很像的词直接改对"))
+            let hidden = try await page.isShown(context, expecting: false)
+            XCTAssertFalse(hidden)
+            try await page.click(uiText("读音很像的词直接改对"))
+            XCTAssertTrue(vm.settings.useWindowContext)
+            try await page.click(context)
+            XCTAssertFalse(saved(page).useWindowContext)
             let before = vm.settings.enableFuzzyPinyin
             try await page.click(uiText("模糊音匹配"))
             XCTAssertEqual(vm.settings.enableFuzzyPinyin, !before)

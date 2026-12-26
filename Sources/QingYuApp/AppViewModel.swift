@@ -213,6 +213,11 @@ extension RewriteToneStyle {
     }
 }
 
+private func polishIssue(_ edits: [TextEditItem], action: DictationAction?) -> String {
+    edits.first { $0.kind == .llmRewrite && !$0.applied }?.protectionNote
+        ?? action?.emptyResult ?? uiText("润色结果为空")
+}
+
 extension DictationAction {
     var symbolName: String { language == nil ? tone?.symbolName ?? "sparkles" : "character.bubble" }
     var choice: String { [language?.title, tone?.title].compactMap { $0 }.joined(separator: " · ") }
@@ -221,9 +226,6 @@ extension DictationAction {
     var progress: String { language == nil ? uiText("AI 润色中…") : uiText("翻译中…") }
     var cancelled: String { language == nil ? uiText("已取消润色") : uiText("已取消翻译") }
     var emptyResult: String { language == nil ? uiText("润色结果为空") : uiText("译文为空") }
-    var rejected: String {
-        language == nil ? uiText("AI 润色改动较大，已保留在「其他候选」供核对") : uiText("译文语种不对，已放在「其他候选」供核对")
-    }
 
     func failure(_ error: Error) -> String {
         guard let detail = (error as? RewriteError)?.shortLabel else { return language == nil ? uiText("润色失败") : uiText("翻译失败") }
@@ -1035,9 +1037,9 @@ final class AppViewModel: ObservableObject {
             self.rewriteTestTask = nil
             self.rewriteTestOutcome = outcome
             if outcome.ok {
-                if outcome.qualityNote != nil {
+                if let note = outcome.qualityNote {
                     self.lastPolishFailed = true
-                    self.lastPolishStatus = uiText("AI 改动较大，已用规则版")
+                    self.lastPolishStatus = note
                 } else {
                     self.lastPolishFailed = false
                     self.lastPolishStatus = String(format: "%@ · %.1fs", presetTitle, Double(outcome.latencyMs) / 1000.0)
@@ -1591,7 +1593,7 @@ final class AppViewModel: ObservableObject {
         lastHistoryRecordID = lastID
         let copied = injector.copyToClipboard(session.editedText)
         if saved {
-            showBanner(copied ? uiText("已保留上一段规则版到历史与剪贴板") : uiText("上一段听写已保存到历史记录"))
+            showBanner(copied ? uiText("上一段听写已保存到历史与剪贴板") : uiText("上一段听写已保存到历史记录"))
         } else {
             keepInMemory(session, error: store.lastPersistenceError)
         }
@@ -2425,36 +2427,29 @@ final class AppViewModel: ObservableObject {
                         sessionID: ruleSession.id
                     )
                     guard !Task.isCancelled, self.polishRequestID == reqID, !self.directPolishCommitted else { return }
-                    if polishedSession.primaryStyle == .aiPolished {
+                    let accepted = polishedSession.primaryStyle == .aiPolished
+                    if accepted {
                         self.recordPolishSuccess(res)
-                    } else if let action = polishedSession.action {
-                        self.directPolishCommitted = true
-                        self.pendingDirectPolish = nil
-                        self.lastPolishFailed = true
-                        self.lastPolishStatus = action.language == nil ? uiText("AI 改动较大") : uiText("译文语种不对")
-                        self.insertUnpolished(polishedSession, inSandbox: inSandbox, warning: action.rejected)
-                        return
                     } else {
+                        let note = polishIssue(polishedSession.edits, action: polishedSession.action)
                         self.lastPolishFailed = true
-                        self.lastPolishStatus = uiText("AI 改动较大，已用规则版")
+                        self.lastPolishStatus = note
+                        if polishedSession.action != nil {
+                            self.directPolishCommitted = true
+                            self.pendingDirectPolish = nil
+                            self.insertUnpolished(polishedSession, inSandbox: inSandbox, warning: note)
+                            return
+                        }
                     }
-                    let rejectedStyled: String? = (polishedSession.primaryStyle != .aiPolished)
-                        ? polishedSession.edits
-                            .first { $0.kind == .llmRewrite && !$0.applied && $0.protectionNote != nil }
-                            .map { edit in
-                                let effPunct = self.settings.effectivePunctuationStyle(for: polishedSession.scene)
-                                return effPunct == .standard
-                                    ? edit.replacement
-                                    : ChineseFormatter.applyPunctuationStyle(edit.replacement, style: effPunct)
-                            }
-                        : nil
                     self.directPolishCommitted = true
                     self.pendingDirectPolish = nil
                     self.commitText(polishedSession.editedText, from: polishedSession, style: polishedSession.primaryStyle,
                                     inSandbox: inSandbox, showToast: true, automatic: true)
-                    if let rejectedStyled, case .committed(var toast) = self.hudMode, rejectedStyled != toast.text {
-                        toast.outcomeNote = uiText("AI 改动较大，已用规则版")
-                        toast.latePolishedText = rejectedStyled
+                    if !accepted, case .committed(var toast) = self.hudMode,
+                       let alternate = polishedSession.candidates.first(where: { $0.style == .aiPolished }),
+                       ChineseFormatter.effectiveCharCount(alternate.text) > 0, alternate.text != toast.text {
+                        toast.outcomeNote = self.lastPolishStatus ?? ""
+                        toast.latePolishedText = alternate.text
                         toast.latePolishLabel = res.engineLabel
                         self.updateCommittedToast(toast)
                     }
@@ -2491,17 +2486,13 @@ final class AppViewModel: ObservableObject {
                         }
                     } else {
                         self.lastPolishFailed = true
-                        self.lastPolishStatus = uiText("AI 改动较大，已用规则版")
-                        if let rejected = formatted.edits.first(where: { $0.kind == .llmRewrite && !$0.applied && $0.protectionNote != nil }) {
-                            let effPunct = self.settings.effectivePunctuationStyle(for: ruleSession.scene)
-                            let styled = effPunct == .standard
-                                ? rejected.replacement
-                                : ChineseFormatter.applyPunctuationStyle(rejected.replacement, style: effPunct)
-                            if styled != toast.text {
-                                toast.outcomeNote = uiText("AI 改动较大，已用规则版")
-                                toast.latePolishedText = styled
-                                toast.latePolishLabel = res.engineLabel
-                            }
+                        let note = polishIssue(formatted.edits, action: ruleSession.action)
+                        self.lastPolishStatus = note
+                        if let alternate = formatted.candidates.first(where: { $0.style == .aiPolished }),
+                           ChineseFormatter.effectiveCharCount(alternate.text) > 0, alternate.text != toast.text {
+                            toast.outcomeNote = note
+                            toast.latePolishedText = alternate.text
+                            toast.latePolishLabel = res.engineLabel
                         }
                     }
                 case .failure(let err):
@@ -2665,9 +2656,11 @@ final class AppViewModel: ObservableObject {
                           !after.hasManualEdits, !after.polishRejected else { return }
                 }
                 self.hudMode = .candidates(rebuilt)
-                let wasDowngraded = rebuilt.edits.contains { $0.kind == .llmRewrite && !$0.applied && $0.protectionNote != nil }
-                if wasDowngraded {
-                    self.showCandidateWarning(rebuilt.action?.rejected ?? uiText("AI 润色改动较大，已保留在「其他候选」供核对"))
+                if rebuilt.primaryStyle != .aiPolished {
+                    let note = polishIssue(rebuilt.edits, action: rebuilt.action)
+                    self.lastPolishFailed = true
+                    self.lastPolishStatus = note
+                    self.showCandidateWarning(note)
                 }
                 self.refreshFloatingPanelSizeIfVisible(editable: true)
             } catch is CancellationError {
@@ -2681,7 +2674,7 @@ final class AppViewModel: ObservableObject {
                 let short = (error as? RewriteError)?.shortLabel ?? uiText("润色失败")
                 current.llmStatusNote = short
                 self.hudMode = .candidates(current)
-                self.showCandidateWarning(current.action.map { self.showingOriginal($0.failure(error)) } ?? uiText("AI 润色失败（\(short)），已保留规则版"))
+                self.showCandidateWarning(current.action.map { self.showingOriginal($0.failure(error)) } ?? uiText("AI 润色失败（\(short)），已保留听写内容"))
             }
         }
     }

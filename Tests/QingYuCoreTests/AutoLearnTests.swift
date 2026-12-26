@@ -183,14 +183,13 @@ final class AutoLearnTests: XCTestCase {
     }
 
     func testNameWithANumberInItIsNoChangedNumber() {
-        var settings = AppSettings()
-        settings.rewriteStrictGuard = true
+        let settings = AppSettings()
         func polish(_ entries: [LexiconEntry]) -> CandidateStyle {
             ChineseFormatter.format(rawText: "嗯合同让沈一周先签字", scene: .general, settings: settings, entries: entries,
                                     externalPolishedText: "合同让沈亦舟先签字。").primaryStyle
         }
         XCTAssertEqual(polish([entry("沈亦舟")]), .aiPolished)
-        XCTAssertNotEqual(polish([]), .aiPolished, "without the name in the list a number has gone missing")
+        XCTAssertEqual(polish([]), .aiPolished, "a corrected name does not require a dictionary entry")
     }
 
     func testOrdinaryWordsAreLeftToTheModel() {

@@ -667,9 +667,8 @@ fn polish_page_separates_switching_from_browsing() {
         assert_eq!(page.state.settings.rewrite_intensity, tier);
     }
     page.click("展开");
-    let guarded = page.state.settings.rewrite_strict_guard;
-    page.flip("防跑偏拦截");
-    assert_eq!(page.state.settings.rewrite_strict_guard, !guarded);
+    assert!(page.shows("补充要求"));
+    assert!(!page.shows("防跑偏拦截"));
 
     page.flip("AI 润色");
     assert!(!page.state.settings.ai_polish_enabled);
@@ -1059,8 +1058,10 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
     page.state.undo_lexicon_action();
     assert!(!aliases(&page, "Bot").contains(&"boat".to_owned()));
 
-    let switches: [(&str, fn(&AppSettings) -> bool); 6] = [
+    assert!(!page.stored().use_window_context);
+    let switches: [(&str, fn(&AppSettings) -> bool); 7] = [
         ("我改过的词自动记住", |s| s.learn_from_edits),
+        ("参考当前窗口", |s| s.use_window_context),
         ("读音很像的词直接改对", |s| s.fix_sound_alikes),
         ("模糊音匹配", |s| s.enable_fuzzy_pinyin),
         ("中文联想与续写", |s| s.enable_associations),
@@ -1072,6 +1073,9 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
         page.click_at(pos2(SCREEN.x - 24.0 - 16.0 - 20.0, page.rect(title).center().y));
         let after = page.stored();
         assert_eq!(on(&after), !on(&before), "{title}");
+        if title == "读音很像的词直接改对" {
+            assert!(!page.shows("参考当前窗口"));
+        }
         for (other, on) in switches.iter().filter(|(other, _)| *other != title) {
             assert_eq!(on(&after), on(&before), "{title} changed {other}");
         }

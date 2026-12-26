@@ -891,24 +891,13 @@ impl OpenAICompatibleLLMRewriteProvider {
                         scene == SceneMode::Coding,
                     )
                 };
-                let empty = normalized.is_empty();
+                let empty = ChineseFormatter::effective_char_count(&normalized) == 0;
                 let quality_note = if empty {
                     None
-                } else if let Some(note) = ChineseFormatter::language_review_note(
-                    &sample.input, &normalized, &self.formatting_settings.rewrite_custom_instruction,
-                ) {
-                    Some(note)
-                } else if self.formatting_settings.rewrite_strict_guard {
-                    ChineseFormatter::llm_rewrite_quality_note_with_options(
-                        &sample.input,
-                        &normalized,
-                        self.intensity,
-                        self.tone_style,
-                    )
-                } else if ChineseFormatter::effective_char_count(&normalized) == 0 {
-                    Some(ui_text("润色结果为空"))
                 } else {
-                    None
+                    ChineseFormatter::language_review_note(
+                        &sample.input, &normalized, &self.formatting_settings.rewrite_custom_instruction,
+                    )
                 };
                 let effective_punct = self.formatting_settings.effective_punctuation_style(scene);
                 let sample_output = if empty {

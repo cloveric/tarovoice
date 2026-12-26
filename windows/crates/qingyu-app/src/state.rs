@@ -304,9 +304,18 @@ fn action_failure(action: DictationAction, err: &RewriteError) -> String {
     ui_text_fmt(if action.language().is_some() { "翻译失败（{0}）" } else { "润色失败（{0}）" }, &[&err.short_label()])
 }
 
-fn rejected_note(action: Option<DictationAction>) -> String {
-    ui_text(if action.and_then(DictationAction::language).is_some() { "译文语种不对，已放在「其他候选」供核对" }
-            else { "AI 润色改动较大，已保留在「其他候选」供核对" })
+fn polish_issue(formatted: &FormatOutput, action: Option<DictationAction>) -> String {
+    formatted.edits.iter()
+        .find(|e| e.kind == EditKind::LlmRewrite && !e.applied)
+        .and_then(|e| e.protection_note.clone())
+        .unwrap_or_else(|| ui_text(if action.and_then(DictationAction::language).is_some() { "译文为空" }
+                                  else { "润色结果为空" }))
+}
+
+fn alternate_polish(formatted: &FormatOutput) -> Option<&str> {
+    formatted.candidates.iter()
+        .find(|c| c.style == CandidateStyle::AiPolished && ChineseFormatter::effective_char_count(&c.text) > 0)
+        .map(|c| c.text.as_str())
 }
 
 fn showing_original(reason: &str) -> String {
@@ -2158,54 +2167,33 @@ impl AppState {
                                     session.action,
                                     &session.context_for(&self.settings),
                                 );
-                                if let Some(action) = session.action.filter(|_| formatted.primary_style != CandidateStyle::AiPolished) {
-                                    self.last_polish_failed = true;
-                                    self.last_polish_status = Some(action_text(action, "译文语种不对", "AI 改动较大"));
-                                    let mut session = session;
-                                    session.cached_llm_polish = Some(res.text);
-                                    session.llm_latency_ms = Some(res.latency_ms);
-                                    session.rewrite_engine_label = res.engine_label;
-                                    show_formatted(&mut session, formatted, Vec::new());
-                                    self.insert_unpolished(session, in_sandbox, rejected_note(Some(action)));
-                                    continue;
-                                }
-                                let rejected_styled = if formatted.primary_style != CandidateStyle::AiPolished {
-                                    formatted
-                                        .edits
-                                        .iter()
-                                        .find(|e| {
-                                            e.kind == EditKind::LlmRewrite
-                                                && !e.applied
-                                                && e.protection_note.is_some()
-                                        })
-                                        .map(|e| {
-                                            let eff_punct = self.settings.effective_punctuation_style(session.scene);
-                                            if eff_punct == qingyu_core::PunctuationStyle::Standard {
-                                                e.replacement.clone()
-                                            } else {
-                                                ChineseFormatter::apply_punctuation_style(&e.replacement, eff_punct)
-                                            }
-                                        })
-                                } else {
-                                    None
-                                };
-                                let engine_label = res.engine_label.clone();
-                                if formatted.primary_style == CandidateStyle::AiPolished {
+                                let accepted = formatted.primary_style == CandidateStyle::AiPolished;
+                                if accepted {
                                     self.record_polish_success(&res);
                                 } else {
+                                    let note = polish_issue(&formatted, session.action);
                                     self.last_polish_failed = true;
-                                    self.last_polish_status = Some(ui_text("AI 改动较大，已用规则版"));
+                                    self.last_polish_status = Some(note.clone());
+                                    if session.action.is_some() {
+                                        let mut session = session;
+                                        session.cached_llm_polish = Some(res.text);
+                                        session.llm_latency_ms = Some(res.latency_ms);
+                                        session.rewrite_engine_label = res.engine_label;
+                                        show_formatted(&mut session, formatted, Vec::new());
+                                        self.insert_unpolished(session, in_sandbox, note);
+                                        continue;
+                                    }
                                 }
                                 let text = formatted.primary_text.clone();
                                 let style = formatted.primary_style;
                                 let raw = session.raw_text.clone();
                                 self.perform_commit(session, text, raw, style, in_sandbox, false);
-                                if let Some(styled) = rejected_styled {
+                                if !accepted {
                                     if let HUDMode::Committed(ref mut toast) = self.hud_mode {
-                                        if styled != toast.text {
-                                            toast.outcome_note = ui_text("AI 改动较大，已用规则版");
-                                            toast.late_polished_text = Some(styled);
-                                            toast.late_polish_label = Some(engine_label);
+                                        if let Some(text) = alternate_polish(&formatted).filter(|&t| t != toast.text) {
+                                            toast.outcome_note = self.last_polish_status.clone().unwrap_or_default();
+                                            toast.late_polished_text = Some(text.to_owned());
+                                            toast.late_polish_label = Some(res.engine_label);
                                         }
                                     }
                                 }
@@ -2235,11 +2223,11 @@ impl AppState {
                                     &session.context_for(&self.settings),
                                 );
                                 let accepted = formatted.primary_style == CandidateStyle::AiPolished;
-                                if accepted && formatted.primary_text != toast.text {
-                                    toast.late_polished_text = Some(formatted.primary_text);
-                                    toast.late_polish_label = Some(res.engine_label.clone());
-                                }
                                 if accepted {
+                                    if formatted.primary_text != toast.text {
+                                        toast.late_polished_text = Some(formatted.primary_text);
+                                        toast.late_polish_label = Some(res.engine_label.clone());
+                                    }
                                     let engine_label = res.engine_label;
                                     let latency_ms = res.latency_ms;
                                     self.last_polish_failed = false;
@@ -2249,23 +2237,12 @@ impl AppState {
                                     ));
                                 } else {
                                     self.last_polish_failed = true;
-                                    self.last_polish_status = Some(ui_text("AI 改动较大，已用规则版"));
-                                    if let Some(rejected) = formatted.edits.iter().find(|e| {
-                                        e.kind == EditKind::LlmRewrite
-                                            && !e.applied
-                                            && e.protection_note.is_some()
-                                    }) {
-                                        let eff_punct = self.settings.effective_punctuation_style(session.scene);
-                                        let styled = if eff_punct == qingyu_core::PunctuationStyle::Standard {
-                                            rejected.replacement.clone()
-                                        } else {
-                                            ChineseFormatter::apply_punctuation_style(&rejected.replacement, eff_punct)
-                                        };
-                                        if styled != toast.text {
-                                            toast.outcome_note = ui_text("AI 改动较大，已用规则版");
-                                            toast.late_polished_text = Some(styled);
-                                            toast.late_polish_label = Some(res.engine_label);
-                                        }
+                                    let note = polish_issue(&formatted, session.action);
+                                    self.last_polish_status = Some(note.clone());
+                                    if let Some(text) = alternate_polish(&formatted).filter(|&t| t != toast.text) {
+                                        toast.outcome_note = note;
+                                        toast.late_polished_text = Some(text.to_owned());
+                                        toast.late_polish_label = Some(res.engine_label);
                                     }
                                 }
                             }
@@ -2360,11 +2337,8 @@ impl AppState {
                                     } else {
                                         Vec::new()
                                     };
-                                    let downgraded = formatted.edits.iter().any(|e| {
-                                        e.kind == EditKind::LlmRewrite
-                                            && !e.applied
-                                            && e.protection_note.is_some()
-                                    });
+                                    let issue = (formatted.primary_style != CandidateStyle::AiPolished)
+                                        .then(|| polish_issue(&formatted, action));
                                     if let HUDMode::Candidates { ref mut session, .. } = self.hud_mode {
                                         show_formatted(session, formatted, assoc);
                                         session.rewrite_engine_label = res.engine_label.clone();
@@ -2373,11 +2347,10 @@ impl AppState {
                                         session.is_polishing = false;
                                         session.llm_status_note = None;
                                     }
-                                    if downgraded {
-                                        self.candidate_warning = Some((
-                                            rejected_note(action),
-                                            Instant::now(),
-                                        ));
+                                    if let Some(note) = issue {
+                                        self.last_polish_failed = true;
+                                        self.last_polish_status = Some(note.clone());
+                                        self.candidate_warning = Some((note, Instant::now()));
                                     }
                                     self.sync_pending_draft();
                                 }
@@ -2393,7 +2366,7 @@ impl AppState {
                                 action = session.action;
                             }
                             self.candidate_warning = Some((
-                                action.map_or_else(|| ui_text_fmt("AI 润色失败（{0}），已保留规则版", &[&short]),
+                                action.map_or_else(|| ui_text_fmt("AI 润色失败（{0}），已保留听写内容", &[&short]),
                                                    |a| showing_original(&action_failure(a, &err))),
                                 Instant::now(),
                             ));
@@ -2413,9 +2386,9 @@ impl AppState {
                     self.rewrite_test_task = None;
                     let name = self.settings.active_rewrite_preset().localized_short_title();
                     if outcome.ok {
-                        if outcome.quality_note.is_some() {
+                        if let Some(ref note) = outcome.quality_note {
                             self.last_polish_failed = true;
-                            self.last_polish_status = Some(ui_text("AI 改动较大，已用规则版"));
+                            self.last_polish_status = Some(note.clone());
                         } else {
                             self.last_polish_failed = false;
                             self.last_polish_status = Some(format!(
@@ -4211,7 +4184,7 @@ impl AppState {
         let style = session.primary_style;
         self.record_commit_history(&session, &raw, &text, style);
         let _ = self.copy_text(&text);
-        self.show_banner(ui_text("已保留上一段规则版到历史与剪贴板"), false);
+        self.show_banner(ui_text("上一段听写已保存到历史与剪贴板"), false);
     }
 
     pub fn can_cancel_dictation(&self) -> bool {
@@ -6659,11 +6632,29 @@ mod tests {
     }
 
     #[test]
+    fn substantial_polish_is_inserted_and_recorded_once() {
+        let raw = "嗯，周一九点见。";
+        let reply = "我们周一上午 9 点在楼下咖啡馆见吧。出门前记得带上资料，有变化随时联系。";
+        for action in [None, WARM] {
+            let (language, requests) = chat(200, reply, 0);
+            let mut state = shortcut_state(service(200, raw.into(), 0).0, Some(language));
+            state.settings.ai_polish_enabled = true;
+            state.settings.rewrite_trigger_mode = qingyu_core::RewriteTriggerMode::Always;
+            state.persist_settings();
+            dictate(&mut state, action, None);
+            wait(&mut state, |s| !s.sandbox_text.is_empty());
+            assert_eq!(state.sandbox_text, reply);
+            assert_eq!(state.history[0].raw_text, raw);
+            assert_eq!(state.history[0].final_text, reply);
+            assert!(!state.last_polish_failed && state.candidate_warning.is_none());
+            assert!(requests.try_recv().is_ok() && requests.try_recv().is_err());
+        }
+    }
+
+    #[test]
     fn a_failed_style_never_types_the_original() {
-        // The last reply changes the time, which the check for facts refuses.
-        for (status, text) in [(500, ""), (200, ""), (200, "我们8点见哦")] {
+        for (status, text) in [(500, ""), (200, ""), (200, "。。。")] {
             let mut state = shortcut_state(service(200, "我们周一9点见。".into(), 0).0, Some(chat(status, text, 0).0));
-            state.settings.rewrite_strict_guard = true;
             dictate(&mut state, WARM, None);
             wait(&mut state, |s| candidate(s).is_some());
             assert_ne!(candidate(&state).unwrap().primary_style, CandidateStyle::AiPolished);

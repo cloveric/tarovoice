@@ -107,6 +107,8 @@ A one-character change can use the words around it. You can also reopen a saved 
 
 Local formatting works on its own. SenseVoice is a good choice for quick replies. For longer thoughts, try **AI polish** to fix punctuation and catch errors in context. It adds a model round trip. Once enabled, it runs on every eligible utterance by default. Existing length and duration preferences stay in place. Pick **Light Faithful**, **Natural Polish** or **Concise Summary** and add a tone or custom instruction if you want one.
 
+AI polish uses the returned wording even for a substantial rewrite. You can still review the original. If the model unexpectedly translates the text, the original language takes priority.
+
 - **On your device** · Ollama, LM Studio, llama.cpp or MLX.
 - **With your own key** · DeepSeek, Qwen, Doubao, Gemini, OpenAI, Groq or your own compatible server.
 - **When a response takes too long** · Keep the locally formatted text. If a late revision is available, you can choose to apply it.

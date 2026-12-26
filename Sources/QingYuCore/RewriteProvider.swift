@@ -733,29 +733,16 @@ public final class OpenAICompatibleRewriter: TextRewriting {
                     settings: formattingSettings,
                     codingMode: sample.sceneMode == .coding
                 )
-            let qualityNote: String?
-            if normalized.isEmpty {
-                qualityNote = nil
-            } else if let note = ChineseFormatter.languageReviewNote(
+            let empty = ChineseFormatter.effectiveCharCount(normalized) == 0
+            let qualityNote = empty ? nil : ChineseFormatter.languageReviewNote(
                 from: sample.input, to: normalized, instruction: formattingSettings.rewriteCustomInstruction
-            ) {
-                qualityNote = note
-            } else if formattingSettings.rewriteStrictGuard {
-                qualityNote = ChineseFormatter.llmRewriteQualityNote(
-                    from: sample.input,
-                    to: normalized,
-                    intensity: intensity,
-                    toneStyle: toneStyle
-                )
-            } else {
-                qualityNote = ChineseFormatter.effectiveCharCount(normalized) == 0 ? uiText("润色结果为空") : nil
-            }
+            )
             let effectivePunct = formattingSettings.effectivePunctuationStyle(for: sample.sceneMode)
-            let displayedOutput = normalized.isEmpty
+            let displayedOutput = empty
                 ? ""
                 : ChineseFormatter.applyPunctuationStyle(normalized, style: effectivePunct)
             return RewriteTestOutcome(
-                ok: !normalized.isEmpty,
+                ok: !empty,
                 model: modelName,
                 latencyMs: res.latencyMs,
                 sampleInput: sample.input,
@@ -763,7 +750,7 @@ public final class OpenAICompatibleRewriter: TextRewriting {
                 thinkingDetected: res.thinkingDetected,
                 thinkingPatchDropped: res.thinkingPatchDropped,
                 qualityNote: qualityNote,
-                errorMessage: normalized.isEmpty ? uiText("模型返回了空文本") : nil,
+                errorMessage: empty ? uiText("模型返回了空文本") : nil,
                 intensity: intensity,
                 toneStyle: toneStyle
             )

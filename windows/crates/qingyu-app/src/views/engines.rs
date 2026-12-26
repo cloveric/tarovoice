@@ -970,7 +970,6 @@ fn render_more_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             RewriteTriggerMode::Duration => ui_text_fmt("满 {0} 秒语音触发", &[&secs.to_string()]),
         };
         let wait_text = ui_text_fmt("最多等 {0} 秒", &[&format!("{wait:.1}")]);
-        let guard = ui_text(if state.settings.rewrite_strict_guard { "防跑偏已开" } else { "防跑偏未开" });
         let open = state.engines_ui.more_open;
         let button = ui_text(if open { "收起" } else { "展开" });
         let button_w = text_width(ui, &button, theme.font(TypeScale::Action)) + 2.0 * ButtonStyle::secondary(theme).pad_x;
@@ -979,7 +978,7 @@ fn render_more_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             ui,
             theme,
             &ui_text("更多设置"),
-            &format!("{trigger} · {wait_text} · {guard}"),
+            &format!("{trigger} · {wait_text}"),
             vec2(button_w, theme.control_height()),
             |ui| toggled = secondary_button(ui, theme, &button, None).clicked(),
         );
@@ -1042,24 +1041,12 @@ fn render_more_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             ui,
             theme,
             &ui_text("最多等待"),
-            &ui_text("超时先用规则版，润色好后可一键替换"),
+            &ui_text("超时先上屏，润色完成后可一键替换"),
             vec2(width, 30.0),
             |ui| picked = picker(ui, theme, "engines_rewrite_wait_combo", width, &wait_text, &waits),
         );
         if let Some(sec) = picked {
             state.settings.rewrite_direct_timeout_seconds = sec;
-            state.persist_settings();
-        }
-
-        hairline_divider(ui, theme.border);
-        if setting_switch(
-            ui,
-            theme,
-            "engines_rewrite_strict_guard_sw",
-            &ui_text("防跑偏拦截"),
-            &ui_text("数字、时间或否定词变化较大时，退回规则版"),
-            &mut state.settings.rewrite_strict_guard,
-        ) {
             state.persist_settings();
         }
 
@@ -1472,10 +1459,7 @@ fn render_rewrite_config_panel(
                                 } else if let Some(ref note) = outcome.quality_note {
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(ui_text_fmt(
-                                                "连接成功，但结果会被退回规则版（{0}）",
-                                                &[note],
-                                            ))
+                                            RichText::new(note.as_str())
                                             .font(theme.font_bold(TypeScale::Caption))
                                             .color(theme.warning),
                                         )

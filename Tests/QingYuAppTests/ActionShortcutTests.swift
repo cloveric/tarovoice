@@ -201,7 +201,6 @@ final class ActionShortcutTests: XCTestCase {
         defer { vm.shutDown() }
         vm.settings.rewriteDirectTimeoutSeconds = 0.5
         vm.settings.rewriteToneStyle = .strict // For ordinary polish only.
-        vm.settings.rewriteStrictGuard = true
         vm.persistSettings()
         try dictate(vm, in: dir, .translateInStyle(.english, .warm))
         await wait(for: vm) { !vm.sandboxText.isEmpty }
@@ -261,14 +260,32 @@ final class ActionShortcutTests: XCTestCase {
         XCTAssertFalse(vm.hasActiveDictation)
     }
 
+    func testSubstantialPolishIsInsertedAndRecordedOnce() async throws {
+        let raw = "嗯，周一九点见。"
+        let reply = "我们周一上午 9 点在楼下咖啡馆见吧。出门前记得带上资料，有变化随时联系。"
+        for action in [nil, DictationAction.style(.warm)] {
+            let dir = try folder(), language = Service.chat(reply)
+            let vm = model(dir, speech: Service(body: raw), language: language)
+            defer { vm.shutDown() }
+            vm.settings.aiPolishEnabled = true
+            vm.settings.rewriteTriggerMode = .always
+            vm.persistSettings()
+            try dictate(vm, in: dir, action)
+            await wait(for: vm) { !vm.sandboxText.isEmpty }
+            XCTAssertEqual(vm.sandboxText, reply)
+            XCTAssertEqual(vm.history.first?.rawText, raw)
+            XCTAssertEqual(vm.history.first?.finalText, reply)
+            XCTAssertFalse(vm.lastPolishFailed)
+            XCTAssertNil(vm.candidateWarning)
+            XCTAssertEqual(language.requests.count, 1)
+        }
+    }
+
     func testAFailedStyleNeverTypesTheOriginal() async throws {
-        // The last reply changes the time, which the check for facts refuses.
-        for language in [Service.chat("", status: 500), Service.chat(""), Service.chat("我们8点见哦")] {
+        for language in [Service.chat("", status: 500), Service.chat(""), Service.chat("。。。")] {
             let dir = try folder()
             let vm = model(dir, speech: Service(body: "我们周一9点见。"), language: language)
             defer { vm.shutDown() }
-            vm.settings.rewriteStrictGuard = true
-            vm.persistSettings()
             try dictate(vm, in: dir, .style(.warm))
             await wait(for: vm) { candidate(vm) != nil }
             XCTAssertEqual(vm.sandboxText, "")

@@ -1999,8 +1999,6 @@ pub struct AppSettings {
     pub rewrite_min_chars: usize,
     pub rewrite_min_duration_seconds: u32,
     pub rewrite_direct_timeout_seconds: f64,
-    #[serde(default)]
-    pub rewrite_strict_guard: bool,
 
     #[serde(rename = "privateAppBundleIDs")]
     pub private_app_bundle_ids: Vec<String>,
@@ -2091,7 +2089,6 @@ impl Default for AppSettings {
             rewrite_min_chars: 60,
             rewrite_min_duration_seconds: 10,
             rewrite_direct_timeout_seconds: 2.5,
-            rewrite_strict_guard: false,
 
             private_app_bundle_ids: default_private_apps(),
             private_app_defaults_version: 1,
@@ -2645,9 +2642,6 @@ impl<'de> Deserialize<'de> for AppSettings {
             if timeout.is_finite() {
                 s.rewrite_direct_timeout_seconds = timeout.clamp(0.5, 10.0);
             }
-        }
-        if let Some(strict) = decode_field::<bool>(obj, "rewriteStrictGuard") {
-            s.rewrite_strict_guard = strict;
         }
         if let Some(x) = decode_field(obj, "privateAppBundleIDs") {
             s.private_app_bundle_ids = x;

@@ -53,17 +53,24 @@ extension HistoryLearningTests {
         XCTAssertNil(release.preferredMacAsset)
     }
 
-    func testStrictPolishKeepsClauseMeaning() {
-        var settings = AppSettings()
-        settings.rewriteStrictGuard = true
+    func testOldStrictSettingCannotVetoAUsableRewrite() throws {
+        let oldData = Data(#"{"rewriteStrictGuard":true,"aiPolishEnabled":true,"rewriteDirectTimeoutSeconds":3.5}"#.utf8)
+        let settings = try JSONDecoder().decode(AppSettings.self, from: oldData)
+        XCTAssertTrue(settings.aiPolishEnabled)
+        XCTAssertEqual(settings.rewriteDirectTimeoutSeconds, 3.5)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(settings), as: UTF8.self).contains("rewriteStrictGuard"))
         for (old, new) in [
             ("不要删除草稿，也不要发送邮件。","不要删除草稿，也发送邮件。"),
             ("给小林 200 元，给小王 300 元。","给小林 300 元，给小王 200 元。"),
             ("Please do not send the document.","Please send the document."),
             ("本番には送信しないでください。","本番には送信してください。")
         ] {
-            XCTAssertNotEqual(ChineseFormatter.format(rawText: old, scene: .general,
-                settings: settings, entries: [], externalPolishedText: new).primaryStyle, .aiPolished)
+            let result = ChineseFormatter.format(rawText: old, scene: .general,
+                settings: settings, entries: [], externalPolishedText: new)
+            XCTAssertEqual(result.primaryStyle, .aiPolished)
+            XCTAssertEqual(result.primaryText, new)
+            XCTAssertTrue(result.candidates.contains { $0.text == old })
+            XCTAssertFalse(result.edits.contains { $0.kind == .llmRewrite && $0.protectionNote != nil })
         }
     }
 

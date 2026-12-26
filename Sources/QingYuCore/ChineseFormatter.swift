@@ -203,8 +203,6 @@ public enum ChineseFormatter {
         }
 
         let language = action?.language
-        var settings = settings
-        if let tone = action?.tone { settings.rewriteToneStyle = tone }
         let effectiveScene: SceneMode = (scene == .auto) ? .general : scene
         let codingMode = (effectiveScene == .coding)
         let context = settings.useWindowContext && settings.fixSoundAlikes && !codingMode && language == nil
@@ -382,21 +380,20 @@ public enum ChineseFormatter {
         } else if let extNorm = externalNormalized, let ext = externalClean, !ext.isEmpty, ext != ruleWorking || !restorations.isEmpty {
             let qualityNote: String?
             if let language {
-                // Length, numerals and negation words all change between languages, so only the language is checked.
                 qualityNote = translationReviewNote(extNorm, language: language)
-            } else {
+            } else if effectiveCharCount(extNorm) == 0 {
+                qualityNote = uiText("润色结果为空")
+            } else if let note = languageReviewNote(from: afterSafeAliases, to: extNorm,
+                                                    instruction: settings.rewriteCustomInstruction) {
+                // Recheck only a possible language switch. A learned bilingual name can
+                // legitimately change script. Do not scan the dictionary twice otherwise.
                 let read = adoptingHints(soundHints(in: afterSafeAliases, entries: entries, settings: settings),
                                          in: afterSafeAliases, from: extNorm)
-                qualityNote = languageReviewNote(
+                qualityNote = read == afterSafeAliases ? note : languageReviewNote(
                     from: read, to: extNorm, instruction: settings.rewriteCustomInstruction
-                ) ?? (settings.rewriteStrictGuard
-                    ? llmRewriteQualityNote(
-                        from: read,
-                        to: extNorm,
-                        intensity: settings.rewriteIntensity,
-                        toneStyle: settings.rewriteToneStyle
-                    )
-                    : (effectiveCharCount(extNorm) == 0 ? uiText("润色结果为空") : nil))
+                )
+            } else {
+                qualityNote = nil
             }
             let isAcceptable = (qualityNote == nil)
             edits.append(TextEditItem(

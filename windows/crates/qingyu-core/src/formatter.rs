@@ -726,27 +726,26 @@ impl ChineseFormatter {
                 llm_applied = true;
             } else if !ext.is_empty() && (ext != rule_working || !restorations.is_empty()) {
                 let quality_note = if let Some(language) = language {
-                    // Length, numerals and negation words all change between languages, so only the language is checked.
                     Self::translation_review_note(ext_norm, language)
-                } else {
-                    // Read as the model read it, so that a name it took from a hint is not counted as a changed number.
+                } else if Self::effective_char_count(ext_norm) == 0 {
+                    Some(ui_text("润色结果为空"))
+                } else if let Some(note) = Self::language_review_note(
+                    &after_safe_aliases, ext_norm, &settings.rewrite_custom_instruction,
+                ) {
+                    // A learned bilingual name may legitimately change script. Only a
+                    // possible language switch needs a second dictionary scan.
                     let hints = Self::sound_hints_with(&after_safe_aliases, entries, settings, words);
                     let read = hints.iter().fold(after_safe_aliases.clone(), |text, hint| {
                         let adopted = ext_norm.contains(&hint.meant) && !text.contains(&hint.meant);
                         if adopted { text.replace(&hint.heard, &hint.meant) } else { text }
                     });
-                    if let Some(note) = Self::language_review_note(&read, ext_norm, &settings.rewrite_custom_instruction) {
+                    if read == after_safe_aliases {
                         Some(note)
-                    } else if settings.rewrite_strict_guard {
-                        Self::llm_rewrite_quality_note_with_options(
-                            &read,
-                            ext_norm,
-                            settings.rewrite_intensity,
-                            action.and_then(DictationAction::tone).unwrap_or(settings.rewrite_tone_style),
-                        )
                     } else {
-                        (Self::effective_char_count(ext_norm) == 0).then(|| ui_text("润色结果为空"))
+                        Self::language_review_note(&read, ext_norm, &settings.rewrite_custom_instruction)
                     }
+                } else {
+                    None
                 };
                 let is_acceptable = quality_note.is_none();
                 let reason = match (language, quality_note.as_deref()) {

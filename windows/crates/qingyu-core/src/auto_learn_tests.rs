@@ -175,12 +175,12 @@ fn polish_reads_corrected_names() {
 
 #[test]
 fn name_with_a_number_in_it_is_no_changed_number() {
-    let settings = AppSettings { rewrite_strict_guard: true, ..AppSettings::default() };
+    let settings = AppSettings::default();
     let polish = |entries: &[LexiconEntry]| ChineseFormatter::format_with_words(
         "嗯合同让沈一周先签字", SceneMode::General, &settings, entries, Some("合同让沈亦舟先签字。"), None, Some(words()),
     ).primary_style;
     assert_eq!(polish(&[entry("沈亦舟")]), CandidateStyle::AiPolished);
-    assert_ne!(polish(&[]), CandidateStyle::AiPolished, "without the name in the list a number has gone missing");
+    assert_eq!(polish(&[]), CandidateStyle::AiPolished, "a corrected name does not require a dictionary entry");
 }
 
 #[test]

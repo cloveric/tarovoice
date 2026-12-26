@@ -35,7 +35,7 @@ extension ChineseFormatter {
             && (b.kana >= 3 || (b.words >= a.words + 2 && b.han * 2 < a.han)
                 || (a.letters == 0 && b.han == 0 && b.letters >= 2)) // “好的” became “OK”
         guard lostEnglish || lostJapanese || lostChinese else { return nil }
-        return requestsTranslation(instruction) ? nil : uiText("润色改变了原语种，已保留为候选")
+        return requestsTranslation(instruction) ? nil : uiText("润色改变了原语种")
     }
 
     // Only inspect the custom setting. A separate exception ("don't translate
@@ -192,7 +192,7 @@ extension ChineseFormatter {
         return SoundAlike.hints(in: prepared, entries: entries, words: words, excluding: protectedRanges(prepared))
     }
 
-    /// The original as the model read it, so that a name it took from a hint is not counted as a changed number.
+    /// A model accepting a bilingual name hint may switch scripts just for that name.
     static func adoptingHints(_ hints: [SoundAlike.Hint], in original: String, from result: String) -> String {
         hints.reduce(original) { text, hint in
             result.contains(hint.meant) && !text.contains(hint.meant)
@@ -242,8 +242,8 @@ extension ChineseFormatter {
         }
     }
 
-    /// Relaxed accuracy guard strictly for LLM rewrite outputs.
-    /// Returns `nil` when acceptable to apply directly, or a short reason string when downgraded to a candidate.
+    /// Standalone diagnostic used by the evaluation suite. This does not decide
+    /// which text to insert. Dictation accepts rewrites of any size.
     public static func llmRewriteQualityNote(
         from original: String,
         to replacement: String,
