@@ -8,19 +8,19 @@
 
 Hold a key, talk, let go. Your words land at the cursor, tidied up, whether it’s a reply, a note or a line of code. **QingYu** remembers the names you correct and can run entirely on your computer.
 
-**New in v0.11.2** · [Window context is on by default](#whats-new).
+**New in v0.11.3** · [Every key is on Home](#whats-new).
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
 
-[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-CLI-v0.11.2-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.2)
+[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-CLI-v0.11.3-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.3/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.3)
 
 Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.2" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.3"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.3" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.3"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -47,7 +47,7 @@ QingYu has been rebuilt inside and out between 0.9 and 0.11, on Mac and Windows 
 | --- | --- | --- |
 | **Look** | Four color themes | A glass pearl in eight colors, light or dark, and a phoenix icon to match |
 | **While you speak** | A slim bar | A large pearl floats on the desktop and moves with your voice. Click to finish, drag to move |
-| **Shortcuts** | One dictation key | A key each for dictation, tone, translation, and translation with tone. Add more if you like |
+| **Shortcuts** | One dictation key | A key each for dictation, tone, translation, and translation with tone, all set on Home. Add more if you like |
 | **Learning** | Edit the entry in History | Correct the word once, right where you type |
 | **Names that sound alike** | Sound only | Also checks the text in the current window, on your device. You can turn it off |
 | **Local models** | Three | Plus Paraformer, which needs little memory and suits older computers |
