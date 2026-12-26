@@ -48,9 +48,10 @@ public struct HistoryCorrection: Hashable, Sendable {
 
     public static func suggestions(_ before: String, _ after: String) -> [Self] {
         var left = "", removed = "", added = ""
+        var joined = false
         var pairs: [Self] = []
         func flush(_ right: String) {
-            defer { left = right; removed = ""; added = "" }
+            defer { left = right; removed = ""; added = ""; joined = false }
             guard !removed.isEmpty, !added.isEmpty else { return }
             func latin(_ s: String) -> Bool {
                 (2...32).contains(s.count) && s.allSatisfy { $0.isASCII && $0.isLetter }
@@ -58,6 +59,11 @@ public struct HistoryCorrection: Hashable, Sendable {
             var old = removed.trimmingCharacters(in: .whitespaces)
             var new = added.trimmingCharacters(in: .whitespaces)
             guard !old.isEmpty, !new.isEmpty, old != new else { return }
+            if joined {
+                let pair = Self(from: old, to: new)
+                if !pairs.contains(pair) { pairs.append(pair) }
+                return
+            }
             if PinyinHelper.isPureCJK(old) && PinyinHelper.isPureCJK(new) {
                 guard max(old.count, new.count) <= 4 else { return }
                 // A short CJK suffix immediately after an English name belongs
@@ -106,6 +112,12 @@ public struct HistoryCorrection: Hashable, Sendable {
         for (i, part) in parts.enumerated() {
             switch part.kind {
             case .unchanged:
+                if EditLearning.joinsChineseWord(removed, added, part.text, parts[(i + 1)...], history: true) {
+                    removed += part.text
+                    added += part.text
+                    joined = true
+                    continue
+                }
                 if !removed.isEmpty || !added.isEmpty, part.text.allSatisfy({ " .-·".contains($0) }),
                    i + 1 < parts.count {
                     let next = parts[i+1]
@@ -126,6 +138,35 @@ public struct HistoryCorrection: Hashable, Sendable {
         return pairs.filter { pair in
             !pairs.contains { $0.from.lowercased() == pair.from.lowercased() && $0.to != pair.to }
         }
+    }
+
+    /// Earlier versions split one name at its unchanged middle character, even
+    /// learning the preceding verb as part of the first half. A longer fragment
+    /// would then beat the full name. Only consolidate on an explicit re-save of
+    /// that exact revision. Leave independent, edited and automatic rules alone.
+    func consolidateFragments(of record: HistoryRecord, draft: String, entries: inout [LexiconEntry],
+                              learned: [LearnedCorrection]) {
+        guard record.revisedText == draft, from.count == 3, to.count == 3,
+              PinyinHelper.isPureCJK(from), PinyinHelper.isPureCJK(to),
+              from.first != to.first, from.last != to.last,
+              from.dropFirst().first == to.dropFirst().first else { return }
+        func unmodified(_ e: LexiconEntry) -> Bool {
+            e.enabled && !e.pinned && e.category == .custom && e.note.isEmpty &&
+                e.aliases.count == 1 && e.historyAliases == e.aliases &&
+                e.rejectedAliases?.isEmpty != false && e.heardAs?.isEmpty != false &&
+                !learned.contains { $0.entryID == e.id || ($0.to == e.term && e.aliases.contains($0.from)) }
+        }
+        let suffix = entries.filter { $0.term == to.suffix(2) && $0.aliases.first == String(from.suffix(2)) && unmodified($0) }
+        guard suffix.count == 1 else { return }
+        let prefix = entries.filter { entry in
+            guard let alias = entry.aliases.first, (2...4).contains(alias.count),
+                  alias.hasSuffix(from.prefix(2)), unmodified(entry) else { return false }
+            let left = String(alias.dropLast(2))
+            return entry.term == left + to.prefix(2)
+                && record.finalText.contains(left + from) && draft.contains(left + to)
+        }
+        guard prefix.count == 1, prefix[0].id != suffix[0].id else { return }
+        entries.removeAll { $0.id == prefix[0].id || $0.id == suffix[0].id }
     }
 
     /// A learned name can be left with no aliases after undoing its last bad rule.

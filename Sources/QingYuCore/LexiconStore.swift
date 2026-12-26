@@ -628,7 +628,8 @@ public final class LexiconStore {
     public func reviseHistory(id: UUID, text: String, selected: Set<HistoryCorrection>) -> Int? {
         guard let i = history.firstIndex(where: { $0.id == id }),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let pairs = HistoryCorrection.review(history[i], draft: text, entries: entries).filter(selected.contains)
+        let original = history[i]
+        let pairs = HistoryCorrection.review(original, draft: text, entries: entries).filter(selected.contains)
         let repair = EditLearning.repair(before: history[i].displayText, after: text, raw: history[i].rawText, entries: entries)
         var changed = history
         changed[i].revisedText = text == history[i].finalText ? nil : text
@@ -636,7 +637,11 @@ public final class LexiconStore {
         guard writeJSON(changed, to: historyURL) else { return nil }
         history = changed
         if let repair, !pairs.isEmpty { return learn([repair]).count }
-        let count = pairs.filter { $0.teach(&next) }.count
+        let saved = pairs.filter { $0.teach(&next) }
+        let count = saved.count
+        for pair in saved {
+            pair.consolidateFragments(of: original, draft: text, entries: &next, learned: learned)
+        }
         if count > 0 {
             guard writeJSON(next, to: entriesURL) else { return 0 }
             entries = next

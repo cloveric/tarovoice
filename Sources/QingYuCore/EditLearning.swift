@@ -146,17 +146,10 @@ public enum EditLearning {
                     new += " "
                     continue
                 }
-                // 时光级 became 拾光集: one name, though its middle was heard right.
-                if part.text.count == 1, PinyinHelper.isPureCJK(part.text), !particles.contains(part.text.first!),
-                   sameLengthChinese(old, new) {
-                    let next = parts[(i + 1)...].prefix { $0.kind != .unchanged }
-                    let nextOld = next.filter { $0.kind == .deleted }.map(\.text).joined()
-                    let nextNew = next.filter { $0.kind == .inserted }.map(\.text).joined()
-                    if sameLengthChinese(nextOld, nextNew), old.count + nextOld.count < 6 {
-                        old += part.text
-                        new += part.text
-                        continue
-                    }
+                if joinsChineseWord(old, new, part.text, parts[(i + 1)...]) {
+                    old += part.text
+                    new += part.text
+                    continue
                 }
                 if !old.isEmpty || !new.isEmpty {
                     hunks.append(Hunk(old: old, new: new, left: left, right: part.text))
@@ -166,6 +159,23 @@ public enum EditLearning {
         }
         if !old.isEmpty || !new.isEmpty { hunks.append(Hunk(old: old, new: new, left: left, right: "")) }
         return hunks
+    }
+
+    // A correctly heard middle character can split one word into two changes.
+    // In a history edit, join only a complete, phonetically plausible three-character
+    // correction. Keep ordinary editing and independent phrase edits separate.
+    static func joinsChineseWord(_ old: String, _ new: String, _ middle: String,
+                                 _ rest: ArraySlice<DiffSegment>, history: Bool = false) -> Bool {
+        guard middle.count == 1, PinyinHelper.isPureCJK(middle), !particles.contains(middle.first!),
+              sameLengthChinese(old, new) else { return false }
+        let next = rest.prefix { $0.kind != .unchanged }
+        let a = next.filter { $0.kind == .deleted }.map(\.text).joined()
+        let b = next.filter { $0.kind == .inserted }.map(\.text).joined()
+        guard sameLengthChinese(a, b), old.count + a.count < 6 else { return false }
+        guard history else { return true }
+        guard old.count == 1, a.count == 1 else { return false }
+        let from = old + middle + a, to = new + middle + b
+        return !risky(from, to) && SoundAlike.plausible(from, to)
     }
 
     private static func sameLengthChinese(_ a: String, _ b: String) -> Bool {
@@ -311,8 +321,20 @@ public enum EditLearning {
 
     /// The whole words around a change that the owner made in the history. Nil when it is no misheard word.
     static func phrase(_ old: String, _ new: String, left: String, right: String) -> (from: String, to: String)? {
-        guard let words = CommonWords.shared,
-              let pair = chinesePair(old, new, left: left, right: right, [], words), !pair.ordinary else { return nil }
+        guard let words = CommonWords.shared else { return nil }
+        // A surname edited in front of an unchanged given name: the following
+        // word (e.g. 负责) belongs to the sentence, never to the learned name.
+        if old.count == 1, new.count == 1, let first = new.first, ChineseFormatter.commonSurnames.contains(first),
+           left.last.map({ $0.isWhitespace || $0.isPunctuation || "给请让找由是叫问和跟".contains($0) }) ?? true
+                || left.hasSuffix("联系") || left.hasSuffix("通知") {
+            let suffix = String(right.prefix(2))
+            let following = String(right.dropFirst(2).prefix(2))
+            let from = old + suffix, to = new + suffix
+            if suffix.count == 2, PinyinHelper.isPureCJK(suffix), !words.contains(suffix),
+               !ChineseFormatter.personTitles.contains(suffix), !words.contains(from), !words.contains(to),
+               words.contains(following), !risky(from, to) { return (from, to) }
+        }
+        guard let pair = chinesePair(old, new, left: left, right: right, [], words), !pair.ordinary else { return nil }
         return (pair.from, pair.to)
     }
 

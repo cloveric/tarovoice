@@ -178,7 +178,21 @@ pub(crate) fn looks_odd(alias: &str, term: &str, words: &CommonWords) -> bool {
 
 /// The whole words around a change that the owner made in the history. None when it is no misheard word.
 pub(crate) fn whole_words(old: &str, new: &str, left: &str, right: &str) -> Option<(String, String)> {
-    let pair = chinese_pair(old, new, left, right, &[], CommonWords::shared()?).filter(|p| !p.ordinary)?;
+    let words = CommonWords::shared()?;
+    // A following word such as 负责 does not belong to the corrected name.
+    if old.chars().count() == 1 && new.chars().count() == 1
+        && new.starts_with(|c| crate::formatter::common_surnames().contains(&c))
+        && (left.chars().next_back().is_none_or(|c| c.is_whitespace() || "。，！？、,.!?给请让找由是叫问和跟".contains(c))
+            || left.ends_with("联系") || left.ends_with("通知")) {
+        let suffix: String = right.chars().take(2).collect();
+        let following: String = right.chars().skip(2).take(2).collect();
+        let from = format!("{old}{suffix}");
+        let to = format!("{new}{suffix}");
+        if suffix.chars().count() == 2 && PinyinHelper::is_pure_cjk(&suffix) && !words.contains(&suffix)
+            && !crate::formatter::PERSON_TITLES.contains(&suffix.as_str()) && !words.contains(&from)
+            && !words.contains(&to) && words.contains(&following) && !risky(&from, &to) { return Some((from, to)); }
+    }
+    let pair = chinese_pair(old, new, left, right, &[], words).filter(|p| !p.ordinary)?;
     Some((pair.from, pair.to))
 }
 
@@ -216,7 +230,7 @@ fn split(before: &str, after: &str, words: &CommonWords) -> Vec<Hunk> {
                     continue;
                 }
                 // 时光级 became 拾光集: one name, though its middle was heard right.
-                if changed && single_name(&old, &new, &part.text, &parts[i + 1..]) {
+                if changed && single_name(&old, &new, &part.text, &parts[i + 1..], false) {
                     old += &part.text;
                     new += &part.text;
                     continue;
@@ -251,12 +265,19 @@ fn next_change(rest: &[DiffSegment]) -> (String, String) {
     (next(DiffSegmentKind::Deleted), next(DiffSegmentKind::Inserted))
 }
 
-fn single_name(old: &str, new: &str, middle: &str, rest: &[DiffSegment]) -> bool {
+pub(crate) fn single_name(old: &str, new: &str, middle: &str, rest: &[DiffSegment], history: bool) -> bool {
     let size = |s: &str| s.chars().count();
     let even = |a: &str, b: &str| size(a) == size(b) && PinyinHelper::is_pure_cjk(a) && PinyinHelper::is_pure_cjk(b);
+    if size(middle) != 1 || !PinyinHelper::is_pure_cjk(middle) || PARTICLES.contains(middle)
+        || !even(old, new) { return false; }
     let (next_old, next_new) = next_change(rest);
-    size(middle) == 1 && PinyinHelper::is_pure_cjk(middle) && !PARTICLES.contains(middle)
-        && even(old, new) && even(&next_old, &next_new) && size(old) + size(&next_old) < 6
+    if !even(&next_old, &next_new) || size(old) + size(&next_old) >= 6 { return false; }
+    if !history { return true; }
+    // Keep independent phrase edits separate in the history editor.
+    if size(old) != 1 || size(&next_old) != 1 { return false; }
+    let from = format!("{old}{middle}{next_old}");
+    let to = format!("{new}{middle}{next_new}");
+    !risky(&from, &to) && plausible(&from, &to, false)
 }
 
 fn joins(old: &str, new: &str, rest: &[DiffSegment], words: &CommonWords) -> bool {

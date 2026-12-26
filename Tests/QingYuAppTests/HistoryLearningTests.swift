@@ -31,6 +31,45 @@ final class HistoryLearningTests: XCTestCase {
         XCTAssertFalse(vm.store.entries.contains { $0.historyAliases?.contains("HY") == true })
     }
 
+    @MainActor func testRevisitingASplitNameIsExplicitAndUndoable() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false, secretStore: InMemorySecretStore())
+        defer { vm.shutDown() }
+        let before = "发给时任者。", after = "发给方任哲。"
+        var record = HistoryRecord(activeAppName: "Test", scene: .general, rawText: before,
+                                   finalText: before, selectedStyle: .raw, asrEngineLabel: "stub", asrLatencyMs: 1)
+        record.revisedText = after
+        XCTAssertTrue(vm.store.appendHistory(record))
+        for pinned in [true, false] {
+            var legacy = [("发给时任", "发给方任"), ("任者", "任哲")].map { alias, term in
+                var entry = LexiconEntry(term: term, category: .custom, aliases: [alias])
+                entry.historyAliases = [alias]
+                return entry
+            }
+            legacy[0].pinned = pinned
+            vm.store.replaceEntries(legacy)
+            let pairs = HistoryCorrection.review(record, draft: after, entries: legacy)
+            XCTAssertEqual(pairs.map(\.from), ["时任者"])
+            XCTAssertTrue(vm.reviseHistory(record, text: after, selected: []))
+            XCTAssertEqual(vm.store.entries, legacy)
+            XCTAssertTrue(vm.reviseHistory(record, text: after, selected: Set(pairs)))
+            if pinned {
+                XCTAssertTrue(legacy.allSatisfy(vm.store.entries.contains))
+            } else {
+                let loaded = LexiconStore(dataDirectory: dir, seedIfEmpty: false)
+                XCTAssertEqual(loaded.entries.map(\.term), ["方任哲"])
+                let raw = "发给时任者。发给时任秘书。"
+                let result = ChineseFormatter.format(rawText: raw, scene: .general, settings: loaded.settings,
+                                                     entries: loaded.entries, externalPolishedText: raw)
+                XCTAssertEqual(result.primaryText, "发给方任哲。发给时任秘书。")
+            }
+            vm.undoLexiconAction()
+            XCTAssertEqual(vm.store.entries, legacy)
+            XCTAssertEqual(vm.store.history.first?.displayText, after)
+        }
+    }
+
     func testOnlySelectedWordsAndNoGlobalCharacterReplacement() {
         XCTAssertEqual(HistoryCorrection.suggestions("时机测试", "实际测试").first?.from, "时机测试")
         XCTAssertEqual(HistoryCorrection.suggestions("请做时机测试一下", "请做时际测试一下").first?.from, "时机测试")
