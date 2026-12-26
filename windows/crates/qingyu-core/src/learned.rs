@@ -141,7 +141,7 @@ impl Learning {
             item.last_seen = Utc::now();
             item.declined = pair.declined;
             let known = self.entries.iter().any(|e| e.term == pair.to);
-            if (item.count > 1 || pair.certain && (!hasty || known)) && self.teach(&mut item, pair.ordinary && with_model) {
+            if (item.count > 1 || pair.certain && (!hasty || known || crate::edit_learning::complete_name_change(pair))) && self.teach(&mut item, pair.ordinary && with_model) {
                 news.push(item.clone());
             }
             if let Some(at) = at {

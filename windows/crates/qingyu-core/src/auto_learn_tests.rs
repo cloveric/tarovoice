@@ -413,6 +413,48 @@ fn settle(t: &mut EditTracker, now: f64) -> Vec<String> {
 }
 
 #[test]
+fn retyping_a_chinese_name_before_send() {
+    let mut t = EditTracker::default();
+    see(&mut t, "草稿 林陈宇", 0.0);
+    assert!(t.adopt("林陈宇", "林陈宇。", Some(6)));
+    see(&mut t, "草稿 林", 1.0);
+    see(&mut t, "草稿 林辰", 1.1);
+    see(&mut t, "草稿 林辰宇", 1.2);
+    see(&mut t, "草稿 林辰宇明天", 1.3);
+    let results = t.update(vec![], 1.4);
+    assert_eq!(results.len(), 1);
+    let r = &results[0];
+    assert_eq!(r.kept, "林辰宇");
+    assert!(r.hasty);
+    let pairs = edit_pairs(&r.typed, &r.kept, &r.raw, &[], words(), false);
+    let mut s = store();
+    assert_eq!(s.learn(&pairs, r.hasty, false)[0].to, "林辰宇");
+    let reloaded = LexiconStore::open(Some(s.data_directory.clone()), false);
+    let settings = AppSettings::default();
+    let ready = ChineseFormatter::prepare_with_words("林晨宇。", &reloaded.entries, &settings, SceneMode::General, 10, false, Some(words()));
+    assert_eq!(ready.0, "林辰宇。");
+    let out = ChineseFormatter::format_with_words("林晨宇。", SceneMode::General, &settings, &reloaded.entries,
+        Some("林陈雨。"), None, Some(words()));
+    assert_eq!(out.primary_text, "林辰宇。");
+}
+
+#[test]
+fn learned_name_respects_user_choices() {
+    let mut names = [entry("林辰宇<林陈宇")];
+    let mut settings = AppSettings::default();
+    assert!(!format("`林晨宇`", &settings, &names).primary_text.contains("林辰宇"));
+    assert_eq!(format("林晨宇。", &settings, &names).primary_text, "林辰宇。");
+    settings.fix_sound_alikes = false;
+    assert_eq!(format("林晨宇。", &settings, &names).primary_text, "林晨宇。");
+    settings.fix_sound_alikes = true;
+    names[0].rejected_aliases = vec!["林晨宇".into()];
+    assert_eq!(format("林晨宇。", &settings, &names).primary_text, "林晨宇。");
+    names[0].rejected_aliases.clear();
+    names[0].enabled = false;
+    assert_eq!(format("林晨宇。", &settings, &names).primary_text, "林晨宇。");
+}
+
+#[test]
 fn tracker_follows_the_typed_text() {
     let mut t = EditTracker::default();
     see(&mut t, "前面 先看 terroberg 吧 后面", 0.0);

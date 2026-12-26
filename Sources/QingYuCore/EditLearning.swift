@@ -316,6 +316,13 @@ public enum EditLearning {
         return (pair.from, pair.to)
     }
 
+    /// A complete one-character homophone correction cannot be a truncated suffix.
+    static func completeNameChange(_ pair: EditPair) -> Bool {
+        !pair.ordinary && pair.from.first == pair.to.first
+            && pair.to.first.map(ChineseFormatter.commonSurnames.contains) == true
+            && SoundAlike.oneHomophone(pair.from, pair.to)
+    }
+
     private static func chinesePair(_ old: String, _ new: String, left: String, right: String,
                                     _ entries: [LexiconEntry], _ words: CommonWords) -> EditPair? {
         guard old.count == new.count, old.count <= 6 else { return nil }
@@ -347,6 +354,17 @@ public enum EditLearning {
             guard SoundAlike.plausible(heard, entry.term), !risky(heard, entry.term) else { return nil }
             let ordinary = words.contains(heard)
             return EditPair(from: heard, to: entry.term, certain: heard.count >= 3 && !ordinary, ordinary: ordinary)
+        }
+
+        // A standalone name may split as an ordinary two-character word
+        // and a final character that the user didn't have to change.
+        if before.count == 3, hunk.count == 2, hunk.lowerBound == 0,
+           words.contains(old), !particles.contains(before[2]),
+           ChineseFormatter.commonSurnames.contains(before[0]), ChineseFormatter.commonSurnames.contains(after[0]),
+           !words.contains(String(before)), !words.contains(String(after)),
+           !words.contains(new), SoundAlike.plausible(String(before), String(after)),
+           !risky(String(before), String(after)) {
+            return EditPair(from: String(before), to: String(after), certain: true)
         }
 
         let segments = words.segments(before)
@@ -474,9 +492,11 @@ public struct EditTracker: Sendable {
             if b <= s {
                 region.range = s + c - b..<e + c - b
             } else if a == e, b == e, c > a, continuing,
-                      next[a..<c].allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
-                // After backspacing a suffix, each keystroke is an insertion at the
-                // right edge. Keep following the replacement, not just the prefix.
+                      next[a..<c].allSatisfy({ (65...90).contains($0) || (97...122).contains($0) })
+                        || (c - s <= region.typed.count && PinyinHelper.isPureCJK(Self.string(next[a..<c]))
+                            && PinyinHelper.isPureCJK(Self.string(region.typed[(e - s)..<(c - s)]))) {
+                // Follow a retyped suffix. IMEs can commit a Chinese name in parts.
+                // Stop at the original Han span so the next sentence stays outside.
                 region.range = s..<c
                 region.replacingTail = true
             } else if a < e {
