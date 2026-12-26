@@ -1318,7 +1318,6 @@
 "读音和词库里的「{0}」很像" = "Sounds like “{0}” in your dictionary";
 "已记住" = "Remembered";
 "以后不改成" = "No longer changed to";
-"有 {0} 个词拿不准" = "{0} words to check";
 "以后听到「{0}」会写成「{1}」" = "“{0}” will be written as “{1}” from now on";
 "「{0}」不再改成「{1}」" = "“{0}” is no longer changed to “{1}”";
 "看一下" = "Review";
@@ -1335,6 +1334,7 @@
 "出现 {0} 次" = "{0} times";
 "是，以后都改" = "Yes, always fix";
 "不用改" = "No";
+"其他纠错建议（可选）" = "Optional corrections";
 "这条规则像是学错了" = "This rule looks wrong";
 "删掉" = "Remove";
 "保留" = "Keep";
@@ -1362,7 +1362,6 @@
 "在别的应用里按这个键" = "Press this key in any other app";
 "说话时桌面上显示" = "On the desktop while you talk";
 "导入 / 导出" = "Import / Export";
-"在「行为联想及词库」里选对还是不对" = "Decide in Learning & Words";
 "行为联想及词库" = "Learning & Words";
 "行为联想" = "Learning and predictions";
 "模糊音匹配" = "Match similar sounds";

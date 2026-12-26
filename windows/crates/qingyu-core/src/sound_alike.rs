@@ -137,6 +137,39 @@ fn latin_words(text: &str) -> Vec<Span> {
     out
 }
 
+/// With no surrounding language, only correct a unique name the owner has taught.
+/// A learned pronunciation can corroborate a slightly more distant spelling.
+pub(crate) fn isolated_name(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Option<TextEditItem> {
+    let heard = text.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c));
+    if !(6..=32).contains(&heard.len()) || !heard.bytes().all(|b| b.is_ascii_alphabetic()) || words.contains(heard) {
+        return None;
+    }
+    let start = text.find(heard)?;
+    let span = (start, start + heard.len());
+    if blocked.iter().any(|b| b.0 < span.1 && span.0 < b.1) { return None; }
+    let key = letters(heard);
+    let mut found = None;
+    for entry in entries.iter().filter(|e| e.enabled) {
+        if same(&entry.term, heard) || entry.aliases.iter().any(|a| same(a, heard)) { return None; }
+        if entry.history_aliases.is_empty() || !(6..=32).contains(&entry.term.len())
+            || !entry.term.bytes().all(|b| b.is_ascii_alphabetic()) || rejects(entry, heard) || differs_in_suffix(heard, &entry.term)
+        { continue; }
+        let name = letters(&entry.term);
+        if name.first() != key.first() || name.len().abs_diff(key.len()) > 2
+            || name.starts_with(&key) || key.starts_with(&name) { continue; }
+        let score = distance(&key, &name);
+        if score <= 0.20 || (score <= 0.35 && entry.history_aliases.iter().any(|alias| {
+            if alias.len() > 32 || !alias.bytes().all(|b| b.is_ascii_alphabetic() || b == b' ') { return false; }
+            let sound = letters(alias);
+            sound != name && distance(&key, &sound) <= 0.23
+        })) {
+            if found.is_some() { return None; }
+            found = Some(entry);
+        }
+    }
+    found.map(|e| edit(heard, e, span))
+}
+
 fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
     let tokens = latin_words(text);
     if tokens.is_empty() {
@@ -157,6 +190,7 @@ fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocke
     // In other languages written with Latin letters every word would look like a mistake.
     let familiar = spelled.iter().filter(|w| words.contains(w)).count();
     if !PinyinHelper::contains_cjk(text) && familiar * 2 < spelled.len() {
+        if tokens.len() == 1 { return isolated_name(text, entries, words, blocked).into_iter().collect(); }
         return Vec::new();
     }
     let keys: HashSet<&[u8]> = terms.iter().map(|t| t.key.as_slice()).collect();
@@ -197,6 +231,7 @@ fn best_match<'t, 'a>(
     let key = letters(heard);
     // Only the spacing or the capitals differ.
     if let Some(known) = terms.iter().find(|t| t.key == key) {
+        if rejects(known.entry, heard) { return None; }
         let term = &known.entry.term;
         if parts.len() == 1 {
             return (heard == term || is_camel(term)).then_some(known);

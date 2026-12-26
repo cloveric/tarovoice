@@ -12,6 +12,8 @@ public struct EditPair: Hashable, Sendable {
     public let ordinary: Bool
     /// The model saw nothing worth remembering.
     public let declined: Bool
+    /// The user corrected a previous learned substitution of this very source.
+    public internal(set) var replacing: String?
 
     public init(from: String, to: String, certain: Bool, reverts: Bool = false, ordinary: Bool = false, declined: Bool = false) {
         (self.from, self.to, self.certain, self.reverts) = (from, to, certain, reverts)
@@ -32,10 +34,18 @@ public enum EditLearning {
     /// `withModel`: a polish model reads every sentence, so ordinary words that were meant as a name are worth knowing.
     public static func pairs(before: String, after: String, raw: String? = nil,
                              entries: [LexiconEntry], words: CommonWords, withModel: Bool = false) -> [EditPair] {
-        let found = extract(before, after, entries, words)
+        if let raw, let repair = repair(before: before, after: after, raw: raw, entries: entries) { return [repair] }
+        var found = extract(before, after, entries, words)
             .filter { pair in
                 withModel || !pair.ordinary || !PinyinHelper.isPureCJK(pair.from) || entries.contains { $0.term == pair.to }
             }
+        // An earlier settle can have learned A → B while the user is still
+        // editing A in the very same field. Their last edit of A wins.
+        if raw == before, found.count == 1, let pair = found.first, !pair.reverts, !pair.ordinary,
+           let old = entries.first(where: { $0.enabled && $0.historyAliases?.contains(pair.from) == true }),
+           old.term.caseInsensitiveCompare(pair.to) != .orderedSame, SoundAlike.plausible(old.term, pair.to) {
+            found[0].replacing = old.term
+        }
         guard let raw, raw != before, !found.isEmpty else { return found }
         // Polishing may have respelled the same mistake. Remember what recognition itself wrote, too.
         let targets = Set(found.filter { !$0.reverts }.map(\.to))
@@ -43,6 +53,43 @@ public enum EditLearning {
             !pair.reverts && targets.contains(pair.to)
                 && !found.contains { $0.from.caseInsensitiveCompare(pair.from) == .orderedSame }
         }
+    }
+
+    /// Match all three versions of a single edit: heard A, inserted B, owner kept C.
+    /// Changing B must replace A → B, not teach a chain B → C or reject C as a mishearing.
+    static func repair(before: String, after: String, raw: String, entries: [LexiconEntry]) -> EditPair? {
+        guard before != after, !raw.isEmpty else { return nil }
+        func trim(_ s: String) -> String {
+            s.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？")))
+        }
+        let typed = trim(before), kept = trim(after), original = trim(raw)
+        func compact(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace } }
+        for entry in entries where entry.enabled && entry.historyAliases?.isEmpty == false {
+            guard entry.term.count >= 2, let span = typed.range(of: entry.term),
+                  let match = ChineseFormatter.makeAliasRegex(entry.term)?.firstMatch(in: typed, range: NSRange(typed.startIndex..., in: typed)),
+                  match.range == NSRange(span, in: typed) else { continue }
+            let left = typed[..<span.lowerBound], right = typed[span.upperBound...]
+            guard kept.hasPrefix(left), kept.hasSuffix(right), kept.count >= left.count + right.count + 2 else { continue }
+            let new = String(kept.dropFirst(left.count).dropLast(right.count))
+            guard new.count <= 32, new.caseInsensitiveCompare(entry.term) != .orderedSame,
+                  new.allSatisfy({ $0.isLetter || $0 == " " }), new.first?.isLetter == true, new.last?.isLetter == true,
+                  !risky(entry.term, new), !ChineseFormatter.protectedRanges(typed).contains(where: {
+                      NSIntersectionRange($0, NSRange(span, in: typed)).length > 0
+                  }) else { continue }
+            let aliases = (entry.historyAliases ?? []).filter { alias in
+                entry.aliases.contains(alias) && compact(String(left) + alias + String(right)) == compact(original)
+            }
+            guard aliases.count == 1, let alias = aliases.first else { continue }
+            if alias.caseInsensitiveCompare(new) == .orderedSame {
+                return EditPair(from: entry.term, to: alias, certain: true, reverts: true)
+            }
+            guard !new.hasPrefix(entry.term), !new.hasSuffix(entry.term), !risky(alias, new),
+                  SoundAlike.plausible(entry.term, new) || SoundAlike.plausible(alias, new) else { continue }
+            var pair = EditPair(from: alias, to: new, certain: true)
+            pair.replacing = entry.term
+            return pair
+        }
+        return nil
     }
 
     private static let scriptSpace = try! NSRegularExpression(pattern: #"(?<=[\u3400-\u9fff]) +| +(?=[\u3400-\u9fff])"#)
@@ -361,6 +408,7 @@ public struct EditTracker: Sendable {
         var raw: String
         var range: Range<Int>
         var settled: [UInt16]
+        var replacingTail = false
     }
 
     private var value: [UInt16] = []
@@ -421,9 +469,18 @@ public struct EditTracker: Sendable {
         regions = regions.compactMap { region in
             var region = region
             let s = region.range.lowerBound, e = region.range.upperBound
+            let continuing = region.replacingTail
+            region.replacingTail = false
             if b <= s {
                 region.range = s + c - b..<e + c - b
+            } else if a == e, b == e, c > a, continuing,
+                      next[a..<c].allSatisfy({ (65...90).contains($0) || (97...122).contains($0) }) {
+                // After backspacing a suffix, each keystroke is an insertion at the
+                // right edge. Keep following the replacement, not just the prefix.
+                region.range = s..<c
+                region.replacingTail = true
             } else if a < e {
+                region.replacingTail = b == e && c < b
                 let start = min(a, s), end = b > e ? c : e + c - b
                 // Cleared, or replaced as a whole by something unrelated.
                 if (a <= s && b >= e && (c == a || a < s || b > e)) || end <= start {
@@ -465,6 +522,7 @@ public struct EditTracker: Sendable {
     public mutating func settle(at now: TimeInterval) -> [Result] {
         var out: [Result] = []
         for i in regions.indices {
+            regions[i].replacingTail = false
             guard let result = result(regions[i], hasty: now - changedAt < 0.3) else { continue }
             out.append(result)
             regions[i].settled = Array(value[regions[i].range])

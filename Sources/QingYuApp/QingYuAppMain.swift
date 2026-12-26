@@ -285,12 +285,13 @@ private enum PreviewSnapshotRenderer {
         guard saveMainWindow(vmLearn, width: 1180, height: 800, to: dirURL.appendingPathComponent("lexicon-learning.png")),
               saveMainWindow(vmLearn, width: 1180, height: 800, dark: true, to: dirURL.appendingPathComponent("lexicon-learning-dark.png"))
         else { return false }
+        guard let firstLearned = learned.first else { return false }
         let notices = VStack(spacing: 14) {
             ForEach(0..<3, id: \.self) { i in
                 LearningNoticeCapsule(notice: [
                     LearningNotice(kind: .learned(Array(learned.prefix(1)))),
                     LearningNotice(kind: .learned(learned)),
-                    LearningNotice(kind: .doubts(3))
+                    LearningNotice(kind: .forgotten(firstLearned))
                 ][i], onAction: {}, onClose: {})
             }
         }

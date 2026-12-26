@@ -87,6 +87,39 @@ public enum SoundAlike {
         entry.rejectedAliases?.contains { $0.caseInsensitiveCompare(heard) == .orderedSame } == true
     }
 
+    /// A dictated name by itself has no surrounding language to identify. Only use
+    /// a unique name the owner has taught, never an arbitrary dictionary neighbour.
+    /// A learned pronunciation can corroborate a spelling just outside the usual limit.
+    static func isolatedName(in text: String, entries: [LexiconEntry], words: CommonWords,
+                             blocked: [NSRange]) -> TextEditItem? {
+        let heard = text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？")))
+        guard (6...32).contains(heard.count), heard.allSatisfy({ $0.isASCII && $0.isLetter }),
+              !words.contains(heard), let range = text.range(of: heard) else { return nil }
+        let span = NSRange(range, in: text)
+        guard !blocked.contains(where: { NSIntersectionRange($0, span).length > 0 }) else { return nil }
+        let key = letters(heard)
+        var match: LexiconEntry?
+        for entry in entries where entry.enabled {
+            if entry.term.caseInsensitiveCompare(heard) == .orderedSame ||
+                entry.aliases.contains(where: { $0.caseInsensitiveCompare(heard) == .orderedSame }) { return nil }
+            guard let aliases = entry.historyAliases, !aliases.isEmpty,
+                  (6...32).contains(entry.term.count), entry.term.allSatisfy({ $0.isASCII && $0.isLetter }),
+                  !rejects(entry, heard), !differsInSuffix(heard, entry.term) else { continue }
+            let name = letters(entry.term)
+            guard name.first == key.first, abs(name.count - key.count) <= 2,
+                  !name.starts(with: key), !key.starts(with: name) else { continue }
+            let score = distance(key, name)
+            guard score <= 0.20 || (score <= 0.35 && aliases.contains { alias in
+                guard alias.count <= 32, alias.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }) else { return false }
+                let sound = letters(alias)
+                return sound != name && distance(key, sound) <= 0.23
+            }) else { continue }
+            guard match == nil else { return nil }
+            match = entry
+        }
+        return match.map { edit(heard, $0, [span]) }
+    }
+
     private static func latinEdits(in text: String, entries: [LexiconEntry], words: CommonWords,
                                    blocked: [NSRange]) -> [TextEditItem] {
         let ns = text as NSString
@@ -102,7 +135,10 @@ public enum SoundAlike {
         let spelled = tokens.map { ns.substring(with: $0) }
         // In other languages written with Latin letters every word would look like a mistake.
         let familiar = spelled.filter { words.contains($0) }.count
-        guard PinyinHelper.containsCJK(text) || familiar * 2 >= spelled.count else { return [] }
+        guard PinyinHelper.containsCJK(text) || familiar * 2 >= spelled.count else {
+            guard tokens.count == 1, let name = isolatedName(in: text, entries: entries, words: words, blocked: blocked) else { return [] }
+            return [name]
+        }
 
         let keys = Set(terms.map(\.key))
         var results: [TextEditItem] = []
@@ -130,6 +166,7 @@ public enum SoundAlike {
                               keys: Set<[UInt8]>, words: CommonWords) -> Term? {
         // Only the spacing or the capitals differ.
         if let same = terms.first(where: { $0.key == key }) {
+            guard !rejects(same.entry, heard) else { return nil }
             if parts.count == 1 {
                 let camel = same.entry.term.dropFirst().contains(where: \.isUppercase)
                 return heard == same.entry.term || camel ? same : nil

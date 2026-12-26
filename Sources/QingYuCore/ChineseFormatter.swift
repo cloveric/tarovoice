@@ -360,7 +360,8 @@ public enum ChineseFormatter {
         // Never put a Chinese spelling back into a translation, where the name is written differently on purpose.
         let spellings = language == nil ? entries : entries.filter { !$0.term.unicodeScalars.contains(where: PinyinHelper.isCJKScalar) }
         let restorations = normalizedAI.map { result in
-            spellingEdits(in: result, prepared: afterSafeAliases, entries: spellings, coding: codingMode)
+            spellingEdits(in: result, prepared: afterSafeAliases, entries: spellings, coding: codingMode,
+                          restoreIsolatedName: language == nil && settings.fixSoundAlikes)
         } ?? []
         let aiPunct = settings.effectivePunctuationStyle(for: effectiveScene, action: action)
         let externalNormalized = normalizedAI.map { applyingAliases(restorations, to: $0) }
@@ -776,7 +777,8 @@ public enum ChineseFormatter {
 
     /// Keep the model's wording, including its omissions and self-corrections.
     /// Only reconcile names actually present in the input, never the entire lexicon.
-    private static func spellingEdits(in result: String, prepared: String, entries: [LexiconEntry], coding: Bool) -> [TextEditItem] {
+    private static func spellingEdits(in result: String, prepared: String, entries: [LexiconEntry],
+                                      coding: Bool, restoreIsolatedName: Bool) -> [TextEditItem] {
         guard !coding else { return [] }
         let blocked = protectedRanges(prepared)
         let initials = Set(prepared)
@@ -796,6 +798,12 @@ public enum ChineseFormatter {
             return true
         }
         let edits = collectAliasEdits(in: result, entries: active, restoring: true).filter(\.applied)
+        // Polishing sometimes respells a single name even after the raw transcript was fixed.
+        if restoreIsolatedName, edits.isEmpty, active.count == 1,
+           prepared.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？"))) == active[0].term,
+           let words = CommonWords.shared,
+           let fix = SoundAlike.isolatedName(in: result, entries: entries, words: words, blocked: alreadyProtected),
+           fix.replacement == active[0].term { return [fix] }
         // If the model also used a legitimate homonym, don't replace every occurrence.
         let totals = Dictionary(grouping: edits, by: \.replacement).mapValues { group in
             group.reduce(0) { $0 + ($1.aliasRanges?.count ?? 0) }
@@ -871,6 +879,7 @@ public enum ChineseFormatter {
         var seenPairs = Set<String>()
 
         for (alias, entry) in pairs {
+            if entry.rejectedAliases?.contains(where: { $0.caseInsensitiveCompare(alias) == .orderedSame }) == true { continue }
             let key = "\(alias.lowercased())->\(entry.term)"
             guard seenPairs.insert(key).inserted, let regex = makeAliasRegex(alias) else { continue }
             let taught = entry.historyAliases?.contains(alias) == true   // the owner corrected this exact word before

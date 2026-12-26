@@ -1183,10 +1183,14 @@ impl LexiconStore {
         if text.trim().is_empty() { return None; }
         let i = self.history.iter().position(|r| r.id == id)?;
         let pairs = crate::history::Correction::review(&self.history[i], text, &self.entries);
+        let repair = crate::edit_learning::repair(self.history[i].display_text(), text, &self.history[i].raw_text, &self.entries);
         let mut changed = self.history.clone();
         changed[i].revised_text = (text != self.history[i].final_text).then(|| text.to_owned());
         if !self.write_json(&changed, HISTORY_FILE) { return None; }
         self.history = changed;
+        if let Some(pair) = repair.filter(|_| pairs.iter().any(|p| selected.contains(p))) {
+            return Some(self.learn(&[pair], false, false).len());
+        }
         let mut next = self.entries.clone();
         let n = pairs.iter().filter(|p| selected.contains(p) && p.teach(&mut next)).count();
         if n > 0 {
@@ -1251,6 +1255,12 @@ impl LexiconStore {
     /// `with_model`: ordinary words are left to the polish model instead of being replaced everywhere.
     pub fn learn(&mut self, pairs: &[EditPair], hasty: bool, with_model: bool) -> Vec<LearnedCorrection> {
         self.change_learning(|l| l.learn(pairs, hasty, with_model))
+    }
+
+    pub fn recover_repeated_spellings(&mut self, words: &crate::CommonWords) {
+        if self.settings.learn_from_edits && self.learned.iter().any(|i| i.state == LearnedState::Waiting && i.count >= 2) {
+            self.change_learning(|l| l.recover_repeated_spellings(words));
+        }
     }
 
     /// Takes learned words back, and remembers not to learn them again.

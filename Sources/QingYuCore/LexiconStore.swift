@@ -629,12 +629,14 @@ public final class LexiconStore {
         guard let i = history.firstIndex(where: { $0.id == id }),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let pairs = HistoryCorrection.review(history[i], draft: text, entries: entries).filter(selected.contains)
+        let repair = EditLearning.repair(before: history[i].displayText, after: text, raw: history[i].rawText, entries: entries)
         var changed = history
         changed[i].revisedText = text == history[i].finalText ? nil : text
         var next = entries
-        let count = pairs.filter { $0.teach(&next) }.count
         guard writeJSON(changed, to: historyURL) else { return nil }
         history = changed
+        if let repair, !pairs.isEmpty { return learn([repair]).count }
+        let count = pairs.filter { $0.teach(&next) }.count
         if count > 0 {
             guard writeJSON(next, to: entriesURL) else { return 0 }
             entries = next
@@ -682,14 +684,36 @@ public final class LexiconStore {
         var log = learned
         var news: [LearnedCorrection] = []
         for pair in pairs {
+            if let wrong = pair.replacing {
+                // Stage both changes. Never drop the old alias if the new target conflicts.
+                var revised = next, revisedLog = log
+                guard Self.retire(pair.from, from: wrong, entries: &revised, log: &revisedLog),
+                      !revisedLog.contains(where: { $0.state == .undone && Self.same($0.from, pair.from) && Self.same($0.to, pair.to) }),
+                      !revised.contains(where: { Self.same($0.term, pair.to) && $0.rejectedAliases?.contains(where: { Self.same($0, pair.from) }) == true })
+                else { continue }
+                var item = LearnedCorrection(from: pair.from, to: pair.to, state: .waiting, now: now)
+                guard Self.teach(&item, in: &revised, contextual: false) else { continue }
+                revisedLog.removeAll { Self.same($0.from, pair.from) && Self.same($0.to, pair.to) }
+                revisedLog.insert(item, at: 0)
+                (next, log) = (revised, revisedLog)
+                news.append(item)
+                continue
+            }
             if pair.reverts {
                 guard let i = next.firstIndex(where: { Self.same($0.term, pair.from) }),
                       next[i].rejectedAliases?.contains(where: { Self.same($0, pair.to) }) != true else { continue }
-                Self.reject(pair.to, for: &next[i])
-                for j in log.indices where Self.same(log[j].from, pair.to) && Self.same(log[j].to, pair.from) { log[j].state = .undone }
-                news.append(LearnedCorrection(from: pair.to, to: next[i].term, state: .undone, now: now))
+                let term = next[i].term
+                if !Self.retire(pair.to, from: term, entries: &next, log: &log) {
+                    Self.reject(pair.to, for: &next[i])
+                    for j in log.indices where Self.same(log[j].from, pair.to) && Self.same(log[j].to, term) { log[j].state = .undone }
+                }
+                news.append(LearnedCorrection(from: pair.to, to: term, state: .undone, now: now))
                 continue
             }
+            let target = next.first { Self.same($0.term, pair.to) }
+            guard target?.rejectedAliases?.contains(where: { Self.same($0, pair.from) }) != true,
+                  !log.contains(where: { $0.state == .undone && Self.same($0.from, pair.from) && Self.same($0.to, pair.to) })
+            else { continue }
             let i = log.firstIndex { Self.same($0.from, pair.from) && $0.to == pair.to }
             var item = i.map { log[$0] } ?? LearnedCorrection(from: pair.from, to: pair.to, state: .waiting, now: now)
             // The rule was deleted from the lexicon since. A new correction counts from the start.
@@ -701,19 +725,80 @@ public final class LexiconStore {
             if i != nil { item.count += 1 }
             item.lastSeen = now
             item.declined = pair.declined ? true : nil
-            let known = next.contains { $0.term == pair.to }
-            if item.count > 1 || (pair.certain && (!hasty || known)) {
-                item.addedEntry = !next.contains { Self.same($0.term, pair.to) }
-                if pair.ordinary && withModel ? Self.note(pair, in: &next) : HistoryCorrection(from: pair.from, to: pair.to).teach(&next) {
-                    item.state = .learned
-                    item.entryID = next.first { Self.same($0.term, pair.to) }?.id
-                    news.append(item)
-                }
+            if item.count > 1 || (pair.certain && (!hasty || target?.term == pair.to)) {
+                if Self.teach(&item, in: &next, contextual: pair.ordinary && withModel) { news.append(item) }
             }
             if let i { log.remove(at: i) }
             log.insert(item, at: 0)
         }
         return saveLearning(next, log) ? news : []
+    }
+
+    /// Retire only the learned alias involved in this edit. An empty auto-created
+    /// typo must not survive as a recognition hint or a near-match candidate.
+    private static func retire(_ alias: String, from term: String, entries: inout [LexiconEntry],
+                               log: inout [LearnedCorrection]) -> Bool {
+        guard let i = entries.firstIndex(where: { $0.enabled && $0.term == term }),
+              entries[i].historyAliases?.contains(alias) == true else { return false }
+        let entry = entries[i]
+        let owned = log.contains { $0.addedEntry && $0.entryID == entry.id && Self.same($0.to, term) }
+        for j in log.indices where same(log[j].from, alias) && same(log[j].to, term) { log[j].state = .undone }
+        reject(alias, for: &entries[i])
+        if owned && entry.category == .custom && !entry.pinned && entry.note.isEmpty
+            && entries[i].aliases.isEmpty && entry.heardAs?.isEmpty != false { entries.remove(at: i) }
+        return true
+    }
+
+    private static func teach(_ item: inout LearnedCorrection, in next: inout [LexiconEntry], contextual: Bool) -> Bool {
+        let target = next.first { same($0.term, item.to) }
+        let old = target?.term
+        var spelling = item.to
+        if let target, old != spelling, contextual || !HistoryCorrection.canRefine(target) {
+            // An alias can still be taught to a curated name without changing that name.
+            spelling = target.term
+        }
+        let from = item.from
+        let taught = contextual
+            ? note(EditPair(from: from, to: spelling, certain: true), in: &next)
+            : HistoryCorrection(from: from, to: spelling).teach(&next)
+        guard taught else {
+            // Already covered by a previous history correction. Don't ask about it on every launch.
+            if let target, target.enabled, target.term == item.to,
+               ((target.historyAliases ?? []) + (target.heardAs ?? [])).contains(where: { same($0, from) }) {
+                item.state = .confirmed
+            }
+            return false
+        }
+        item.to = spelling
+        item.previousTerm = old == spelling ? nil : old
+        item.addedEntry = target == nil
+        item.state = .learned
+        item.entryID = next.first { same($0.term, spelling) }?.id
+        return true
+    }
+
+    /// Retry repeated edits stranded by the old case-sensitive teach path. Use the saved
+    /// evidence as-is, never increment counts, mine dictation history or call the model.
+    public func recoverRepeatedSpellings(words: CommonWords) {
+        guard settings.learnFromEdits else { return }
+        var next = entries, log = learned
+        let candidates = learned.indices.filter { i in
+            let item = learned[i]
+            guard item.state == .waiting, item.count >= 2, item.declined != true,
+                  item.to.allSatisfy({ $0.isASCII && $0.isLetter }),
+                  item.from.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }),
+                  !EditLearning.ordinary(item.from, words),
+                  let target = entries.first(where: { Self.same($0.term, item.to) }),
+                  target.enabled, target.term != item.to,
+                  target.rejectedAliases?.contains(where: { Self.same($0, item.from) }) != true else { return false }
+            return !learned.contains { other in
+                Self.same(other.to, item.to) && ((other.state == .undone && Self.same(other.from, item.from))
+                    || (other.state == .waiting && other.count >= 2 && other.to != item.to))
+            }
+        }
+        guard !candidates.isEmpty else { return }
+        for i in candidates { _ = Self.teach(&log[i], in: &next, contextual: false) }
+        saveLearning(next, log)
     }
 
     /// Remembers the name and what it was heard as, without a rule that would replace the ordinary word.
@@ -774,6 +859,9 @@ public final class LexiconStore {
                 && ((entry.historyAliases ?? []) + (entry.heardAs ?? [])).contains { Self.same($0, item.from) }
         }) {
             Self.reject(log[i].from, for: &next[j])
+            if let old = item.previousTerm, next[j].term == item.to, Self.same(old, item.to) {
+                next[j].term = old
+            }
             if item.addedEntry && item.entryID != nil && next[j].aliases.isEmpty && next[j].heardAs?.isEmpty != false { next.remove(at: j) }
         }
         log[i].state = .undone
@@ -794,11 +882,9 @@ public final class LexiconStore {
             }
             return false
         }
-        var item = LearnedCorrection(from: from, to: to, state: .learned, now: now)
-        item.addedEntry = !next.contains { Self.same($0.term, to) }
-        guard HistoryCorrection(from: from, to: to).teach(&next) else { return false }
+        var item = LearnedCorrection(from: from, to: to, state: .waiting, now: now)
+        guard Self.teach(&item, in: &next, contextual: false) || item.state == .confirmed else { return false }
         log.removeAll { Self.same($0.from, from) && Self.same($0.to, to) }
-        item.entryID = next.first { Self.same($0.term, to) }?.id
         log.insert(item, at: 0)
         return saveLearning(next, log)
     }

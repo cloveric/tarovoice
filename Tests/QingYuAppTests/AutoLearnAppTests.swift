@@ -74,6 +74,24 @@ final class AutoLearnAppTests: XCTestCase {
         XCTAssertFalse(vm.entries.contains { $0.term == "Bot" })
     }
 
+    func testSecondHistoryEditReplacesTheOriginalAliasAndUndoes() throws {
+        let vm = model()
+        vm.store.replaceEntries([])
+        vm.store.learn([EditPair(from: "gutuup", to: "GitHup", certain: true)])
+        let record = HistoryRecord(activeAppName: "Demo", scene: .general, rawText: "gutuup",
+            finalText: "GitHup", selectedStyle: .raw, asrEngineLabel: "", asrLatencyMs: 0)
+        vm.store.appendHistory(record)
+        vm.syncFromStore()
+        let old = vm.store.learned
+        let selected = Set(HistoryCorrection.review(record, draft: "GitHub", entries: vm.entries))
+        XCTAssertEqual(selected.map(\.from), ["gutuup"])
+        XCTAssertTrue(vm.reviseHistory(record, text: "GitHub", selected: selected))
+        XCTAssertEqual(vm.entries.map(\.term), ["GitHub"])
+        vm.undoLexiconAction()
+        XCTAssertEqual(vm.store.learned, old)
+        XCTAssertEqual(vm.entries.map(\.term), ["GitHup"])
+    }
+
     func testLongDocumentsAreReadAroundTheCaretOnly() {
         let end = EditObserver.Stretch(around: 28_000, of: 28_000)
         XCTAssertEqual(end.range(in: 28_000), 24_000..<28_000)

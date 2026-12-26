@@ -248,10 +248,11 @@ pub fn render_shortcuts_showcase(ctx: &egui::Context, theme: &Theme, state: &App
 pub fn render_learning_showcase(ctx: &egui::Context, theme: &Theme, state: &AppState) {
     let learned: Vec<_> =
         state.learned.iter().filter(|i| i.state == qingyu_core::LearnedState::Learned).cloned().collect();
+    let Some(first) = learned.first().cloned() else { return };
     let news = [
-        LearningNews::Learned(learned.iter().take(1).cloned().collect()),
+        LearningNews::Learned(vec![first.clone()]),
         LearningNews::Learned(learned),
-        LearningNews::Doubts(3),
+        LearningNews::Forgotten(first),
     ];
     egui::CentralPanel::default().frame(Frame::new().fill(theme.canvas).inner_margin(Margin::same(24))).show(ctx, |ui| {
         ui.spacing_mut().item_spacing.y = 16.0;

@@ -26,11 +26,13 @@ pub struct EditPair {
     pub ordinary: bool,
     /// The model saw nothing worth remembering.
     pub declined: bool,
+    /// The user corrected a previous learned substitution of this very source.
+    pub replacing: Option<String>,
 }
 
 impl EditPair {
     pub fn new(from: impl Into<String>, to: impl Into<String>, certain: bool) -> Self {
-        Self { from: from.into(), to: to.into(), certain, reverts: false, ordinary: false, declined: false }
+        Self { from: from.into(), to: to.into(), certain, reverts: false, ordinary: false, declined: false, replacing: None }
     }
 
     fn back(from: impl Into<String>, to: impl Into<String>) -> Self {
@@ -50,10 +52,19 @@ struct Hunk {
 pub fn edit_pairs(
     before: &str, after: &str, raw: &str, entries: &[LexiconEntry], words: &CommonWords, with_model: bool,
 ) -> Vec<EditPair> {
+    if let Some(pair) = repair(before, after, raw, entries) { return vec![pair]; }
     let mut found = extract(before, after, entries, words);
     found.retain(|p| {
         with_model || !p.ordinary || !PinyinHelper::is_pure_cjk(&p.from) || entries.iter().any(|e| e.term == p.to)
     });
+    // The same field may be corrected again after an earlier settle.
+    if raw == before && found.len() == 1 && !found[0].reverts && !found[0].ordinary {
+        if let Some(old) = entries.iter().find(|e| e.enabled && e.history_aliases.contains(&found[0].from)) {
+            if !same(&old.term, &found[0].to) && plausible(&old.term, &found[0].to, false) {
+                found[0].replacing = Some(old.term.clone());
+            }
+        }
+    }
     if raw.is_empty() || raw == before || found.is_empty() {
         return found;
     }
@@ -67,6 +78,34 @@ pub fn edit_pairs(
         }
     }
     found
+}
+
+/// Heard A, inserted B, owner kept C. Correct A → B at its source.
+pub(crate) fn repair(before: &str, after: &str, raw: &str, entries: &[LexiconEntry]) -> Option<EditPair> {
+    if before == after || raw.is_empty() { return None; }
+    fn trim(s: &str) -> &str { s.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c)) }
+    fn compact(s: &str) -> String { s.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect() }
+    let (typed, kept, original) = (trim(before), trim(after), trim(raw));
+    for e in entries.iter().filter(|e| e.enabled && !e.history_aliases.is_empty()) {
+        let Some((left, right)) = typed.split_once(&e.term) else { continue };
+        if e.term.chars().count() < 2 || !crate::formatter::find_alias_matches(
+            typed, &e.term, &crate::formatter::protected_ranges(typed)
+        ).contains(&(left.len(), left.len() + e.term.len())) { continue; }
+        let Some(new) = kept.strip_prefix(left).and_then(|s| s.strip_suffix(right)) else { continue };
+        if !(2..=32).contains(&new.chars().count()) || same(new, &e.term)
+            || !new.chars().all(|c| c.is_alphabetic() || c == ' ') || new.trim() != new
+            || risky(&e.term, new) { continue; }
+        let mut aliases = e.history_aliases.iter().filter(|a| e.aliases.contains(*a)
+            && compact(&format!("{left}{a}{right}")) == compact(original));
+        let Some(alias) = aliases.next() else { continue };
+        if aliases.next().is_some() { continue; }
+        if same(alias, new) { return Some(EditPair::back(&e.term, alias.clone())); }
+        if !new.starts_with(&e.term) && !new.ends_with(&e.term) && !risky(alias, new)
+            && (plausible(&e.term, new, false) || plausible(alias, new, false)) {
+            return Some(EditPair { replacing: Some(e.term.clone()), ..EditPair::new(alias, new, true) });
+        }
+    }
+    None
 }
 
 /// Spaces between scripts are typography. They would only confuse the comparison.
@@ -465,6 +504,7 @@ struct Region {
     raw: String,
     range: Range<usize>,
     settled: Vec<u16>,
+    replacing_tail: bool,
 }
 
 /// Keeps track of the stretch of text we typed while the owner edits around and inside it.
@@ -527,7 +567,7 @@ impl EditTracker {
             hits.next().filter(|_| hits.next().is_none())
         });
         let Some(start) = start else { return false };
-        self.regions.push(Region { range: start..start + want.len(), settled: want.clone(), typed: want, raw: raw.into() });
+        self.regions.push(Region { range: start..start + want.len(), settled: want.clone(), typed: want, raw: raw.into(), replacing_tail: false });
         true
     }
 
@@ -545,9 +585,16 @@ impl EditTracker {
         let mut gone = Vec::new();
         self.regions.retain_mut(|region| {
             let Range { start: s, end: e } = region.range;
+            let continuing = std::mem::take(&mut region.replacing_tail);
             if b <= s {
                 region.range = s + c - b..e + c - b;
+            } else if a == e && b == e && c > a && continuing
+                && next[a..c].iter().all(|u| matches!(u, 65..=90 | 97..=122)) {
+                // Retyping a deleted suffix inserts each letter just outside the old range.
+                region.range = s..c;
+                region.replacing_tail = true;
             } else if a < e {
+                region.replacing_tail = b == e && c < b;
                 let (start, end) = (a.min(s), if b > e { c } else { e + c - b });
                 // Cleared, or replaced as a whole by something unrelated.
                 if a <= s && b >= e && (c == a || a < s || b > e) || end <= start {
@@ -586,6 +633,7 @@ impl EditTracker {
         let hasty = now - self.changed_at < 0.3;
         let mut out = Vec::new();
         for region in &mut self.regions {
+            region.replacing_tail = false;
             if let Some(result) = region.result(&self.value, hasty) {
                 out.push(result);
                 region.settled = self.value[region.range.clone()].to_vec();

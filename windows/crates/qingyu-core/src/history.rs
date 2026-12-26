@@ -28,6 +28,9 @@ impl Correction {
     pub fn review(record: &crate::models::HistoryRecord, draft: &str, entries: &[LexiconEntry]) -> Vec<Self> {
         let replay = record.revised_text.is_some() && draft == record.display_text();
         let before = if replay { &record.final_text } else { record.display_text() };
+        if let Some(pair) = crate::edit_learning::repair(before, draft, &record.raw_text, entries) {
+            return vec![Self { from: pair.from, to: pair.to }];
+        }
         let mut pairs = Self::suggestions(before, draft);
         if !pairs.is_empty() && record.raw_text != before {
             for pair in Self::suggestions(&record.raw_text, draft) {
@@ -167,6 +170,15 @@ impl Correction {
         })
     }
 
+    pub(crate) fn can_refine(entry: &LexiconEntry) -> bool {
+        entry.category == LexiconCategory::Custom && if entry.aliases.is_empty() {
+            !entry.pinned && entry.note.is_empty() && entry.heard_as.is_empty()
+        } else {
+            entry.aliases.iter().all(|a| entry.history_aliases.contains(a))
+                && entry.history_aliases.iter().all(|a| entry.aliases.contains(a))
+        }
+    }
+
     pub(crate) fn teach(&self, entries: &mut Vec<LexiconEntry>) -> bool {
         for e in entries
             .iter()
@@ -187,10 +199,7 @@ impl Correction {
             if !e.enabled { return false; }
             let renamed = e.term != self.to;
             if renamed {
-                if e.category != LexiconCategory::Custom || e.history_aliases.is_empty()
-                    || !e.aliases.iter().all(|a| e.history_aliases.contains(a)) {
-                    return false;
-                }
+                if !Self::can_refine(e) { return false; }
                 e.term.clone_from(&self.to);
                 e.aliases.retain(|a| a != &self.to);
                 e.history_aliases.retain(|a| a != &self.to);

@@ -2,29 +2,22 @@ use egui::{pos2, vec2, Align, CornerRadius, CursorIcon, Id, Layout, Rect, Sense,
 use qingyu_core::{ui_text, ui_text_fmt, LearnedCorrection, LearnedState, LexiconDoubt};
 
 use crate::icons::{draw_icon, paint_icon, Icon};
-use crate::state::AppState;
+use crate::state::{AppState, LexiconFold};
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
-    centered_row, elided_galley, elided_line, row_divider, section_card, set_button_row_height, styled_button, switch_row_with_tip, text_width,
+    centered_row, elided_galley, elided_line, fold_row, row_divider, section_card, set_button_row_height, styled_button, switch_row_with_tip, text_width,
     ButtonStyle, ROW_INSET,
 };
 
 const PAD_X: f32 = 16.0;
 const WORD_W: f32 = 150.0;
 
-/// How it learns and predicts, one line for each thing. What only the owner can decide comes first.
+/// Keep optional suggestions out of the normal learning flow.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let recent: Vec<_> =
         state.learned.iter().filter(|i| i.state == LearnedState::Learned).take(6).cloned().collect();
-    let doubts: Vec<_> = state.doubts.iter().take(3).cloned().collect();
     section_card(ui, theme, 0, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-        for doubt in &doubts {
-            if let Some(accept) = doubt_row(ui, theme, doubt) {
-                state.resolve_doubt(doubt, accept);
-            }
-            row_divider(ui, theme);
-        }
         let settings = &mut state.settings;
         let mut changed = false;
         let mut row = |ui: &mut Ui, id, icon, name, note, tip: &str, on: &mut bool| {
@@ -44,6 +37,21 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         row(ui, "homophone_hints", Icon::Sandbox, "同音纠错建议", "只在确认浮窗里出现", "", &mut settings.enable_homophone_hints);
         row_divider(ui, theme);
         row(ui, "learn_chosen_homophones", Icon::Lexicon, "选过的同音建议记进词库", "下次直接写对", "", &mut settings.learn_chosen_homophones);
+        if !state.doubts.is_empty() {
+            row_divider(ui, theme);
+            let open = state.lexicon_open.contains(&LexiconFold::Suggestions);
+            if fold_row(ui, theme, Icon::HelpCircle, &ui_text("其他纠错建议（可选）"), Some(state.doubts.len()), "", open) {
+                state.toggle_lexicon_fold(LexiconFold::Suggestions);
+            }
+            if open {
+                let mut choice = None;
+                for doubt in &state.doubts {
+                    row_divider(ui, theme);
+                    if let Some(accept) = doubt_row(ui, theme, doubt) { choice = Some((doubt.clone(), accept)); }
+                }
+                if let Some((doubt, accept)) = choice { state.resolve_doubt(&doubt, accept); }
+            }
+        }
         if changed {
             if !state.settings.learn_from_edits {
                 state.forget_edits();

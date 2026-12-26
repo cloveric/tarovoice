@@ -99,6 +99,7 @@ impl AppTab {
 /// What is folded away under one line on the page of words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LexiconFold {
+    Suggestions,
     Words(LexiconCategory),
     Rules,
 }

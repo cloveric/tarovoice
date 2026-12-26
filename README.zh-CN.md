@@ -8,19 +8,19 @@
 
 回消息、记想法、写代码，按下快捷键就能说。**清语**把文字写到光标处，还能记住你教过的人名和术语。识别与整理都可以留在本机。
 
-**v0.10.4 更新** · [撤销一次纠错](#最近更新)，保留后来学到的词。
+**v0.10.5 更新** · [清语学错了，在输入框里就能改回来](#最近更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
 
-[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-CLI-v0.10.4-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.10.4)
+[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
 
 Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签名。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.4"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.4" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.4"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,11 +30,11 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 ## 最近更新
 
-**换台电脑，纠错记录也能带过去。** 比如你教过清语把「HY」改成「AGY」，用 JSON 迁移词库后，这条纠错仍然生效。撤销之前的操作，也会保留后来学到的别名。Windows 上较长的录音没识别出文字时，还能重试。
+**改对一个字母，记住整个词。** 比如你曾把「gutuup」误改成「GitHup」。开启自动记词后，在支持的输入框或历史记录里把最后的 p 改成 b，清语就会把原来的纠错更新为「GitHub」。之前因大小写不同而卡住的重复纠正也会自动重试。其他建议默认收起，取消每日提醒。
 
-**改一次就记住。** 听错的词直接在输入框里改对，发出去或开始说下一段时，清语就记住了，还会提示「已记住」，点「撤销」就不再学。读音很像词库里的词，例如把 GitHub 听成 gutuup，会直接写对。名字听成了常见词，AI 润色会对照两个词，看整句决定；哪些改动值得记，也先由它判断。开关都在「行为联想及词库」顶部，词条按类折叠，Mac 和 Windows 都有。
+**想知道清语记住了什么？** 打开「行为联想及词库」里的「最近记住」，就能查看或撤销。单独说出学过的英文专名时，清语会参考以前听错的写法。开启 AI 润色后，还会再核对一次拼写。
 
-<p align="center"><a href="docs/assets/learning.png"><img src="docs/assets/learning.png" width="736" alt="行为联想及词库页：等你确认的纠正、自动学词的开关，以及按类折叠的词库"></a></p>
+<p align="center"><a href="docs/assets/learning.png"><img src="docs/assets/learning.png" width="736" alt="行为联想及词库页的自动记词开关、最近记住的词和可选纠错建议"></a></p>
 
 **一颗会发光的珠。** 首页中间的玻璃珠，点一下就能说话。说话时桌面上有一颗大珠跟着声音动，点一下结束，也可以拖到别处。在「主题」里有八种颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
 
@@ -97,7 +97,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 **把 AGY 写成了 HY，是听错了，还是润色改错了？**
 
-打开 **历史记录 → 修订**，对照原始识别与上屏结果。把 `HY` 改回 `AGY`，勾选想记住的纠正。之后遇到匹配的词就可以用新写法，`WHY` 里的字母不会跟着变。
+打开 **历史记录 → 修订**，对照原始识别与上屏结果。把 `HY` 改回 `AGY`，保存即可。检测到的纠正已默认勾选，只需取消不想记住的项。`WHY` 里的字母不会跟着变。
 
 只改一个字也会考虑上下文。例如把「时机测试」改成「实机测试」，可以连着「测试」一起记。修订后仍能补选词条，也能撤销学习、保留修订。已经发出去的消息不受影响。平时直接在输入框里改对就行，不用回到历史记录。
 

@@ -26,6 +26,9 @@ public struct HistoryCorrection: Hashable, Sendable {
     public static func review(_ record: HistoryRecord, draft: String, entries: [LexiconEntry]) -> [Self] {
         let replay = record.revisedText != nil && draft == record.displayText
         let before = replay ? record.finalText : record.displayText
+        if let repair = EditLearning.repair(before: before, after: draft, raw: record.rawText, entries: entries) {
+            return [Self(from: repair.from, to: repair.to)]
+        }
         var pairs = suggestions(before, draft)
         // Show the ASR spelling too when polishing changed the same word.
         if !pairs.isEmpty && record.rawText != before {
@@ -125,6 +128,14 @@ public struct HistoryCorrection: Hashable, Sendable {
         }
     }
 
+    /// A learned name can be left with no aliases after undoing its last bad rule.
+    /// It can still acquire the spelling the owner consistently types.
+    static func canRefine(_ entry: LexiconEntry) -> Bool {
+        guard entry.category == .custom else { return false }
+        if entry.aliases.isEmpty { return !entry.pinned && entry.note.isEmpty && entry.heardAs?.isEmpty != false }
+        return Set(entry.historyAliases ?? []) == Set(entry.aliases)
+    }
+
     func teach(_ entries: inout [LexiconEntry]) -> Bool {
         let key = from.lowercased(), target = to.lowercased()
         for entry in entries where entry.term.lowercased() != target {
@@ -138,8 +149,7 @@ public struct HistoryCorrection: Hashable, Sendable {
             if entries[i].term != to {
                 // A later correction can refine capitalization of a learned name.
                 // Keep the spelling of manually curated entries.
-                guard entries[i].category == .custom, let learned = entries[i].historyAliases,
-                      !learned.isEmpty, Set(learned) == Set(entries[i].aliases) else { return false }
+                guard Self.canRefine(entries[i]) else { return false }
                 entries[i].term = to
                 entries[i].aliases.removeAll { $0 == to }
                 entries[i].historyAliases?.removeAll { $0 == to }

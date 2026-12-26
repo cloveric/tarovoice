@@ -48,6 +48,13 @@
     {"name": "abbreviations", "before": "这个 MVP 要重启", "after": "这个 MBP 要重启", "pairs": [["MVP", "MBP", false, "ordinary"]]}
   ],
   "sound": [
+    {"text": "Traobird", "terms": ["TaroBird<Tro bird"], "result": "TaroBird"},
+    {"text": "Troberg.", "terms": ["TaroBird<Tro bird"], "result": "TaroBird"},
+    {"text": "Traobird", "terms": ["TaroBird"], "result": "Traobird"},
+    {"text": "Traobird", "terms": ["TaroBird<Tro bird", "Traobird"], "result": "Traobird"},
+    {"text": "Traobird", "terms": ["TaroBird<Tro bird", "Traobirdx<Tro b"], "result": "TaroBird"},
+    {"text": "Traobird", "terms": ["TaroBird<Tro bird", "Treobird<Tre bird"], "result": "Traobird"},
+    {"text": "Traobird sin contexto", "terms": ["TaroBird<Tro bird"], "result": "Traobird sin contexto"},
     {"text": "先看 terroberg 和 gutuup 上的 terrovoice", "terms": ["TaroBird", "GitHub", "TaroVoice"], "result": "先看 TaroBird 和 GitHub 上的 TaroVoice"},
     {"text": "tro bird 用 OPas 跑", "terms": ["TaroBird", "Opus"], "result": "TaroBird 用 Opus 跑"},
     {"text": "传到giit hub再用xcotte打开", "terms": ["GitHub", "Xcode"], "result": "传到GitHub再用Xcode打开"},

@@ -8,19 +8,19 @@
 
 返信もメモも、ショートカットを押して話すだけ。**清語**がカーソルの位置に文章を入力します。よく使う人名や用語を覚えさせて、音声認識から文章の整形までパソコンの中で完結できます。
 
-**v0.10.4 の更新** · あとから覚えた語を残したまま、[訂正を取り消せます](#最近の更新)。
+**v0.10.5 の更新** · [間違って覚えた表記を入力欄で直せます](#最近の更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
 
-[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-v0.10.4-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/QingYu-CLI-v0.10.4-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.4/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.10.4)
+[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
 
 Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.4"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.4" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.4"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,11 +30,11 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## 最近の更新
 
-**パソコンを替えても、覚えた訂正を引き継げます。** 「HY」を「AGY」に直すよう覚えさせた場合、辞書を JSON で移行してもその訂正は有効です。以前の操作を取り消しても、あとから覚えた別名は残ります。Windows では、長い録音で認識結果が空だった場合に録音を残して再試行できます。
+**最後の一文字を直すだけで、単語全体を覚え直します。** たとえば「gutuup」を誤って「GitHup」と訂正したとします。自動学習がオンなら、対応する入力欄や履歴で末尾の p を b に直すと、元の訂正が「GitHub」に更新されます。大文字と小文字の違いで反映されなかった繰り返しの訂正も再処理します。その他の候補は折りたたみ、毎日の確認通知を廃止しました。
 
-**一度直せば覚えます。** 聞き間違えた語を入力欄でそのまま直し、送信するか次の音声入力を始めると、清語がその語を覚えて「覚えました」と表示します。「取り消す」を押せば、以後は学習しません。GitHub が gutuup になるような、辞書の語と発音が近い間違いはその場で直します。名前が一般的な語に聞き取られたときは、AI 整形が両方を見比べ、文全体から判断します。どの修正を覚えるかも、先に AI 整形が確かめます。どちらも「学習・予測と辞書」の上部でオフにできます。Mac と Windows の両方で使えます。
+**何を覚えたか確認するには** 「学習・予測と辞書」の「最近覚えた語」で、訂正の確認や取り消しができます。覚えた英語の固有名詞だけを話すと、過去の聞き間違いを手がかりに綴りを補正します。AI 整形がオンなら、整形後にも綴りを照合します。
 
-<p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="「学習・予測と辞書」のページ：確認待ちの修正、自動学習のスイッチ、分類ごとに折りたたまれた辞書"></a></p>
+<p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="「学習・予測と辞書」の自動学習スイッチ、最近覚えた語、任意の訂正候補"></a></p>
 
 **声に合わせて光る珠。** 最初のページにあるガラスの珠をクリックすると話せます。話している間は、大きな珠がデスクトップに現れて声に合わせて動きます。クリックで終了、ドラッグで移動できます。「テーマ」で 8 色から選べ、画面の色も変わります。細い表示がよければ「バーの中の小さな珠」を選んでください。
 
@@ -97,7 +97,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 **AGY が HY になったのは、音声認識のとき？ それとも文章を整えたとき？**
 
-**履歴 → 修正** で元の認識結果と入力された文章を比較できます。`HY` を `AGY` に直し、覚えさせたい修正にチェックを入れます。次回から一致する単語を修正し、`WHY` の中の文字はそのまま残します。
+**履歴 → 修正** で元の認識結果と入力された文章を比較できます。`HY` を `AGY` に直して保存します。検出した訂正には最初からチェックが入っているので、覚えさせたくない項目だけ外してください。`WHY` の中の文字はそのまま残ります。
 
 一文字だけの修正には周囲の語も使えます。後から辞書に追加したり、修正文を残して学習だけを取り消したりできます。送信済みのメッセージは変わりません。入力欄でそのまま直すだけでも覚えます。
 

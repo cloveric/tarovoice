@@ -1088,6 +1088,8 @@ fn learned_words_and_doubts_are_settled_with_one_click() {
     assert!(!page.shows("terroberg") && !aliases(&page, "TaroBird").contains(&"terroberg".to_owned()));
     assert!(page.shows("以后不再把「terroberg」改成「TaroBird」"));
 
+    assert!(!page.shows("这条规则像是学错了") && !page.shows("是不是听错了？"));
+    page.click("其他纠错建议（可选）");
     page.click("删掉");
     assert!(aliases(&page, "WorkBuddy").is_empty() && !page.shows("这条规则像是学错了"));
     page.click("是，以后都改");

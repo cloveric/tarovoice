@@ -3,7 +3,6 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use qingyu_core::{
     edit_pairs, ui_text, ui_text_fmt, CommonWords, EditPair, EditResult, LearnedCorrection, LearnedState, LexiconDoubt,
 };
@@ -15,15 +14,12 @@ use crate::state::{AppMsg, AppState, AppTab, HUDMode};
 /// Shared with the Mac app.
 static COMMON_WORDS: &[u8] = include_bytes!("../../../../Sources/QingYuApp/Resources/common-words.txt");
 const NOTICE_TIME: Duration = Duration::from_secs(6);
-/// Doubtful words are collected, and asked about at most once a day.
-const DOUBTS_TO_ASK: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LearningNews {
     Learned(Vec<LearnedCorrection>),
     /// The owner changed our correction back.
     Forgotten(LearnedCorrection),
-    Doubts(usize),
 }
 
 /// What automatic learning has to say, in one line.
@@ -42,7 +38,6 @@ impl LearningNotice {
         match self.news {
             LearningNews::Learned(_) => Icon::CheckCircle,
             LearningNews::Forgotten(_) => Icon::Undo,
-            LearningNews::Doubts(_) => Icon::HelpCircle,
         }
     }
 
@@ -50,7 +45,6 @@ impl LearningNotice {
         match &self.news {
             LearningNews::Learned(_) => ui_text("已记住"),
             LearningNews::Forgotten(_) => ui_text("以后不改成"),
-            LearningNews::Doubts(count) => ui_text_fmt("有 {0} 个词拿不准", &[&count.to_string()]),
         }
     }
 
@@ -66,7 +60,6 @@ impl LearningNotice {
                 terms.join(&ui_text("、"))
             }
             LearningNews::Forgotten(item) => item.to.clone(),
-            LearningNews::Doubts(_) => String::new(),
         }
     }
 
@@ -78,6 +71,11 @@ impl LearningNotice {
 impl AppState {
     pub(crate) fn start_edit_observer(&mut self) {
         CommonWords::install(COMMON_WORDS);
+        if let (Some(words), Ok(mut store)) = (CommonWords::shared(), self.store.lock()) {
+            store.recover_repeated_spellings(words);
+            self.entries.clone_from(&store.entries);
+            self.learned.clone_from(&store.learned);
+        }
         let send = self.background_sender();
         let epoch = self.learning_epoch;
         self.edit_observer = EditObserver::start(move |results| send(AppMsg::Corrected(epoch, results)));
@@ -135,7 +133,7 @@ impl AppState {
                 let Ok(store) = self.store.lock() else { return };
                 edit_pairs(&result.typed, &result.kept, &result.raw, &store.entries, words, asks)
             };
-            if !asks || pairs.iter().all(|p| p.reverts) {
+            if !asks || pairs.iter().all(|p| p.reverts || p.replacing.is_some()) {
                 self.learn_pairs(&pairs, result.hasty, false);
                 continue;
             }
@@ -247,17 +245,6 @@ impl AppState {
             return;
         }
         self.doubts = doubts;
-        let asked = self.ui_preferences.learning_doubts_asked_at;
-        if !self.settings.learn_from_edits
-            || self.doubts.len() < DOUBTS_TO_ASK
-            || self.showing_lexicon()
-            || asked.is_some_and(|at| Utc::now().signed_duration_since(at) < chrono::Duration::hours(24))
-        {
-            return;
-        }
-        self.ui_preferences.learning_doubts_asked_at = Some(Utc::now());
-        self.persist_ui_preferences();
-        self.waiting_notice.get_or_insert(LearningNews::Doubts(self.doubts.len()));
     }
 
     fn showing_lexicon(&self) -> bool {
@@ -428,7 +415,7 @@ mod tests {
         state.preserved_audio_path = Some("kept.wav".into());
         state.cancel_transcription();
         assert!(state.hud_mode.is_hidden() && state.preserved_audio_path.is_some(), "closing it touches nothing else");
-        state.hud_mode = HUDMode::Notice(LearningNotice::new(LearningNews::Doubts(3)));
+        state.hud_mode = HUDMode::Notice(LearningNotice::new(LearningNews::Learned(Vec::new())));
         if let HUDMode::Notice(notice) = &mut state.hud_mode {
             notice.shown_at = Instant::now().checked_sub(NOTICE_TIME).unwrap();
         }
@@ -480,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn doubts_are_asked_about_once_a_day_and_not_on_their_own_page() {
+    fn optional_suggestions_do_not_interrupt_dictation() {
         let mut state = app();
         let doubts: Vec<_> = ["a", "b", "c"]
             .map(|from| LexiconDoubt { from: from.into(), to: "Bot".into(), odd_rule: false, count: 1 })
@@ -494,11 +481,7 @@ mod tests {
         state.doubts_found(0, doubts[..2].to_vec());
         assert!(state.waiting_notice.is_none());
         state.doubts_found(0, doubts.clone());
-        assert_eq!(state.waiting_notice.take(), Some(LearningNews::Doubts(3)));
-        state.doubts_found(0, doubts.clone());
+        assert_eq!(state.doubts, doubts);
         assert!(state.waiting_notice.is_none());
-        state.ui_preferences.learning_doubts_asked_at = Some(Utc::now() - chrono::Duration::hours(25));
-        state.doubts_found(0, doubts);
-        assert!(state.waiting_notice.is_some());
     }
 }

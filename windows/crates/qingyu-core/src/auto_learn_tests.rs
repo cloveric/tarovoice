@@ -332,6 +332,76 @@ fn doubts() {
     assert!(find(&s).is_empty());
 }
 
+#[test]
+fn corrected_typo_replaces_its_source_and_survives_restart() {
+    let mut s = store();
+    let wrong = [EditPair::new("gutuup", "GitHup", true)];
+    s.learn(&wrong, false, false);
+    let second = edit_pairs("gutuup", "GitHub", "gutuup", &s.entries, words(), false);
+    assert_eq!(second[0].replacing.as_deref(), Some("GitHup"));
+    let pairs = edit_pairs("打开 GitHup。", "打开 GitHub。", "打开gutuup", &s.entries, words(), true);
+    assert_eq!(pairs[0].replacing.as_deref(), Some("GitHup"));
+    assert_eq!(s.learn(&pairs, false, true)[0].to, "GitHub");
+    assert!(s.learn(&wrong, false, false).is_empty(), "late model response");
+    let loaded = LexiconStore::open(Some(s.data_directory.clone()), false);
+    assert_eq!(loaded.recognition_words(), ["GitHub"]);
+    assert_eq!(loaded.entries[0].aliases, ["gutuup"]);
+    assert_eq!(format("gutuup", &AppSettings::default(), &loaded.entries).primary_text, "GitHub");
+    assert!(crate::edit_learning::repair("https://GitHub", "https://GitHup", "https://gutuup", &loaded.entries).is_none());
+}
+
+#[test]
+fn fixing_one_alias_keeps_other_rules() {
+    let mut s = store();
+    s.learn(&[EditPair::new("云栖录", "云栖目", true), EditPair::new("云七目", "云栖目", true)], false, false);
+    s.entries.push(entry("云栖木"));
+    let pairs = edit_pairs("打开云栖目", "打开云栖木", "打开云栖录", &s.entries, words(), false);
+    assert_eq!(s.learn(&pairs, false, false)[0].from, "云栖录");
+    assert_eq!(s.entries[0].aliases, ["云七目"]);
+    assert_eq!(s.entries[1].aliases, ["云栖录"]);
+    assert!(s.learn(&pairs, false, false).is_empty());
+}
+
+#[test]
+fn recover_repeated_case_variants_and_polish() {
+    let mut s = store();
+    s.replace_entries(vec![entry("tarobird")]);
+    let id = s.entries[0].id;
+    for from in ["Tro bird", "Taro bird", "unrelated"] {
+        s.learn(&[EditPair::new(from, "Tarobird", false)], false, false);
+        if from != "unrelated" { s.learned[0].count = 2; }
+    }
+    s.settings.learn_from_edits = false;
+    s.recover_repeated_spellings(words());
+    assert!(s.entries[0].aliases.is_empty());
+    s.settings.learn_from_edits = true;
+    s.recover_repeated_spellings(words());
+    s.recover_repeated_spellings(words());
+    assert_eq!(s.learned.iter().map(|i| i.count).collect::<Vec<_>>(), [1, 2, 2]);
+    assert_eq!(s.learned.iter().filter(|i| i.state == LearnedState::Learned).count(), 2);
+    assert_eq!(s.entries[0].id, id);
+    assert_eq!(s.entries[0].aliases, ["Taro bird", "Tro bird"]);
+    for raw in ["Tro bird.", "Troberg.", "Trober。", "Terobird", "Traobird", "tarobird"] {
+        for polish in [None, Some("Traobird"), Some("Taro bird")] {
+            let out = ChineseFormatter::format_with_words(raw, SceneMode::Chat, &AppSettings::default(), &s.entries, polish, None, Some(words()));
+            assert_eq!(out.primary_text.trim_matches(['.', '。']), "Tarobird", "{raw} {polish:?}");
+        }
+    }
+    s.undo_learned(&[s.learned[1].id]);
+    assert_eq!(s.entries[0].term, "tarobird");
+}
+
+#[test]
+fn retyped_suffix_is_part_of_the_correction() {
+    let mut t = EditTracker::default();
+    see(&mut t, "GitHup", 1.0);
+    assert!(t.adopt("GitHup", "gutuup", Some(6)));
+    for (i, text) in ["Git", "GitH", "GitHu", "GitHub"].into_iter().enumerate() {
+        see(&mut t, text, i as f64 + 2.0);
+    }
+    assert_eq!(see(&mut t, "", 6.0), ["GitHub"]);
+}
+
 // MARK: - Following the field
 
 fn see(t: &mut EditTracker, text: &str, now: f64) -> Vec<String> {

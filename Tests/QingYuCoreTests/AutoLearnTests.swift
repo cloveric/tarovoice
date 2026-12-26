@@ -341,6 +341,83 @@ final class AutoLearnTests: XCTestCase {
         XCTAssertTrue(same.adopt("好的。", raw: "", caret: 6))
     }
 
+    func testCorrectingAnAutoLearnedTypoReplacesItsSource() throws {
+        let s = store()
+        let wrong = EditPair(from: "gutuup", to: "GitHup", certain: true)
+        s.learn([wrong])
+        let sameField = EditLearning.pairs(before: "gutuup", after: "GitHub", raw: "gutuup", entries: s.entries, words: Self.words)
+        XCTAssertEqual(sameField.first?.replacing, "GitHup")
+        let pairs = EditLearning.pairs(before: "打开 GitHup。", after: "打开 GitHub。", raw: "打开gutuup",
+                                       entries: s.entries, words: Self.words, withModel: true)
+        XCTAssertEqual(pairs.first?.replacing, "GitHup")
+        XCTAssertEqual(s.learn(pairs).map(\.to), ["GitHub"])
+        XCTAssertTrue(s.learn([wrong]).isEmpty, "a delayed verdict must not bring the mistake back")
+        let loaded = LexiconStore(dataDirectory: s.dataDirectory, seedIfEmpty: false)
+        XCTAssertEqual(loaded.entries.map(\.term), ["GitHub"])
+        XCTAssertEqual(loaded.entries.first?.aliases, ["gutuup"])
+        XCTAssertEqual(loaded.recognitionWords(), ["GitHub"])
+        XCTAssertEqual(ChineseFormatter.format(rawText: "gutuup", scene: .chat, settings: AppSettings(),
+                                              entries: loaded.entries).primaryText, "GitHub")
+        XCTAssertNil(EditLearning.repair(before: "打开 GitHub", after: "打开 GitHup", raw: "打开其他", entries: loaded.entries))
+        XCTAssertNil(EditLearning.repair(before: "https://GitHub", after: "https://GitHup", raw: "https://gutuup", entries: loaded.entries))
+    }
+
+    func testFixingOneAliasKeepsOtherRulesAndHonorsOptOut() {
+        let s = store()
+        s.learn([EditPair(from: "云栖录", to: "云栖目", certain: true), EditPair(from: "云七目", to: "云栖目", certain: true)])
+        s.upsertEntry(entry("云栖木"))
+        let pairs = EditLearning.pairs(before: "打开云栖目", after: "打开云栖木", raw: "打开云栖录",
+                                       entries: s.entries, words: Self.words)
+        XCTAssertEqual(s.learn(pairs).map(\.from), ["云栖录"])
+        XCTAssertEqual(s.entries.first { $0.term == "云栖目" }?.aliases, ["云七目"])
+        XCTAssertEqual(s.entries.first { $0.term == "云栖木" }?.aliases, ["云栖录"])
+        XCTAssertTrue(s.learn(pairs).isEmpty)
+        let before = s.entries
+        XCTAssertTrue(s.learn([EditPair(from: "云栖录", to: "云栖目", certain: true)]).isEmpty)
+        XCTAssertEqual(s.entries, before)
+    }
+
+    func testRecoverRepeatedCaseVariantsAndPolish() throws {
+        let s = store()
+        let original = entry("tarobird")
+        s.replaceEntries([original])
+        let waiting = ["Tro bird", "Taro bird", "unrelated"].map { from in
+            var item = LearnedCorrection(from: from, to: "Tarobird", state: .waiting, now: Date())
+            item.count = from == "unrelated" ? 1 : 2
+            return item
+        }
+        XCTAssertTrue(s.restoreLexicon(entries: s.entries, learned: waiting, associations: nil))
+        s.settings.learnFromEdits = false
+        s.recoverRepeatedSpellings(words: Self.words)
+        XCTAssertEqual(s.learned, waiting)
+        s.settings.learnFromEdits = true
+        s.recoverRepeatedSpellings(words: Self.words)
+        s.recoverRepeatedSpellings(words: Self.words)
+        XCTAssertEqual(s.learned.map(\.count), [2, 2, 1])
+        XCTAssertEqual(s.learned.map(\.state), [.learned, .learned, .waiting])
+        XCTAssertEqual(s.entries.first?.id, original.id)
+        XCTAssertEqual(s.entries.first?.aliases, ["Tro bird", "Taro bird"])
+        for raw in ["Tro bird.", "Troberg.", "Trober。", "Terobird", "Traobird", "tarobird"] {
+            for polish in [nil, "Traobird", "Taro bird"] {
+                let out = ChineseFormatter.format(rawText: raw, scene: .chat, settings: AppSettings(), entries: s.entries,
+                                                  externalPolishedText: polish)
+                XCTAssertEqual(out.primaryText.trimmingCharacters(in: .punctuationCharacters), "Tarobird", raw)
+            }
+        }
+        s.undoLearned(waiting[0].id)
+        XCTAssertEqual(s.entries.first?.term, "tarobird")
+    }
+
+    func testRetypedSuffixIsPartOfTheCorrection() {
+        var t = EditTracker()
+        _ = t.update("GitHup", at: 1)
+        XCTAssertTrue(t.adopt("GitHup", raw: "gutuup", caret: 6))
+        for (i, value) in ["Git", "GitH", "GitHu", "GitHub"].enumerated() {
+            _ = t.update(value, at: Double(i + 2))
+        }
+        XCTAssertEqual(t.update("", at: 6).map(\.kept), ["GitHub"])
+    }
+
     func testTrackerNeedsAnUnambiguousPlace() {
         var t = EditTracker()
         _ = t.update("好 好", at: 0)

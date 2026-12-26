@@ -22,6 +22,8 @@ public struct LearnedCorrection: Codable, Identifiable, Equatable, Sendable {
     public var addedEntry = false
     /// Older logs have no ID and cannot establish ownership of a whole entry.
     public var entryID: UUID?
+    /// Preserve the old spelling for undo when learning refined an existing term.
+    public var previousTerm: String?
     /// The model saw nothing worth remembering. Kept for a second correction, but no reason to ask.
     public var declined: Bool?
 

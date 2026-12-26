@@ -138,7 +138,6 @@ struct LearningNotice: Equatable {
     enum Kind: Equatable {
         case learned([LearnedCorrection])
         case forgotten(LearnedCorrection)
-        case doubts(Int)
     }
     let kind: Kind
 
@@ -146,14 +145,12 @@ struct LearningNotice: Equatable {
         switch kind {
         case .learned: "text.badge.checkmark"
         case .forgotten: "arrow.uturn.backward"
-        case .doubts: "questionmark.circle"
         }
     }
     var title: String {
         switch kind {
         case .learned: uiText("已记住")
         case .forgotten: uiText("以后不改成")
-        case .doubts(let count): uiText("有 \(count) 个词拿不准")
         }
     }
     var detail: String {
@@ -161,14 +158,12 @@ struct LearningNotice: Equatable {
         case .learned(let items): items.map(\.to).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             .joined(separator: uiText("、"))
         case .forgotten(let item): item.to
-        case .doubts: ""
         }
     }
     var hint: String {
         switch kind {
         case .learned(let items): items.map { uiText("以后听到「\($0.from)」会写成「\($0.to)」") }.joined(separator: "\n")
         case .forgotten(let item): uiText("「\(item.from)」不再改成「\(item.to)」")
-        case .doubts: uiText("在「行为联想及词库」里选对还是不对")
         }
     }
     var actionTitle: String {
@@ -466,6 +461,10 @@ final class AppViewModel: ObservableObject {
          editObserver: EditObserver? = nil) {
         self.editObserver = editObserver ?? EditObserver()
         let store = LexiconStore(dataDirectory: dataDirectory)
+        if enableSystemHooks {
+            Self.installCommonWords()
+            if let words = CommonWords.shared { store.recoverRepeatedSpellings(words: words) }
+        }
         let resolvedSecrets: SecretStoring = secretStore ?? (enableSystemHooks ? KeychainSecretStore() : InMemorySecretStore())
         systemHooksEnabled = enableSystemHooks
         self.store = store
@@ -500,7 +499,6 @@ final class AppViewModel: ObservableObject {
         if let problem = store.lastPersistenceError { showBanner(problem) }
         self.editObserver.onChange = { [weak self] in self?.learn(from: $0) }
         if enableSystemHooks {
-            Self.installCommonWords()
             syncLocalAgent()
             restoreCachedRelease()
             if CommandLine.arguments.contains("--update-failed") {
@@ -3434,7 +3432,7 @@ final class AppViewModel: ObservableObject {
             let pairs = EditLearning.pairs(before: result.typed, after: result.kept, raw: result.raw,
                                            entries: store.entries, words: words, withModel: asks)
             guard !pairs.isEmpty else { continue }
-            guard asks, pairs.contains(where: { !$0.reverts }) else {
+            guard asks, pairs.contains(where: { !$0.reverts && $0.replacing == nil }) else {
                 apply(pairs, hasty: result.hasty)
                 continue
             }
@@ -3520,26 +3518,16 @@ final class AppViewModel: ObservableObject {
             }.value
             guard !Task.isCancelled, let self else { return }
             if self.doubts != found { self.doubts = found }
-            self.askAboutDoubts()
         }
-    }
-
-    /// Asks once a few have come together, at most once a day.
-    private func askAboutDoubts() {
-        let key = "learningDoubtsAskedAt"
-        guard systemHooksEnabled, settings.learnFromEdits, doubts.count >= 3, selectedSection != .lexicon,
-              Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: key) > 86_400 else { return }
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
-        if waitingNotice == nil { show(LearningNotice(kind: .doubts(doubts.count))) }
     }
 
     // MARK: - Lexicon & Association Mutations (with Undo Stack)
 
     private func pushLexiconUndo(_ label: String, previous: [LexiconEntry]? = nil, includeAssociations: Bool = false,
-                                 learnedFromHistory: Bool = false) {
+                                 learnedFromHistory: Bool = false, previousLearning: [LearnedCorrection]? = nil) {
         lexiconUndoStack.append(LexiconUndoItem(label: label, previousEntries: previous ?? store.entries,
                                                previousAssociations: includeAssociations ? store.associations : nil,
-                                               learnedFromHistory: learnedFromHistory, previousLearning: store.learned))
+                                               learnedFromHistory: learnedFromHistory, previousLearning: previousLearning ?? store.learned))
         if lexiconUndoStack.count > 20 {
             lexiconUndoStack.removeFirst()
         }
@@ -3633,12 +3621,12 @@ final class AppViewModel: ObservableObject {
 
     @discardableResult
     func reviseHistory(_ record: HistoryRecord, text: String, selected: Set<HistoryCorrection>) -> Bool {
-        let previous = store.entries
+        let previous = store.entries, learning = store.learned
         guard let count = store.reviseHistory(id: record.id, text: text, selected: selected) else {
             showBanner(store.lastPersistenceError ?? uiText("未能保存修订"))
             return false
         }
-        if count > 0 { pushLexiconUndo(uiText("历史纠错"), previous: previous, learnedFromHistory: true) }
+        if count > 0 { pushLexiconUndo(uiText("历史纠错"), previous: previous, learnedFromHistory: true, previousLearning: learning) }
         syncFromStore()
         updateSandboxLiveAssociations()
         let result = count < selected.count ? uiText("修订已保存，重复或冲突项未学习")

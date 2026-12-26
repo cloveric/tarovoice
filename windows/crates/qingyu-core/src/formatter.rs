@@ -669,7 +669,8 @@ impl ChineseFormatter {
             entries.iter().filter(|e| !e.term.chars().any(PinyinHelper::is_cjk_char)).cloned().collect()
         };
         let restorations = normalized_ai.as_deref().filter(|_| !coding_mode)
-            .map(|s| spelling_edits(s, &after_safe_aliases, if language.is_none() { entries } else { &spellings }))
+            .map(|s| spelling_edits(s, &after_safe_aliases, if language.is_none() { entries } else { &spellings },
+                words.filter(|_| language.is_none() && settings.fix_sound_alikes)))
             .unwrap_or_default();
         let ai_punct = settings.punctuation_style_for(effective_scene, action);
         let external_norm_owned = normalized_ai.as_deref().map(|s| applying_aliases(&restorations, s));
@@ -1800,7 +1801,7 @@ fn overlaps_any(blocked: &[(usize, usize)], span: (usize, usize)) -> bool {
     blocked.iter().any(|&b| overlaps(b, span))
 }
 
-fn protected_ranges(text: &str) -> Vec<(usize, usize)> {
+pub(crate) fn protected_ranges(text: &str) -> Vec<(usize, usize)> {
     let (mut out, mut from) = (Vec::new(), 0);
     while let Some(m) = protected_regex().find_at(text, from) {
         let (start, mut end) = (m.start(), m.end());
@@ -1950,7 +1951,7 @@ pub(crate) fn find_alias_matches(text: &str, alias: &str, blocked: &[(usize, usi
         .collect()
 }
 
-fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry]) -> Vec<TextEditItem> {
+fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry], words: Option<&CommonWords>) -> Vec<TextEditItem> {
     let blocked = protected_ranges(prepared);
     let protected_result = protected_ranges(result);
     let mut missing = HashMap::new();
@@ -1966,6 +1967,12 @@ fn spelling_edits(result: &str, prepared: &str, entries: &[LexiconEntry]) -> Vec
         true
     }).cloned().collect();
     let mut edits: Vec<_> = alias_edits(result, &active, true).into_iter().filter(|e| e.applied).collect();
+    if edits.is_empty() && active.len() == 1
+        && prepared.trim_matches(|c: char| c.is_whitespace() || ".,!?。，！？".contains(c)) == active[0].term {
+        if let Some(fix) = words.and_then(|w| crate::sound_alike::isolated_name(result, entries, w, &protected_result)) {
+            if fix.replacement == active[0].term { return vec![fix]; }
+        }
+    }
     let mut totals = HashMap::new();
     for e in &edits {
         *totals.entry(e.replacement.clone()).or_insert(0) += e.alias_ranges.as_ref().map_or(0, Vec::len);
@@ -2053,6 +2060,7 @@ fn alias_edits(text: &str, entries: &[LexiconEntry], restoring: bool) -> Vec<Tex
     let mut seen_pairs: HashSet<String> = HashSet::new();
 
     for (alias, entry) in pairs {
+        if entry.rejected_aliases.iter().any(|a| a.eq_ignore_ascii_case(alias)) { continue; }
         let key = format!("{}->{}", alias.to_lowercase(), entry.term);
         if !seen_pairs.insert(key) {
             continue;
