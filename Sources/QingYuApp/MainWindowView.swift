@@ -17,8 +17,8 @@ struct MainWindowView: View {
             ZStack(alignment: .bottom) {
                 Group {
                     switch viewModel.selectedSection {
-                    case .sandbox:
-                        SandboxView(viewModel: viewModel)
+                    case .home:
+                        HomeView(viewModel: viewModel)
                     case .shortcuts:
                         ShortcutsView(viewModel: viewModel)
                     case .lexicon:

@@ -97,4 +97,4 @@
 
 可对照 [Gemini 音频](https://ai.google.dev/gemini-api/docs/audio)、[Cloud STT v1](https://docs.cloud.google.com/speech-to-text/docs/reference/rest/v1/RecognitionConfig)、[OpenAI](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create)、[Groq](https://console.groq.com/docs/speech-to-text) 与 [Deepgram](https://developers.deepgram.com/docs/nova-3-language-prompting) 查阅格式和语言。自定义兼容接口按 OpenAI 转写协议发送 multipart 文件并读取 JSON 的 `text` 字段。
 
-「云端待调用」只表示本地配置齐全。要确认账号、模型和额度可用，在「试写区」中选择一段测试音频。该操作会发给已授权的所选服务，可能产生费用。
+「云端待调用」只表示本地配置齐全。要确认账号、模型和额度可用，在「首页」右上角点「音频文件转文字…」，选一段测试音频。该操作会发给已授权的所选服务，可能产生费用。

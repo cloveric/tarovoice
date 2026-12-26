@@ -208,7 +208,7 @@ final class SettingsInteractionTests: XCTestCase {
 
     @MainActor
     func testTranslationKeyCanBeRecordedOnTheFirstPage() async throws {
-        try await withPage(.sandbox) { page in
+        try await withPage(.home) { page in
             try await page.click(uiText("录制快捷键"))
             XCTAssertEqual(page.vm.capturingAction, .translate(.english))
             let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
@@ -252,7 +252,7 @@ final class SettingsInteractionTests: XCTestCase {
 
     @MainActor
     func testInsertionSwitchOnTheFirstPage() async throws {
-        try await withPage(.sandbox) { page in
+        try await withPage(.home) { page in
             for (label, style) in [(uiText("浮窗确认"), CommitStyle.candidateBar), (uiText("直接上屏"), .directWithUndo)] {
                 try await page.click(label)
                 XCTAssertEqual(page.vm.settings.commitStyle, style)

@@ -73,7 +73,7 @@ impl ProcessTextRequest {
             asr_latency_ms: 0,
             asr_engine_label: ui_text("本地模拟"),
             engine_location: EngineLocation::Simulated,
-            active_app_name: ui_text("沙盒试写区"),
+            active_app_name: ui_text("清语首页"),
             active_bundle_id: "local.qingyu.sandbox".to_string(),
             target: None,
             scene_override: None,
@@ -97,7 +97,7 @@ impl<'a> TranscribeRequest<'a> {
         Self {
             audio_file,
             audio_duration_ms: 0,
-            active_app_name: ui_text("沙盒试写区"),
+            active_app_name: ui_text("清语首页"),
             active_bundle_id: "local.qingyu.sandbox".to_string(),
             target: None,
             scene_override: None,

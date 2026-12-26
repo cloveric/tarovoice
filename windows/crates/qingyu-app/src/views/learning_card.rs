@@ -34,7 +34,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         row_divider(ui, theme);
         row(ui, "associations", Icon::AlignLeft, "中文联想与续写", "只在确认浮窗里出现", "", &mut settings.enable_associations);
         row_divider(ui, theme);
-        row(ui, "homophone_hints", Icon::Sandbox, "同音纠错建议", "只在确认浮窗里出现", "", &mut settings.enable_homophone_hints);
+        row(ui, "homophone_hints", Icon::Suggest, "同音纠错建议", "只在确认浮窗里出现", "", &mut settings.enable_homophone_hints);
         row_divider(ui, theme);
         row(ui, "learn_chosen_homophones", Icon::Lexicon, "选过的同音建议记进词库", "下次直接写对", "", &mut settings.learn_chosen_homophones);
         if !state.doubts.is_empty() {

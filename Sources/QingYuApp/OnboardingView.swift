@@ -72,7 +72,7 @@ struct OnboardingView: View {
             HStack(spacing: 16) {
                 InterfaceLanguageMenu(viewModel: viewModel)
                 Divider().frame(height: 18)
-                Button(uiText("跳过，先去试写区")) {
+                Button(uiText("跳过")) {
                     viewModel.completeOnboarding()
                 }
                 .font(.qingYu(.action, weight: .medium))
@@ -466,7 +466,7 @@ struct OnboardingView: View {
                 .shadow(color: Color.black.opacity(0.10), radius: 14, y: 6)
 
             VStack(spacing: 5) {
-                Text(viewModel.isProviderQuickReady(activeMode) ? uiText("引擎配置就绪") : uiText("可先体验试写区"))
+                Text(viewModel.isProviderQuickReady(activeMode) ? uiText("引擎配置就绪") : uiText("识别引擎还没就绪"))
                     .font(.qingYu(.heading, weight: .bold))
                     .foregroundStyle(QingYuTheme.ink)
                 Text(uiText("语音输入需要可用的识别服务和麦克风权限，可在「识别与润色」中检查配置。"))

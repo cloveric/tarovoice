@@ -64,7 +64,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 2. **マイクの使用を許可します。** Mac でほかのアプリに入力するには、アクセシビリティの許可も必要です。入力欄にカーソルを置き、Mac は <kbd>Option</kbd> + <kbd>Space</kbd>、Windows は <kbd>Alt</kbd> + <kbd>Space</kbd> を押します。話し終えたらもう一度押します。
 3. **そのまま入力を続けられます。** 初期設定では文字がカーソル位置に入ります。先に文章を確認したいときは「自動入力」をオフにしてください。フローティングバーをドラッグすると、アプリを終了するまで位置を覚えます。
 
-**モデルがなくても試せます。** 「お試し入力」に左の文を貼り付け、ローカルの整形ルールを試してみてください。
+**英語の専門用語も正しく書きます。** この整形は端末内で行われ、モデルも通信も使いません。
 
 | 入力 | 整形後 |
 | --- | --- |
@@ -121,7 +121,7 @@ Mac では右 Option、Windows では右 Alt の長押しも選べます。右 C
 
 話し終わったあとの通知は、初期設定では表示されません。貼り付けキーが送られたか確かめたいときは、「キーと翻訳」の「入力後に通知を表示」をオンにしてください。端末に文字が出ない場合は、通知のコピーアイコン、ウィジェットのパネル、または履歴から文章をコピーできます。Windows では[対応する端末やリモートデスクトップ](windows/README.md)用に **Ctrl+V**、**Ctrl+Shift+V**、**Shift+Insert** を選べます。Enter は自動送信されません。
 
-[キー設定](docs/assets/shortcuts-ja.png) · [ライト](docs/assets/hud-light-ja.png) · [ダーク](docs/assets/hud-dark-ja.png) · [辞書](docs/assets/lexicon-light-ja.png) · [お試し入力](docs/assets/sandbox-light-ja.png)
+[キー設定](docs/assets/shortcuts-ja.png) · [ライト](docs/assets/hud-light-ja.png) · [ダーク](docs/assets/hud-dark-ja.png) · [辞書](docs/assets/lexicon-light-ja.png) · [ホーム](docs/assets/home-light-ja.png)
 
 ## そのほかの機能
 

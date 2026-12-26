@@ -30,7 +30,7 @@ struct PermissionsView: View {
                                 permission(viewModel.accessibilityTrusted, viewModel.accessibilityTrusted ? uiText("已授权") : uiText("未授权"),
                                            uiText("打开系统设置")) { viewModel.requestAccessibilityPermission() }
                             }
-                            .help(uiText("在其他应用中自动粘贴文字。未授权时只复制到剪贴板，仍可使用试写区。"))
+                            .help(uiText("在其他应用中自动粘贴文字。未授权时只复制到剪贴板。"))
                         }
                     }
 

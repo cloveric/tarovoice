@@ -45,7 +45,7 @@ fn caption(state: &AppState, compact: bool) -> String {
     })
 }
 
-/// Nothing but the ball. It is the button: on the first page for the practice area, in the panel for every app.
+/// Nothing but the ball. It is the button: on the first page for that page, in the panel for every app.
 /// `bleed`: how far the waves may run beyond the space this takes.
 pub fn stage(ui: &mut Ui, theme: &Theme, state: &AppState, compact: bool, bleed: f32) -> Response {
     let (radius, y, reach, height, gap, bottom) =

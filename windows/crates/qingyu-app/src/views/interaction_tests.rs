@@ -332,7 +332,7 @@ fn feature_shortcuts_are_recorded_added_changed_and_removed() {
 #[test]
 fn quick_panel_sets_the_language_and_the_tone_separately() {
     use qingyu_core::{DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::Warm, TranslationLanguage::{self, *}};
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     page.state.settings.select_rewrite_preset("custom");
     let mut config = page.state.settings.rewrite_config(Some("custom"));
     (config.endpoint, config.model) = ("http://127.0.0.1:9/v1/chat/completions".into(), "test".into());
@@ -418,7 +418,7 @@ fn one_shortcut_can_translate_in_a_style() {
 #[test]
 fn a_translation_key_can_be_recorded_on_the_first_page() {
     use qingyu_core::{CustomHotkey, DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::Warm, TranslationLanguage::*};
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     let key = CustomHotkey { key: 49, modifiers: 2, hold: false };
     page.click("录制快捷键");
     assert_eq!(page.state.capturing_action, Some(Translate(English)));
@@ -433,7 +433,7 @@ fn a_translation_key_can_be_recorded_on_the_first_page() {
     // It shows the key that does both when that is the one in use.
     page.state.remove_shortcut(Translate(English));
     page.state.select_action_key(TranslateInStyle(English, Warm), key);
-    page.state.selected_tab = AppTab::Sandbox;
+    page.state.selected_tab = AppTab::Home;
     page.frame(vec![]);
     assert!(page.shows("温暖亲和") && page.shows(&key.title()));
 }
@@ -783,7 +783,7 @@ fn a_history_line_opens_to_show_how_it_came_about() {
 
 #[test]
 fn quick_engine_panel_lands_on_the_speech_page() {
-    let mut page = Page::open(AppTab::Sandbox);
+    let mut page = Page::open(AppTab::Home);
     page.state.engines_ui.page = EnginesPage::Polish;
     page.state.engines_ui.viewed_asr = Some(ASREngineMode::Groq);
     page.state.engines_ui.model_picker_open = false;
@@ -1164,7 +1164,7 @@ fn a_finished_dictation_says_nothing_unless_asked_to() {
 #[test]
 fn the_ball_on_the_first_page_is_the_button() {
     use crate::state::HUDMode;
-    let mut page = Page::open_in(AppTab::Sandbox, AppPalette::Pearl);
+    let mut page = Page::open_in(AppTab::Home, AppPalette::Pearl);
     // Without a service for the translation it stops before the microphone is opened.
     page.state.settings.dictation_translation = Some(qingyu_core::TranslationLanguage::English);
     page.state.hud_mode = HUDMode::Hidden;

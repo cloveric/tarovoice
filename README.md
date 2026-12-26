@@ -64,7 +64,7 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 2. **Allow the microphone.** On Mac, enable Accessibility to paste into other apps. Put the cursor in a text field. Press <kbd>Option</kbd> + <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> + <kbd>Space</kbd> on Windows. Speak, then press the same shortcut to finish.
 3. **Keep typing.** Auto-insert is on for new installs. For a final look before pasting, turn it off in the floating panel. Drag the panel away from the text and it will stay there for this session.
 
-**Try it without a model.** Skip to **Try Dictation**, paste the first line below and click **Format**. These spelling fixes run locally.
+**Technical terms come out right.** These spelling fixes run on your computer, without a model or a network.
 
 | Before | After |
 | --- | --- |
@@ -121,7 +121,7 @@ Prefer a preset? Hold **right Option** on Mac or **right Alt** on Windows. On ke
 
 QingYu stays quiet once the text is in. To see when it has sent the paste shortcut, turn on **Keys & Translation → Show a note after inserting**. If a terminal didn’t receive the text, use the copy icon on that note, or copy it from the widget’s panel or History, and paste manually. Windows users can choose **Ctrl+V**, **Ctrl+Shift+V** or **Shift+Insert** for [supported terminal and remote clients](windows/README.md). QingYu adds no Enter keystroke.
 
-[Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Practice area](docs/assets/sandbox-light-en.png)
+[Shortcut settings](docs/assets/shortcuts-en.png) · [Light HUD](docs/assets/hud-light-en.png) · [Dark HUD](docs/assets/hud-dark-en.png) · [Dictionary](docs/assets/lexicon-light-en.png) · [Home](docs/assets/home-light-en.png)
 
 ## Everyday extras
 

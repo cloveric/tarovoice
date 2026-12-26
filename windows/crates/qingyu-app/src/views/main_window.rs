@@ -9,7 +9,7 @@ use crate::onboarding::render_onboarding_modal;
 use crate::porcelain::porcelain;
 use crate::state::{AppState, AppTab, LauncherState, UpdateDownloadState, APP_VERSION};
 use crate::theme::{with_alpha, Theme, TypeScale};
-use crate::views::{engines, history, lexicon, modes, permissions, sandbox, shortcuts, theme as theme_view};
+use crate::views::{engines, history, home, lexicon, modes, permissions, shortcuts, theme as theme_view};
 use crate::widgets::{
     compact_switch, elided_galley, hairline_divider, icon_button, keyboard_focus_ring, language_menu_ui, logo_mark,
     modal_backdrop, primary_button, secondary_button, styled_button, text_width, window_buttons, window_drag_area,
@@ -125,7 +125,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
         .frame(Frame::new().fill(theme.canvas).inner_margin(Margin::ZERO))
         .show(ctx, |ui| {
             match state.selected_tab {
-                AppTab::Sandbox => sandbox::title_bar(ui, theme, state),
+                AppTab::Home => home::title_bar(ui, theme, state),
                 AppTab::Shortcuts => shortcuts::title_bar(ui, theme, state),
                 AppTab::Lexicon => lexicon::title_bar(ui, theme, state),
                 AppTab::Modes => modes::title_bar(ui, theme, state),
@@ -136,7 +136,7 @@ pub fn render_main_window(ctx: &egui::Context, theme: &Theme, state: &mut AppSta
             }
             render_unfinished_strips(ui, theme, state);
             match state.selected_tab {
-                AppTab::Sandbox => sandbox::render(ui, theme, state),
+                AppTab::Home => home::render(ui, theme, state),
                 AppTab::Shortcuts => shortcuts::render(ui, theme, state),
                 AppTab::Lexicon => lexicon::render(ui, theme, state),
                 AppTab::Modes => modes::render(ui, theme, state),

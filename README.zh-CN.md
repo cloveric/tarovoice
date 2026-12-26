@@ -64,7 +64,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 2. **打开麦克风权限。** Mac 跨应用上屏还需要辅助功能权限。在输入框里按 <kbd>Option</kbd> + <kbd>Space</kbd>，Windows 上按 <kbd>Alt</kbd> + <kbd>Space</kbd>。说完再按一次。
 3. **接着写就行。** 新安装默认直接上屏。需要先检查文字，在浮标弹出栏关掉「直接上屏」。浮窗挡住光标时，把它移到顺手的位置，本次使用期间会记住。
 
-**还没装模型也能试。** 打开「试写与浮窗」，粘贴左边的句子，看看本机规则如何处理英文术语。
+**英文术语会自动写对。** 这一步在本机完成，不用大模型，也不用联网。
 
 | 输入 | 整理后 |
 | --- | --- |
@@ -121,7 +121,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 说完后默认不弹提示。想知道粘贴快捷键有没有发出去，在 **快捷键与翻译** 打开「上屏后提示一下」。终端没出字时，点提示上的复制图标取回本次文字，也可以从浮标的面板或历史记录里复制，再手动粘贴。Windows 可为[常用终端和远程桌面](windows/README.md)单独选择 **Ctrl+V**、**Ctrl+Shift+V** 或 **Shift+Insert**。清语不会替你按回车。
 
-[快捷键设置](docs/assets/shortcuts.png) · [浅色浮窗](docs/assets/hud-light.png) · [深色浮窗](docs/assets/hud-dark.png) · [词库](docs/assets/lexicon-light.png) · [试写区](docs/assets/sandbox-light.png)
+[快捷键设置](docs/assets/shortcuts.png) · [浅色浮窗](docs/assets/hud-light.png) · [深色浮窗](docs/assets/hud-dark.png) · [词库](docs/assets/lexicon-light.png) · [首页](docs/assets/home-light.png)
 
 ## 其他常用功能
 

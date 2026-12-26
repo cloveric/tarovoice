@@ -401,7 +401,7 @@ public final class DictationPipeline {
     public func processAudioFile(
         url: URL,
         audioDurationMs: Int = 0,
-        activeAppName: String = uiText("沙盒试写区"),
+        activeAppName: String = uiText("清语首页"),
         activeBundleID: String = "local.qingyu.sandbox",
         target: FocusTarget? = nil,
         sceneOverride: SceneMode? = nil
@@ -481,7 +481,7 @@ public final class DictationPipeline {
         asrLatencyMs: Int = 0,
         asrEngineLabel: String = uiText("本地模拟"),
         engineLocation: EngineLocation = .simulated,
-        activeAppName: String = uiText("沙盒试写区"),
+        activeAppName: String = uiText("清语首页"),
         activeBundleID: String = "local.qingyu.sandbox",
         target: FocusTarget? = nil,
         sceneOverride: SceneMode? = nil,
@@ -566,7 +566,7 @@ public final class DictationPipeline {
         asrLatencyMs: Int = 0,
         asrEngineLabel: String = uiText("本地模拟"),
         engineLocation: EngineLocation = .simulated,
-        activeAppName: String = uiText("沙盒试写区"),
+        activeAppName: String = uiText("清语首页"),
         activeBundleID: String = "local.qingyu.sandbox",
         target: FocusTarget? = nil,
         sceneOverride: SceneMode? = nil,

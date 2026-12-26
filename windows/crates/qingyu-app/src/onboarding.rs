@@ -130,7 +130,7 @@ pub fn render_onboarding_modal(ctx: &egui::Context, theme: &Theme, state: &mut A
                     let skip = ui
                         .add(
                             egui::Label::new(
-                                RichText::new(ui_text("跳过，先去试写区"))
+                                RichText::new(ui_text("跳过"))
                                     .font(theme.font(TypeScale::Action))
                                     .color(theme.ink_secondary),
                             )
@@ -699,7 +699,7 @@ fn render_step_ready(ui: &mut Ui, theme: &Theme, state: &AppState) {
             RichText::new(ui_text(if state.is_provider_quick_ready(active) {
                 "引擎配置就绪"
             } else {
-                "可先体验试写区"
+                "识别引擎还没就绪"
             }))
             .font(theme.font_bold(TypeScale::Heading))
             .color(theme.ink),

@@ -27,7 +27,6 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("引擎已切换", "Engine changed", "エンジンが変更されました"),
     ("录音期间识别引擎已切换为其他云端服务，已取消发送以保护隐私。", "The speech engine changed to another cloud service while recording. Nothing was sent, to protect your privacy.", "録音中に別のクラウドサービスへ切り替わったため、プライバシー保護のため送信を中止しました。"),
     ("该处已手动编辑，为避免覆盖你的修改未切换此项。", "You edited this part by hand, so it was left unchanged.", "手動で編集した箇所のため、上書きせずそのままにしました。"),
-    ("已填入试写结果", "Added to Try Dictation", "お試し入力に反映しました"),
     ("已复制到剪贴板，按 Ctrl+V 粘贴", "Copied. Press Ctrl+V to paste.", "コピーしました。Ctrl+V で貼り付けてください。"),
     ("已复制到剪贴板，请手动粘贴。", "Copied. Paste it where you need it.", "コピーしました。手動で貼り付けてください。"),
     ("未能自动粘贴", "Couldn’t paste automatically", "自動で貼り付けできません"),
@@ -79,7 +78,6 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
 
     // Try dictation
     ("在这里练习听写和整理文字，不会写入其他应用。", "Try dictation and editing here. Nothing is typed into other apps.", "ここで音声入力と文章整形を試せます。他のアプリには入力されません。"),
-    ("输入或粘贴一段口语听写原文…", "Type or paste some dictated text…", "話し言葉のテキストを入力または貼り付け…"),
     ("选择本地音频文件", "Choose an audio file", "音声ファイルを選択"),
 
     // Engines, keys and the local service
@@ -151,7 +149,7 @@ pub(crate) const WINDOWS_TEXT: &[(&str, &str, &str)] = &[
     ("图形渲染初始化失败（{0}）：{1}\n\n请确认显卡驱动或 DirectX 12 / OpenGL 2.0 运行环境正常。", "Graphics couldn’t be initialized ({0}): {1}\n\nCheck your graphics driver and DirectX 12 or OpenGL 2.0 support.", "グラフィックスを初期化できません（{0}）：{1}\n\nグラフィックスドライバーと DirectX 12 / OpenGL 2.0 の対応を確認してください。"),
     ("清语输入法 — 运行中断", "QingYu stopped unexpectedly", "清語が予期せず終了しました"),
     ("图形界面意外中断（{0}）：{1}\n\n您的设置与已保存的历史记录不受影响，未上屏的文字草稿会在重启后自动恢复。是否立即重新启动清语？", "The interface stopped unexpectedly ({0}): {1}\n\nYour settings and saved history are intact, and any uncommitted text draft will be restored when you reopen. Restart QingYu now?", "インターフェースが予期せず終了しました（{0}）：{1}\n\n設定と保存済みの履歴は保持されており、未確定のテキスト下書きは再起動後に自動で復元されます。今すぐ清語を再起動しますか？"),
-    ("已恢复上次中断前未上屏的听写内容，已保存到历史记录与试写区", "Restored your uncommitted dictation from before the interruption to History and Try Dictation", "前回の中断前に未確定だった音声入力を復元し、履歴とお試し入力に保存しました"),
+    ("上次中断前没上屏的文字已经找回，在首页和历史记录里", "Text from before the interruption is back, on Home and in History", "前回の中断前に入力されなかった文章を、ホームと履歴に戻しました"),
     ("无法启动快捷键分发线程：{0}", "Can’t start the shortcut listener: {0}", "ショートカットの監視を開始できません：{0}"),
     ("快捷键状态锁异常", "Shortcut state is unavailable", "ショートカットの状態を取得できません"),
     ("无法注册全局快捷键钩子：{0}", "Can’t register the global shortcut: {0}", "グローバルショートカットを登録できません：{0}"),

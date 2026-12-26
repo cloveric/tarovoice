@@ -86,11 +86,6 @@ pub fn page_title_bar(ui: &mut Ui, theme: &Theme, title: &str, actions: impl FnO
     ui.add_space(-ui.spacing().item_spacing.y);
 }
 
-/// What a page is for, as the first line below its title.
-pub fn page_subtitle(ui: &mut Ui, theme: &Theme, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).font(theme.font(TypeScale::Body)).color(theme.ink_secondary)).wrap());
-}
-
 /// Moves the window when `rect` is dragged, and maximizes or restores it on a double click, like a
 /// native title bar. Add it before the controls inside it, which then keep their clicks.
 pub fn window_drag_area(ui: &Ui, rect: Rect, id_salt: &str) {

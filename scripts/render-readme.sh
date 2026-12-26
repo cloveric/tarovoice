@@ -48,7 +48,7 @@ PY
     for name in panels-light panels-dark edit engines-xasr; do
         cp "$dir/$name.png" "$out/assets/$name$suffix.png"
     done
-    for name in sandbox-light lexicon-light engines-light hud-light hud-dark; do
+    for name in home-light lexicon-light engines-light hud-light hud-dark; do
         cp "$dir/v03-$name.png" "$out/assets/$name$suffix.png"
     done
     cp "$dir/welcome-local.png" "$out/assets/onboarding-light$suffix.png"

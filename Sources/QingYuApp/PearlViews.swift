@@ -61,7 +61,7 @@ extension AppViewModel {
     }
 }
 
-/// Nothing but the ball. It is the button: on the first page for the practice area, in the panel for every app.
+/// Nothing but the ball. It is the button: on the first page for that page, in the panel for every app.
 struct PearlStage: View {
     @ObservedObject var viewModel: AppViewModel
     var compact = false
@@ -96,7 +96,7 @@ struct PearlStage: View {
         .buttonStyle(.plain)
         .accessibilityLabel(viewModel.recorder.isRecording ? uiText("结束听写") : uiText("开始听写"))
         .accessibilityValue(caption)
-        .help(compact ? "" : uiText("在试写区录音，使用当前选择的识别引擎"))
+        .help(compact ? "" : uiText("说完的文字会出现在下面，不会打进别的应用"))
     }
 
     private var caption: String {

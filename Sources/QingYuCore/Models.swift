@@ -649,7 +649,7 @@ public struct CandidateSession: Identifiable, Equatable, Sendable {
         asrLatencyMs: Int = 0,
         polishLatencyMs: Int = 0,
         scene: SceneMode = .general,
-        activeAppName: String = uiText("沙盒试写区"),
+        activeAppName: String = uiText("清语首页"),
         activeBundleID: String = "local.qingyu.sandbox",
         target: FocusTarget? = nil,
         isPrivateApp: Bool = false,

@@ -2,7 +2,7 @@ use egui::{
     vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui,
 };
-use qingyu_core::{ui_text, CommitStyle, SceneMode};
+use qingyu_core::{ui_text, CommitStyle};
 
 use crate::hud::{clamp_physical_rect, render_hud_mode, HudAction};
 use crate::icons::{draw_icon, icon_for_location, Icon};
@@ -12,13 +12,12 @@ use crate::porcelain::porcelain_frame;
 use crate::state::{AppState, HUDMode};
 use crate::theme::{with_alpha, Theme, TypeScale, RECORDING_BG};
 use crate::widgets::{
-    centered_row, choice_menu, icon_button, keycap_badge, menu_below, menu_width, page_subtitle, page_title_bar,
-    paint_horizontal_gradient_rect, section_card, segmented_control, segmented_width, sound_ribbon, styled_button,
-    suggestion_chip, text_area, ButtonStyle, PAGE_MARGIN,
+    ghost_button, keycap_badge, page_title_bar, paint_horizontal_gradient_rect, part_title, section_card, segmented_control,
+    segmented_width, sound_ribbon, styled_button, ButtonStyle, PAGE_MARGIN,
 };
 
 pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    page_title_bar(ui, theme, &ui_text("试写与浮窗"), |ui| {
+    page_title_bar(ui, theme, &ui_text("首页"), |ui| {
         let mut style = state.settings.commit_style;
         let styles = [
             (CommitStyle::DirectWithUndo, ui_text("直接上屏")),
@@ -29,12 +28,20 @@ pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             state.settings.commit_style = style;
             state.persist_settings();
         }
+        if ghost_button(ui, theme, &ui_text("音频文件转文字…"), Some(Icon::Waveform))
+            .on_hover_text(ui_text("选一段录音，转出来的文字会出现在这一页"))
+            .clicked()
+        {
+            pick_audio_file(state);
+        }
     });
 }
 
+/// The first page: the pearl, the key that translates, and under them what was said here.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    let page_h = ui.available_height();
     ScrollArea::vertical()
-        .id_salt("sandbox_scroll")
+        .id_salt("home_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             Frame::new().inner_margin(PAGE_MARGIN).show(ui, |ui| {
@@ -43,7 +50,8 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 ui.spacing_mut().item_spacing.y = 16.0;
 
                 if theme.is_pearl() {
-                    if stage(ui, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("在试写区录音，使用当前选择的识别引擎")).clicked() {
+                    ui.add_space(air(state, page_h));
+                    if stage(ui, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("说完的文字会出现在下面，不会打进别的应用")).clicked() {
                         state.toggle_recording(true);
                     }
                     porcelain_frame(ui, theme, 16, Margin::ZERO, |ui| {
@@ -51,16 +59,15 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                         super::shortcuts::home_translation_row(ui, theme, state);
                     });
                 } else {
-                    page_subtitle(ui, theme, &ui_text("在这里练习听写和整理文字，不会写入其他应用。"));
-
                     render_voice_strip(ui, theme, state, content_w);
                 }
 
-                writing_card(ui, theme, state);
-
                 // Active candidate / dictation bar (hidden when idle)
                 if !state.hud_mode.is_hidden() && !state.is_quietly_done() {
-                    render_candidate_stage(ui, theme, state, content_w);
+                    render_candidate_stage(ui, theme, state);
+                }
+                if !state.home_text.is_empty() || !state.home_draft.is_empty() {
+                    said(ui, theme, state);
                 }
             });
         });
@@ -179,7 +186,7 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
         bstyle.min_height = 48.0;
         let ic = if recording { Icon::Stop } else { Icon::Mic };
         if styled_button(ui, theme, &lbl, Some(ic), None, bstyle, true)
-            .on_hover_text(ui_text("在试写区录音，使用当前选择的识别引擎"))
+            .on_hover_text(ui_text("说完的文字会出现在下面，不会打进别的应用"))
             .clicked()
         {
             toggle_clicked = true;
@@ -203,137 +210,56 @@ fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f
     }
 }
 
-/// The pearl takes more room than the strip did. While words wait below to be confirmed, the editors make way,
-/// so that the button for it is in sight.
-fn editor_height(theme: &Theme, state: &AppState) -> f32 {
-    let waiting = theme.is_pearl() && !state.hud_mode.is_hidden() && !state.is_quietly_done() && voice_of(state) == Voice::Quiet;
-    if waiting { 76.0 } else { 148.0 }
+/// The pearl does not hang at the top of an empty page, and keeps its place when words appear below it.
+/// Only in a low window it makes way for words to confirm, or the button for that would be out of sight.
+fn air(state: &AppState, height: f32) -> f32 {
+    let air = (height - 330.0) * 0.22;
+    let room = if matches!(state.hud_mode, HUDMode::Candidates { .. }) { height - 330.0 - 240.0 } else { f32::MAX };
+    air.min(room).max(0.0)
 }
 
-const HEAD_H: f32 = 32.0;
-const PAD: f32 = 16.0;
-
-/// What was said on the left, what was written on the right.
-fn writing_card(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let editor_h = editor_height(theme, state);
-    section_card(ui, theme, 0, |ui| {
-        let half = (ui.available_width() * 0.5).floor();
-        let row = ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let column = |ui: &mut Ui, contents: &mut dyn FnMut(&mut Ui)| {
-                ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::LEFT), |ui| {
-                    Frame::new().inner_margin(PAD).show(ui, |ui| {
-                        ui.set_width(half - PAD * 2.0);
-                        ui.set_max_width(half - PAD * 2.0);
-                        ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
-                        contents(ui);
-                    });
-                });
-            };
-            column(ui, &mut |ui| spoken(ui, theme, state, editor_h));
-            column(ui, &mut |ui| written(ui, theme, state, editor_h));
-        });
-        let rect = row.response.rect;
-        let x = (rect.left() + half).round();
-        ui.painter().vline(x, rect.top() + PAD..=rect.bottom() - PAD, Stroke::new(1.0_f32, theme.border));
-    });
-}
-
-fn heading(ui: &mut Ui, theme: &Theme, title: &str, trailing: impl FnOnce(&mut Ui)) {
-    let width = ui.available_width();
-    centered_row(ui, width, HEAD_H, |ui| {
-        ui.label(RichText::new(title).font(theme.font_bold(TypeScale::Body)).color(theme.ink));
-        ui.with_layout(Layout::right_to_left(Align::Center), trailing);
-    });
-}
-
-/// What was said, and under it what to do with it.
-fn spoken(ui: &mut Ui, theme: &Theme, state: &mut AppState, editor_h: f32) {
-    heading(ui, theme, &ui_text("听写原文"), |ui| more_menu(ui, theme, state));
-    let font = theme.font(TypeScale::Editor);
-    text_area(ui, theme, "sandbox_raw_edit", &mut state.sandbox_raw_input, &ui_text("输入或粘贴一段口语听写原文…"), editor_h, font);
-    let width = ui.available_width();
-    centered_row(ui, width, HEAD_H, |ui| {
-        let mut style = ButtonStyle::primary(theme);
-        style.min_height = HEAD_H;
-        if styled_button(ui, theme, &ui_text("整理文字"), None, None, style, true).clicked() {
-            let raw = state.sandbox_raw_input.clone();
-            state.simulate_raw_text(&raw, state.sandbox_scene, false);
-        }
-        let scenes = SceneMode::CONCRETE.map(|m| (m, m.title(), m == state.sandbox_scene));
-        let title = state.sandbox_scene.title();
-        let width = menu_width(ui, theme, [title.as_str()], 0.0);
-        if let Some(scene) = choice_menu(ui, theme, "sandbox_scene", &title, width, &scenes) {
-            state.sandbox_scene = scene;
-        }
-    });
-}
-
-fn more_menu(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let button = icon_button(ui, theme, Icon::More, HEAD_H, 16.0, theme.ink_secondary, Color32::TRANSPARENT, false, &ui_text("音频文件和样例"));
-    let samples = AppState::demo_samples();
-    let mut items = vec![Some((ui_text("打开音频文件…"), false)), None];
-    items.extend(samples.iter().map(|s| Some((format!("{} · {}", s.title, s.tag), false))));
-    match menu_below(ui, theme, Id::new("sandbox_more_menu"), &button, &items) {
-        Some(0) => {
-            if let Some(path) = rfd::FileDialog::new()
-                .set_title(ui_text("选择本地音频文件"))
-                .add_filter("Audio", &["wav", "mp3", "m4a", "flac", "ogg", "aiff"])
-                .pick_file()
-            {
-                state.transcribe_local_audio_file(path);
-            }
-        }
-        Some(i) => state.load_demo_sample(&samples[i - 2]),
-        None => {}
-    }
-}
-
-fn written(ui: &mut Ui, theme: &Theme, state: &mut AppState, editor_h: f32) {
-    heading(ui, theme, &ui_text("试写结果"), |ui| {
-        if state.sandbox_text.is_empty() {
+/// Only there once something was said.
+fn said(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    part_title(ui, theme, None, &ui_text("刚才说的"), "", |ui| {
+        if state.home_text.is_empty() {
             return;
         }
         ui.spacing_mut().item_spacing.x = 14.0;
         let link = |ui: &mut Ui, text: &str, ink: Color32| {
-            let words = RichText::new(ui_text(text)).font(theme.font(TypeScale::Action)).color(ink);
+            let words = RichText::new(ui_text(text)).font(theme.font_bold(TypeScale::Action)).color(ink);
             ui.add(egui::Label::new(words).selectable(false).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).clicked()
         };
         if link(ui, "复制", theme.accent) {
-            let text = state.sandbox_text.clone();
+            let text = state.home_text.clone();
             let copied = state.copy_text(&text);
             state.show_banner(ui_text(if copied { "已复制到剪贴板" } else { "剪贴板写入失败，请重试" }), false);
         }
         if link(ui, "清空", theme.ink_secondary) {
-            state.sandbox_text.clear();
-            state.update_sandbox_live_associations();
+            state.home_text.clear();
         }
     });
-    let prompt = ui_text(if state.settings.commit_style == CommitStyle::DirectWithUndo {
-        "说的话会写在这里。也可以自己打字，试试「收到」的联想。"
-    } else {
-        "在下方浮窗确认后，文字会出现在这里。"
-    });
-    let font = theme.font(TypeScale::Editor);
-    if text_area(ui, theme, "sandbox_result_edit", &mut state.sandbox_text, &prompt, editor_h, font).changed() {
-        state.update_sandbox_live_associations();
-    }
-    let items = state.sandbox_live_associations.clone();
-    let mut chosen = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
-        for item in &items {
-            if suggestion_chip(ui, theme, &item.display_text, "", true).on_hover_text(item.source.label()).clicked() {
-                chosen = Some(item);
+    section_card(ui, theme, 16, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        for (text, ink) in [(&state.home_text, theme.ink), (&state.home_draft, theme.ink_tertiary)] {
+            if !text.is_empty() {
+                ui.add(egui::Label::new(RichText::new(text).font(theme.font(TypeScale::Editor)).color(ink)).wrap());
             }
         }
     });
-    if let Some(item) = chosen {
-        state.apply_sandbox_live_association(item);
+}
+
+fn pick_audio_file(state: &mut AppState) {
+    if let Some(path) = rfd::FileDialog::new()
+        .set_title(ui_text("选择本地音频文件"))
+        .add_filter("Audio", &["wav", "mp3", "m4a", "flac", "ogg", "aiff"])
+        .pick_file()
+    {
+        state.transcribe_local_audio_file(path);
     }
 }
 
-fn render_candidate_stage(ui: &mut Ui, theme: &Theme, state: &mut AppState, _width: f32) {
+fn render_candidate_stage(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let mut actions = Vec::new();
     let hud_w = theme.hud_width();
     // While somebody speaks, the ball above says all there is to say.

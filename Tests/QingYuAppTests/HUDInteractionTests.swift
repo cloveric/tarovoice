@@ -101,7 +101,7 @@ final class HUDInteractionTests: XCTestCase {
         try await withHUD { hud in
             let vm = hud.vm
             let toast = CommittedToast(text: "Final", rawText: "Raw", insertedIntoSandbox: true,
-                                       outcomeTitle: "已上屏", outcomeNote: "试写区", isClipboardFallback: false,
+                                       outcomeTitle: "已上屏", outcomeNote: "首页", isClipboardFallback: false,
                                        previousSandboxText: "", location: .local)
             vm.hudMode = .committed(toast)
             try await hud.present()
@@ -153,7 +153,7 @@ final class HUDInteractionTests: XCTestCase {
             try hud.send(.leftMouseDragged, NSPoint(x: point.x - 80, y: point.y + 90))
             try hud.send(.leftMouseUp, point)
             XCTAssertFalse(panel.isKeyWindow)
-            XCTAssertFalse(vm.sandboxText.isEmpty)
+            XCTAssertFalse(vm.homeText.isEmpty)
             let dropped = start.offsetBy(dx: -80, dy: 90)
             XCTAssertEqual(panel.frame, dropped)
             hud.controller.hide()
@@ -246,7 +246,7 @@ final class HUDInteractionTests: XCTestCase {
                     try await hud.present()
                 }
                 if step == 18 {
-                    vm.finishAudioSession(session, inSandbox: true, rawInputAtStart: vm.sandboxRawInput)
+                    vm.handleSessionReady(session, inSandbox: true, openPanel: true)
                     try await hud.present()
                 }
                 let point = NSPoint(x: down.x - CGFloat(step * 2), y: down.y + CGFloat(step * 3))
@@ -257,13 +257,13 @@ final class HUDInteractionTests: XCTestCase {
             }
             try hud.send(.leftMouseUp, anchor)
             guard case .committed = vm.hudMode else { return XCTFail("Expected a single completed dictation") }
-            XCTAssertEqual(vm.sandboxText, session.editedText)
+            XCTAssertEqual(vm.homeText, session.editedText)
             let dropped = panel.frame
             hud.controller.hide()
             try await hud.present()
             XCTAssertEqual(panel.frame, dropped)
             vm.undoLastCommit()
-            XCTAssertEqual(vm.sandboxText, "")
+            XCTAssertEqual(vm.homeText, "")
         }
     }
 

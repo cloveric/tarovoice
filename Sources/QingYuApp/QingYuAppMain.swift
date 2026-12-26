@@ -116,9 +116,7 @@ private enum PreviewSnapshotRenderer {
             vm.engineHealth = EngineHealth(isHealthy: true, location: .local, title: uiText("本机已就绪"), detail: "Qwen3-ASR-0.6B · 127.0.0.1:8412", latencyMs: 2)
             vm.micPermission = .authorized
             vm.accessibilityTrusted = true
-            vm.sandboxRawInput = raw
-            vm.sandboxText = ChineseFormatter.format(rawText: raw, scene: .general, settings: vm.settings, entries: vm.entries).primaryText
-            vm.updateSandboxLiveAssociations()
+            vm.homeText = ChineseFormatter.format(rawText: raw, scene: .general, settings: vm.settings, entries: vm.entries).primaryText
             setup(vm)
             vm.settings.palette = palette
             vm.settings.pearl = colour
@@ -231,9 +229,6 @@ private enum PreviewSnapshotRenderer {
 
         let vmSandbox = AppViewModel(dataDirectory: tempData, enableSystemHooks: false)
         vmSandbox.engineHealth = EngineHealth(isHealthy: true, location: .local, title: uiText("本机已就绪"), detail: "Qwen3-ASR-0.6B · 127.0.0.1:8412", latencyMs: 2)
-        vmSandbox.sandboxRawInput = raw
-        vmSandbox.sandboxText = out.primaryText
-        vmSandbox.updateSandboxLiveAssociations()
         vmSandbox.hudMode = .candidates(session)
 
         let vmLex = AppViewModel(dataDirectory: tempData.appendingPathComponent("dictionary"), enableSystemHooks: false)
@@ -256,7 +251,7 @@ private enum PreviewSnapshotRenderer {
             to: dirURL.appendingPathComponent("project-invitation.png")) else { return false }
         let r1 = saveOffscreenWindow(hudLight, size: NSSize(width: 1190, height: 1140), dark: false, to: dirURL.appendingPathComponent("v03-hud-light.png"))
         let r2 = saveOffscreenWindow(hudDark, size: NSSize(width: 1190, height: 1140), dark: true, to: dirURL.appendingPathComponent("v03-hud-dark.png"))
-        let r3 = saveMainWindow(vmSandbox, width: 1180, height: 800, to: dirURL.appendingPathComponent("v03-sandbox-light.png"))
+        let r3 = saveMainWindow(vmSandbox, width: 1180, height: 800, to: dirURL.appendingPathComponent("v03-home-light.png"))
         vmSandbox.activeDrawer = .changes
         let editView = FloatingHUDView(viewModel: vmSandbox)
             .frame(width: 620, height: 480).background(QingYuTheme.sidebar)
@@ -360,7 +355,7 @@ private enum PreviewSnapshotRenderer {
               }),
               settingsShot("permissions", section: .permissions, height: 1000),
               settingsShot("shortcuts", section: .shortcuts, height: 1000),
-              settingsShot("sandbox-translation", section: .sandbox, {
+              settingsShot("home-translation", section: .home, {
                   $0.settings.setHotkey(.init(key: 163, modifiers: 0, hold: true), for: .translate(.english))
               }),
               settingsShot("shortcuts-added", section: .shortcuts, height: 1100, {

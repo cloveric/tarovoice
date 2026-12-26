@@ -133,7 +133,7 @@ struct HistoryView: View {
                                 .font(.qingYu(.section, weight: .medium))
                                 .foregroundStyle(QingYuTheme.inkSecondary)
                             Text(viewModel.history.isEmpty
-                                ? uiText("在「试写与浮窗」中确认一次候选上屏后，这里会保留原文与润色结果对比。")
+                                ? uiText("说过的每一句都会留在这里，点开能看到原文。")
                                 : uiText("换个词试试，或清除搜索。"))
                                 .font(.qingYu(.action))
                                 .foregroundStyle(QingYuTheme.inkTertiary)

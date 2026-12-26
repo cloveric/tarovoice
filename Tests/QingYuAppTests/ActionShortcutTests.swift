@@ -120,16 +120,16 @@ final class ActionShortcutTests: XCTestCase {
         XCTAssertFalse(vm.settings.aiPolishEnabled)
 
         try dictate(vm, in: dir, nil)
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "我们周一见。")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "我们周一见。")
         XCTAssertTrue(language.requests.isEmpty)
 
-        vm.sandboxText = ""
+        vm.homeText = ""
         vm.settings.rewriteToneStyle = .warm // For ordinary polish only. A translation is just a translation.
         vm.persistSettings()
         try dictate(vm, in: dir, .translate(.english))
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "See you on Monday.")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "See you on Monday.")
         XCTAssertEqual(vm.history.first?.finalText, "See you on Monday.")
         XCTAssertEqual(language.requests.count, 1)
         let sent = try XCTUnwrap(language.requests.first)
@@ -144,17 +144,17 @@ final class ActionShortcutTests: XCTestCase {
         vm.settings.rewriteDirectTimeoutSeconds = 0.5
         vm.persistSettings()
         try dictate(vm, in: dir, .style(.warm))
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "我们周一见哦，路上慢点。")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "我们周一见哦，路上慢点。")
         let sent = try XCTUnwrap(language.requests.first)
         XCTAssertTrue(sent.contains("温暖亲和"))
         XCTAssertFalse(sent.contains("翻译成"))
         XCTAssertEqual(vm.settings.rewriteToneStyle, .none, "the style belongs to this shortcut only")
 
-        vm.sandboxText = ""
+        vm.homeText = ""
         try dictate(vm, in: dir, nil)
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "我们周一见。")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "我们周一见。")
         XCTAssertEqual(language.requests.count, 1)
     }
 
@@ -167,8 +167,8 @@ final class ActionShortcutTests: XCTestCase {
         vm.settings.rewriteStrictGuard = true
         vm.persistSettings()
         try dictate(vm, in: dir, .translateInStyle(.english, .warm))
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "See you on Monday, take care!")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "See you on Monday, take care!")
         XCTAssertEqual(vm.history.first?.finalText, "See you on Monday, take care!")
         XCTAssertEqual(language.requests.count, 1, "one request does both")
         let sent = try XCTUnwrap(language.requests.first)
@@ -186,8 +186,8 @@ final class ActionShortcutTests: XCTestCase {
         vm.chooseEverydayTone(.warm)
         XCTAssertTrue(vm.settings.aiPolishEnabled, "a tone needs AI polish")
         try dictate(vm, in: dir, nil)
-        await wait(for: vm) { !vm.sandboxText.isEmpty }
-        XCTAssertEqual(vm.sandboxText, "See you on Monday, take care!")
+        await wait(for: vm) { !vm.homeText.isEmpty }
+        XCTAssertEqual(vm.homeText, "See you on Monday, take care!")
         XCTAssertEqual(language.requests.count, 1)
         let sent = try XCTUnwrap(language.requests.first)
         XCTAssertTrue(sent.contains("英文") && sent.contains("温暖亲和"))
@@ -211,7 +211,7 @@ final class ActionShortcutTests: XCTestCase {
         vm.chooseEverydayTranslation(.english)
         XCTAssertNil(vm.settings.dictationTranslation)
         XCTAssertEqual(vm.selectedSection, .engines)
-        vm.selectedSection = .sandbox
+        vm.selectedSection = .home
         vm.chooseEverydayTone(.warm)
         XCTAssertEqual(vm.settings.rewriteToneStyle, .none)
         XCTAssertFalse(vm.settings.aiPolishEnabled)
@@ -234,7 +234,7 @@ final class ActionShortcutTests: XCTestCase {
             vm.persistSettings()
             try dictate(vm, in: dir, .style(.warm))
             await wait(for: vm) { candidate(vm) != nil }
-            XCTAssertEqual(vm.sandboxText, "")
+            XCTAssertEqual(vm.homeText, "")
             XCTAssertTrue(vm.history.isEmpty)
             XCTAssertNotEqual(candidate(vm)?.primaryStyle, .aiPolished)
             XCTAssertNotNil(vm.candidateWarning)
@@ -250,7 +250,7 @@ final class ActionShortcutTests: XCTestCase {
             try dictate(vm, in: dir, action)
             await wait(for: vm) { candidate(vm) != nil }
             let session = try XCTUnwrap(candidate(vm))
-            XCTAssertEqual(vm.sandboxText, "")
+            XCTAssertEqual(vm.homeText, "")
             XCTAssertTrue(vm.history.isEmpty)
             XCTAssertNotEqual(session.primaryStyle, .aiPolished)
             XCTAssertEqual(session.editedText, "我们周一见。")
@@ -266,7 +266,7 @@ final class ActionShortcutTests: XCTestCase {
         await wait(for: vm) { if case .transcribing(_, _, true) = vm.hudMode { true } else { false } }
         vm.cancelTranscription()
         XCTAssertEqual(candidate(vm)?.editedText, "我们周一见。")
-        XCTAssertEqual(vm.sandboxText, "")
+        XCTAssertEqual(vm.homeText, "")
         vm.triggerManualPolish()
         await wait(for: vm) { candidate(vm)?.primaryStyle == .aiPolished }
         XCTAssertEqual(candidate(vm)?.editedText, "See you on Monday.")

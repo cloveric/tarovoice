@@ -9,7 +9,8 @@ use crate::theme::with_alpha;
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
-    Sandbox,
+    Home,
+    Suggest,
     Lexicon,
     Associations,
     Modes,
@@ -142,7 +143,12 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     };
 
     match icon {
-        Icon::Sandbox => {
+        Icon::Home => {
+            painter.add(Shape::line(vec![p(0.10, 0.48), p(0.50, 0.14), p(0.90, 0.48)], stroke));
+            painter.add(Shape::line(vec![p(0.22, 0.40), p(0.22, 0.84), p(0.78, 0.84), p(0.78, 0.40)], stroke));
+            painter.add(Shape::line(vec![p(0.41, 0.84), p(0.41, 0.60), p(0.59, 0.60), p(0.59, 0.84)], stroke));
+        }
+        Icon::Suggest => {
             painter.rect_stroke(r(0.12, 0.16, 0.76, 0.56), cr(0.14), stroke, StrokeKind::Inside);
             painter.add(Shape::line(vec![p(0.34, 0.70), p(0.24, 0.86), p(0.48, 0.70)], stroke));
             line((0.36, 0.36), (0.64, 0.36), thin);

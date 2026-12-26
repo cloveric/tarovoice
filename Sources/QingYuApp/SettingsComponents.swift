@@ -326,20 +326,6 @@ struct PageTitleBar<Actions: View>: View {
     }
 }
 
-/// What a page is for, as the first line below its title.
-struct PageSubtitle: View {
-    private let text: String
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.qingYu(.body))
-            .foregroundStyle(QingYuTheme.inkSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 extension View {
     /// Margins of everything below a `PageTitleBar`.
     func pageMargins(top: CGFloat = 0) -> some View {

@@ -89,7 +89,7 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                     );
                     ui.label(
                         RichText::new(ui_text(if state.history.is_empty() {
-                            "在「试写与浮窗」中确认一次候选上屏后，这里会保留原文与润色结果对比。"
+                            "说过的每一句都会留在这里，点开能看到原文。"
                         } else {
                             "换个词试试，或清除搜索。"
                         }))
