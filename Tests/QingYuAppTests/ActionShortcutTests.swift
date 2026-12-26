@@ -109,6 +109,43 @@ final class ActionShortcutTests: XCTestCase {
         if case .candidates(let session) = vm.hudMode { session } else { nil }
     }
 
+    func testWindowContextDoesNotChangeRecognitionOrPolishRequests() async throws {
+        let dir = try folder()
+        let raw = "请发给林晨宇。"
+        let speech = Service(body: raw), language = Service.chat(raw)
+        let vm = model(dir, speech: speech, language: language)
+        let previous = CommonWords.shared
+        AppViewModel.installCommonWords()
+        defer { vm.shutDown(); CommonWords.install(previous) }
+        let entries = ["林辰宇", "林晨雨"].map { LexiconEntry(term: $0, category: .custom) }
+        vm.store.replaceEntries(entries)
+        vm.settings.aiPolishEnabled = true
+        vm.settings.rewriteTriggerMode = .always
+        vm.settings.rewriteDirectTimeoutSeconds = 3
+        let marker = "WindowTextMustNotLeave"
+        let url = dir.appendingPathComponent("same.wav")
+        for name in ["", "林辰宇", "林晨雨"] {
+            vm.settings.useWindowContext = !name.isEmpty
+            vm.persistSettings()
+            vm.sandboxText = ""
+            let context = SpellingContext(entries: entries, preceding: marker + name)
+            try Data(repeating: 0, count: 32_044).write(to: url)
+            vm.transcribeRecording((url, 1000), target: nil, inSandbox: true, spellingContext: context)
+            await wait(for: vm) { !vm.sandboxText.isEmpty }
+            XCTAssertEqual(vm.sandboxText, name.isEmpty ? raw : "请发给\(name)。")
+            XCTAssertFalse(vm.lastPolishFailed)
+        }
+        XCTAssertEqual(speech.requests.count, 3)
+        XCTAssertEqual(language.requests.count, 3)
+        XCTAssertFalse((speech.requests + language.requests).contains { $0.contains(marker) })
+        let messages = try language.requests.map { request -> Data in
+            let body = try XCTUnwrap(request.components(separatedBy: "\r\n\r\n").last)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+            return try JSONSerialization.data(withJSONObject: XCTUnwrap(object["messages"]), options: [.sortedKeys])
+        }
+        XCTAssertEqual(Set(messages).count, 1)
+    }
+
     func testTheTranslationIsInsertedAndTheOrdinaryKeyIsUnchanged() async throws {
         let dir = try folder()
         // Slower than the wait allowed for ordinary polish, which would have typed the original by then.

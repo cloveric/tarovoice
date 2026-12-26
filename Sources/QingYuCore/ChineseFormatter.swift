@@ -374,9 +374,11 @@ public enum ChineseFormatter {
             aiPunct == .standard ? norm : applyPunctuationStyle(norm, style: aiPunct)
         }
         var llmApplied = false
-        if action != nil, let ext = externalClean, ext == ruleWorking,
+        // Agreeing with the local spelling is a successful reply, too. Do not
+        // manufacture a rewrite edit for it or report a rejected polish in the HUD.
+        if action != nil || restorations.isEmpty, let ext = externalClean, !ext.isEmpty, ext == ruleWorking,
            language.flatMap({ translationReviewNote(ext, language: $0) }) == nil {
-            llmApplied = true // Asked for, and it already reads that way.
+            llmApplied = true
         } else if let extNorm = externalNormalized, let ext = externalClean, !ext.isEmpty, ext != ruleWorking || !restorations.isEmpty {
             let qualityNote: String?
             if let language {

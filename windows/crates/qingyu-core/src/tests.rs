@@ -198,8 +198,10 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1403);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1403);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1405);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1405);
+    assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::En, false), "Use window context");
+    assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::Ja, false), "現在のウインドウを参照");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::Ja, false), "サービスと設定");
     assert_eq!(ui_text_for("心理咨询", InterfaceLanguage::En, false), "Counseling");

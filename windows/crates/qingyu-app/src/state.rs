@@ -6534,6 +6534,50 @@ mod tests {
     const WARM: Option<DictationAction> = Some(DictationAction::Style(qingyu_core::RewriteToneStyle::Warm));
 
     #[test]
+    fn window_context_does_not_change_recognition_or_polish_requests() {
+        qingyu_core::CommonWords::install(include_bytes!("../../../../Sources/QingYuApp/Resources/common-words.txt"));
+        let raw = "请发给林晨宇。";
+        let (speech, audio) = service(200, raw.into(), 0);
+        let (language, requests) = chat(200, raw, 0);
+        let mut state = shortcut_state(speech, Some(language));
+        let entries: Vec<_> = ["林辰宇", "林晨雨"].iter().map(|&name| {
+            let mut e = LexiconEntry::new(name);
+            e.category = qingyu_core::LexiconCategory::Custom;
+            e
+        }).collect();
+        state.store.lock().unwrap().replace_entries(entries.clone());
+        state.entries = entries.clone();
+        state.settings.ai_polish_enabled = true;
+        state.settings.rewrite_trigger_mode = qingyu_core::RewriteTriggerMode::Always;
+        state.settings.rewrite_direct_timeout_seconds = 3.0;
+        let marker = "WindowTextMustNotLeave";
+        let mut messages = Vec::new();
+        for name in ["", "林辰宇", "林晨雨"] {
+            state.settings.use_window_context = !name.is_empty();
+            state.persist_settings();
+            state.sandbox_text.clear();
+            let context = qingyu_core::SpellingContext::new(&entries, &format!("{marker}{name}"), "", "");
+            let path = std::env::temp_dir().join(format!("rec-{}.wav", Uuid::new_v4()));
+            std::fs::write(&path, vec![0u8; 32_044]).unwrap();
+            state.recording_in_sandbox = true;
+            state.recording_commit_style = Some(CommitStyle::DirectWithUndo);
+            let dest = AudioDestination::resolve(&state.settings, None);
+            state.transcribe_captured(path, 1000, true, dest, true, context);
+            wait(&mut state, |s| !s.sandbox_text.is_empty());
+            assert_eq!(state.sandbox_text, if name.is_empty() { raw.to_owned() } else { format!("请发给{name}。") });
+            assert!(!state.last_polish_failed);
+            assert!(!audio.try_recv().unwrap().contains(marker));
+            let request = requests.try_recv().unwrap();
+            assert!(!request.contains(marker));
+            let body: serde_json::Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+            assert!(body["messages"].is_array());
+            messages.push(body["messages"].clone());
+        }
+        assert!(messages.iter().all(|m| m == &messages[0]));
+        assert!(requests.try_recv().is_err() && audio.try_recv().is_err());
+    }
+
+    #[test]
     fn translation_is_inserted_and_the_ordinary_key_is_unchanged() {
         // Slower than the wait allowed for ordinary polish, which would have typed the original by then.
         let (language, requests) = chat(200, "See you on Monday.", 600);

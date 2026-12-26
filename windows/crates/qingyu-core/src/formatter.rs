@@ -719,10 +719,11 @@ impl ChineseFormatter {
         let external_clean = external_clean_owned.as_deref();
         let mut llm_applied = false;
         if let (Some(ext_norm), Some(ext)) = (external_norm_owned.as_deref(), external_clean) {
-            if action.is_some() && ext == rule_working
+            // An unchanged answer is a successful polish, not a quality rejection.
+            if (action.is_some() || restorations.is_empty()) && !ext.is_empty() && ext == rule_working
                 && language.and_then(|l| Self::translation_review_note(ext, l)).is_none()
             {
-                llm_applied = true; // Asked for, and it already reads that way.
+                llm_applied = true;
             } else if !ext.is_empty() && (ext != rule_working || !restorations.is_empty()) {
                 let quality_note = if let Some(language) = language {
                     // Length, numerals and negation words all change between languages, so only the language is checked.
