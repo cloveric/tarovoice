@@ -127,12 +127,12 @@ final class ActionShortcutTests: XCTestCase {
         for name in ["", "林辰宇", "林晨雨"] {
             vm.settings.useWindowContext = !name.isEmpty
             vm.persistSettings()
-            vm.sandboxText = ""
+            vm.homeText = ""
             let context = SpellingContext(entries: entries, preceding: marker + name)
             try Data(repeating: 0, count: 32_044).write(to: url)
             vm.transcribeRecording((url, 1000), target: nil, inSandbox: true, spellingContext: context)
-            await wait(for: vm) { !vm.sandboxText.isEmpty }
-            XCTAssertEqual(vm.sandboxText, name.isEmpty ? raw : "请发给\(name)。")
+            await wait(for: vm) { !vm.homeText.isEmpty }
+            XCTAssertEqual(vm.homeText, name.isEmpty ? raw : "请发给\(name)。")
             XCTAssertFalse(vm.lastPolishFailed)
         }
         XCTAssertEqual(speech.requests.count, 3)
@@ -271,8 +271,8 @@ final class ActionShortcutTests: XCTestCase {
             vm.settings.rewriteTriggerMode = .always
             vm.persistSettings()
             try dictate(vm, in: dir, action)
-            await wait(for: vm) { !vm.sandboxText.isEmpty }
-            XCTAssertEqual(vm.sandboxText, reply)
+            await wait(for: vm) { !vm.homeText.isEmpty }
+            XCTAssertEqual(vm.homeText, reply)
             XCTAssertEqual(vm.history.first?.rawText, raw)
             XCTAssertEqual(vm.history.first?.finalText, reply)
             XCTAssertFalse(vm.lastPolishFailed)

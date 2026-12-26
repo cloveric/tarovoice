@@ -6438,7 +6438,7 @@ mod tests {
         for name in ["", "林辰宇", "林晨雨"] {
             state.settings.use_window_context = !name.is_empty();
             state.persist_settings();
-            state.sandbox_text.clear();
+            state.home_text.clear();
             let context = qingyu_core::SpellingContext::new(&entries, &format!("{marker}{name}"), "", "");
             let path = std::env::temp_dir().join(format!("rec-{}.wav", Uuid::new_v4()));
             std::fs::write(&path, vec![0u8; 32_044]).unwrap();
@@ -6446,8 +6446,8 @@ mod tests {
             state.recording_commit_style = Some(CommitStyle::DirectWithUndo);
             let dest = AudioDestination::resolve(&state.settings, None);
             state.transcribe_captured(path, 1000, true, dest, true, context);
-            wait(&mut state, |s| !s.sandbox_text.is_empty());
-            assert_eq!(state.sandbox_text, if name.is_empty() { raw.to_owned() } else { format!("请发给{name}。") });
+            wait(&mut state, |s| !s.home_text.is_empty());
+            assert_eq!(state.home_text, if name.is_empty() { raw.to_owned() } else { format!("请发给{name}。") });
             assert!(!state.last_polish_failed);
             assert!(!audio.try_recv().unwrap().contains(marker));
             let request = requests.try_recv().unwrap();
@@ -6557,8 +6557,8 @@ mod tests {
             state.settings.rewrite_trigger_mode = qingyu_core::RewriteTriggerMode::Always;
             state.persist_settings();
             dictate(&mut state, action, None);
-            wait(&mut state, |s| !s.sandbox_text.is_empty());
-            assert_eq!(state.sandbox_text, reply);
+            wait(&mut state, |s| !s.home_text.is_empty());
+            assert_eq!(state.home_text, reply);
             assert_eq!(state.history[0].raw_text, raw);
             assert_eq!(state.history[0].final_text, reply);
             assert!(!state.last_polish_failed && state.candidate_warning.is_none());
