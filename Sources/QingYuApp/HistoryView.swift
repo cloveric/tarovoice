@@ -181,7 +181,7 @@ struct HistoryView: View {
     /// What was written, where and when. A click shows how it came about.
     private func row(_ record: HistoryRecord) -> some View {
         let isOpen = opened == record.id
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 0) {
             Button { opened = isOpen ? nil : record.id } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     // Folded to two lines, so blank ones must not count.
@@ -199,6 +199,8 @@ struct HistoryView: View {
                     .font(.qingYu(.note)).foregroundStyle(QingYuTheme.inkTertiary)
                     .frame(width: Self.whereWidth, alignment: .trailing)
                 }
+                // Inside the button, so its edges answer a click too.
+                .padding(EdgeInsets(top: 11, leading: 16, bottom: isOpen ? 7 : 11, trailing: 16))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -209,11 +211,10 @@ struct HistoryView: View {
                     icon("pencil", uiText("修订")) { editing = record }
                 }
                 .opacity(isOpen || hovered == record.id ? 1 : 0)
-                .padding(.trailing, Self.whereWidth + 14)
+                .padding(.top, 11).padding(.trailing, Self.whereWidth + 14 + 16)
             }
-            if isOpen { details(record) }
+            if isOpen { details(record).padding(.horizontal, 16).padding(.bottom, 11) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 11)
         .contentShape(Rectangle())
         .onHover { inside in if inside { hovered = record.id } else if hovered == record.id { hovered = nil } }
     }
