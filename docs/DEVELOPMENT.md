@@ -30,13 +30,13 @@ cd tarovoice
 # 2. 启动应用（数据独立存于 ./data，不污染其他目录）
 ./scripts/run.sh
 
-# 3.（可选）打包成可直接拖拽安装的 DMG（dist/QingYu-v0.11.1-arm64.dmg）
-./scripts/build-dmg.sh 0.11.1
+# 3.（可选）打包成可直接拖拽安装的 DMG（dist/QingYu-v0.11.2-arm64.dmg）
+./scripts/build-dmg.sh 0.11.2
 
 # 4.（可选，维护者发布）使用本机 Apple Developer ID 签名并公证
 # SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
 # NOTARY_PROFILE="your-notarytool-profile" \
-#   ./scripts/build-dmg.sh 0.11.1
+#   ./scripts/build-dmg.sh 0.11.2
 ```
 
 ---
@@ -49,7 +49,7 @@ macOS 可从[发布页](https://github.com/cloveric/tarovoice/releases/latest)�
 
 桌面应用会加载内置常用词表（common-words.txt），两端 CLI 默认省略这份词表。复核同音纠错时，请在桌面应用中验证，并在评测记录里注明是否加载了词表。
 
-桌面端的「参考当前窗口」只在实时听写时启动。两个 CLI 不读取前台窗口，也不会隐式读取管道或终端历史。在项目根目录运行 `swift test --filter WindowContext`，或在 `windows/` 运行 `cargo test --workspace --locked window_context`，可用同一组 [合成用例](../eval/window_context_cases.json) 复核匹配、干扰和撤销。原生输入框的可读性与按键延迟需要另外实测。
+桌面端的「参考当前窗口」只在实时听写时启动。新装或配置缺少 useWindowContext 时默认为开，已保存的布尔值原样保留。「读音很像的词直接改对」关闭时不读取窗口。两个 CLI 不读取前台窗口，也不会隐式读取管道或终端历史。在项目根目录运行 `swift test --filter WindowContext`，或在 `windows/` 运行 `cargo test --workspace --locked window_context`，可用同一组 [合成用例](../eval/window_context_cases.json) 复核匹配、干扰和撤销。原生输入框的可读性与按键延迟需要另外实测。
 
 在 macOS 完成 release 构建后，可用以下命令对比「参考当前窗口」开关前后的本机处理耗时。每个样本交替运行两种模式，先预热，再统计墙钟时间和本线程 CPU 时间。第二组复用固定的模型回复。两组都不调用服务，也不包含读取窗口、录音、推理或上屏的耗时。
 
