@@ -182,7 +182,10 @@ public enum SoundAlike {
                       !blocked.contains(where: { NSIntersectionRange($0, span).length > 0 }) else { continue }
                 let key = letters(heard)
                 guard let term = match(key, heard: heard, parts: parts, terms: terms, keys: keys, words: words, context: context) else { continue }
-                if heard != term.entry.term { results.append(edit(heard, term.entry, [span])) }
+                // A contextual spelling already named alongside this one may refer
+                // to a different product. Keep both tokens in the comparison.
+                let repeated = context.rank(term.entry.term) > 0 && spelled.contains(term.entry.term)
+                if heard != term.entry.term && !repeated { results.append(edit(heard, term.entry, [span])) }
                 i += size
                 continue next
             }
@@ -217,18 +220,28 @@ public enum SoundAlike {
         }
         let sound = fold(key)
         var best: (score: Double, term: Term)?
+        var tied = false
         for term in terms where term.sound.first == sound.first && abs(term.key.count - key.count) <= (parts.count > 1 ? 2 : 4) {
             guard !rejects(term.entry, heard), !differsInSuffix(heard, term.entry.term) else { continue }
             // InputMethod is a word of its own next to InputMethodKit.
             if abs(term.key.count - key.count) > 1, term.key.starts(with: key) || key.starts(with: term.key) { continue }
             let score = distance(key, term.key, sounds: (sound, term.sound))
             guard score <= limit(term.key.count) else { continue }
-            // Only break a tie. An unrelated visible word can never win over a closer match.
-            if let current = best, score > current.score ||
-                (score == current.score && context.rank(term.entry.term) <= context.rank(current.term.entry.term)) { continue }
+            // Context can only decide a phonetic tie. Equal positive evidence
+            // for both spellings cannot settle it, regardless of lexicon order.
+            if let current = best {
+                if score > current.score { continue }
+                if score == current.score {
+                    let rank = context.rank(term.entry.term)
+                    let previous = context.rank(current.term.entry.term)
+                    if rank > 0 && rank == previous && term.entry.term != current.term.entry.term { tied = true }
+                    if rank <= previous { continue }
+                }
+            }
             best = (score, term)
+            tied = false
         }
-        return best?.term
+        return tied ? nil : best?.term
     }
 
     /// SwiftPM is not a misheard SwiftUI.
@@ -314,11 +327,11 @@ public enum SoundAlike {
         var taken = blocked
         var results: [TextEditItem] = []
         let known = Set(entries.map(\.term))
-        let ordered = terms.sorted {
-            if context.isEmpty || $0.term.count != $1.term.count { return $0.term.count > $1.term.count }
-            return context.rank($0.term) > context.rank($1.term)
-        }
-        for entry in ordered {
+        // Keep the longest-match order. Only compete for the very same span,
+        // never move a fuzzy match ahead of an exact one due to window text.
+        var choices: [NSRange: (index: Int, score: Int)] = [:]
+        var skipped = Set<Int>()
+        for entry in terms.sorted(by: { $0.term.count > $1.term.count }) {
             let want = readings(Array(entry.term))
             guard spoken.chars.count >= want.count else { continue }
             for start in 0...(spoken.chars.count - want.count) where !spoken.sounds[start].full.isEmpty {
@@ -333,13 +346,30 @@ public enum SoundAlike {
                 let heard = spoken.text(span)
                 let range = spoken.range(span)
                 guard heard != entry.term, !words.contains(heard), !known.contains(heard), !rejects(entry, heard),
-                      ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil,
-                      !taken.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { continue }
-                taken.append(range)
+                      ChineseFormatter.numberOrNegationRisk(from: heard, to: entry.term) == nil else { continue }
+                if want.count == 3, !context.isEmpty {
+                    let rank = context.rank(entry.term)
+                    let score = (fuzzy == 0 ? 4 : 0) + rank
+                    if let old = choices[range] {
+                        if score == old.score && rank > 0 && results[old.index].replacement != entry.term {
+                            skipped.insert(old.index)
+                        }
+                        guard score > old.score else { continue }
+                        skipped.insert(old.index)
+                    } else {
+                        guard !taken.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { continue }
+                        taken.append(range)
+                    }
+                    choices[range] = (results.count, score)
+                    if rank > 0 && text.contains(entry.term) { skipped.insert(results.count) }
+                } else {
+                    guard !taken.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { continue }
+                    taken.append(range)
+                }
                 results.append(edit(heard, entry, [range]))
             }
         }
-        return results
+        return skipped.isEmpty ? results : results.enumerated().compactMap { skipped.contains($0.offset) ? nil : $0.element }
     }
 
     // MARK: - Left for the polish model to decide

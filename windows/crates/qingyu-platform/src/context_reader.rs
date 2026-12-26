@@ -45,6 +45,7 @@ struct Visible<'a> {
     walker: IUIAutomationTreeWalker,
     active: &'a dyn Fn() -> bool,
     pid: i32,
+    column: RECT,
     visited: usize,
     text: String,
 }
@@ -72,7 +73,11 @@ impl Visible<'_> {
                 UIA_ListItemControlTypeId, UIA_TableControlTypeId, UIA_DataGridControlTypeId,
                 UIA_DataItemControlTypeId, UIA_CustomControlTypeId].contains(&kind);
             if !container && kind != UIA_TextControlTypeId { return; }
-            let Some(bounds) = child.CurrentBoundingRectangle().ok().and_then(|r| intersection(r, clip)) else { return };
+            let Ok(rect) = child.CurrentBoundingRectangle() else { return };
+            let Some(bounds) = intersection(rect, clip) else { return };
+            let width = |r: RECT| i64::from(r.right) - i64::from(r.left);
+            // A sliver of a neighbouring column is not a message in the current one.
+            if !container && 2 * width(bounds) < width(rect).min(width(self.column)) { return; }
             if child.CurrentProcessId().ok() != Some(self.pid)
                 || !child.CurrentIsOffscreen().is_ok_and(|v| !v.as_bool())
                 || !child.CurrentIsPassword().is_ok_and(|v| !v.as_bool()) { return; }
@@ -118,10 +123,11 @@ pub(crate) fn read_window_context(
             uia.CompareElements(&current, &field).is_ok_and(|v| v.as_bool())
                 && current.CurrentIsPassword().is_ok_and(|v| !v.as_bool())
         });
-        if !same() { return; }
+        if !active() { return; }
         let mut buf = [0u16; 129];
         let length = GetWindowTextW(hwnd, &mut buf).max(0) as usize;
         let title = String::from_utf16_lossy(&buf[..length]);
+        if !same() { return; }
         publish(&before, &title, "");
         if !active() || focus.caret.is_some_and(|c| c.location > 512) { return; }
         let Ok(window) = uia.ElementFromHandle(hwnd) else { return };
@@ -129,7 +135,7 @@ pub(crate) fn read_window_context(
         if intersection(rect, frame).is_none() { return; }
         let Some(column) = intersection(frame, RECT { top: frame.top, bottom: rect.top, ..rect }) else { return };
         let Ok(walker) = uia.ControlViewWalker() else { return };
-        let mut visible = Visible { walker, active: &active, pid: focus.target.pid, visited: 0, text: String::new() };
+        let mut visible = Visible { walker, active: &active, pid: focus.target.pid, column, visited: 0, text: String::new() };
         visible.visit(&window, column, 0);
         if !visible.text.is_empty() && same() { publish(&before, &title, &visible.text); }
     }

@@ -38,5 +38,19 @@
   {"text": "给房云哲，不是方任哲。", "terms": ["方任哲<方仁哲"], "preceding": "方任哲", "expected": "给房云哲，不是方任哲。"},
   {"text": "请联系房云哲和方任哲。", "terms": ["方任哲<方仁哲"], "preceding": "方任哲", "expected": "请联系房云哲和方任哲。"},
   {"text": "方任哲、房云哲、周六。", "terms": ["方任哲<方仁哲"], "preceding": "方任哲", "expected": "方任哲、房云哲、周六。"},
-  {"text": "给林晨宇和林辰宇。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林辰宇", "expected": "给林晨宇和林辰宇。"}
+  {"text": "给林晨宇和林辰宇。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林辰宇", "expected": "给林晨宇和林辰宇。"},
+  {"text": "林晨宇明天会来。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林辰宇和林晨雨", "expected": "林晨宇明天会来。"},
+  {"text": "林晨宇明天会来。", "terms": ["林晨雨<林臣雨", "林辰宇<林陈宇"], "preceding": "林辰宇和林晨雨", "expected": "林晨宇明天会来。"},
+  {"text": "是林晨宇做的。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林辰宇和林晨雨", "expected": "是林晨宇做的。"},
+  {"text": "是林晨宇做的。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "expected": "是林晨雨做的。"},
+  {"text": "不是林晨宇，是林晨雨。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "expected": "不是林晨宇，是林晨雨。"},
+  {"text": "林晨宇和林晨雨。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "expected": "林晨宇和林晨雨。"},
+  {"text": "林晨宇和林辰宇。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林辰宇", "expected": "林晨宇和林辰宇。"},
+  {"text": "林晨雨到了吗？林晨宇呢？", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "expected": "林晨雨到了吗？林晨宇呢？"},
+  {"text": "Use Rivnax now.", "terms": ["Rivnex", "Rivnix"], "preceding": "Rivnex or Rivnix", "expected": "Use Rivnax now."},
+  {"text": "Use Rivnax now.", "terms": ["Rivnix", "Rivnex"], "preceding": "Rivnex or Rivnix", "expected": "Use Rivnax now."},
+  {"text": "We chose Rivnax and Rivnix.", "terms": ["Rivnex", "Rivnix"], "preceding": "Rivnix", "expected": "We chose Rivnax and Rivnix."},
+  {"text": "We chose Rivnax and Rivnex.", "terms": ["Rivnex", "Rivnix"], "preceding": "Rivnex", "expected": "We chose Rivnax and Rivnex."},
+  {"text": "给林晨宇。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "ai": "谈过了。", "expected": "谈过了。"},
+  {"text": "给林晨宇。", "terms": ["林辰宇<林陈宇", "林晨雨<林臣雨"], "preceding": "林晨雨", "ai": "请在下周二下午五点之前发给林晨宇，并且记得附上材料。", "expected": "请在下周二下午五点之前发给林晨雨，并且记得附上材料。"}
 ]

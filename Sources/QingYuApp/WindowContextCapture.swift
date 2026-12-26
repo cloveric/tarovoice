@@ -132,6 +132,9 @@ struct AXContextReader {
               active: () -> Bool, publish: (SpellingContext) -> Void) {
         guard active(), !focus.secure, valid(focus.element), readable(focus.element),
               let window = focus.window, valid(window) else { return }
+        // During a switch, the window and editor can momentarily be from different
+        // documents in the same process. Do not combine their contents.
+        if let owner = attribute(focus.element, kAXWindowAttribute), !CFEqual(owner, window) { return }
         let before = preceding(focus.element)
         let title = String((attribute(window, kAXTitleAttribute) as? String ?? "").prefix(128))
         guard active() else { return }
@@ -157,7 +160,10 @@ struct AXContextReader {
                       let rect = bounds(child), clip.intersects(rect),
                       attribute(child, kAXHiddenAttribute) as? Bool != true else { continue }
                 if role == kAXStaticTextRole {
-                    guard let string = attribute(child, kAXValueAttribute) as? String, !string.isEmpty else { continue }
+                    // A sliver of an adjacent column is not a message above the composer.
+                    guard clip.intersection(rect).width * 2 >= min(rect.width, column.width),
+                          attribute(child, "AXProtectedContent") as? Bool != true,
+                          let string = attribute(child, kAXValueAttribute) as? String, !string.isEmpty else { continue }
                     text += String(string.prefix(256)) + "\n"
                 } else {
                     visit(child, clip: clip.intersection(rect), depth: depth + 1)
