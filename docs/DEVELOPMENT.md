@@ -86,12 +86,12 @@ xcrun swiftc -parse-as-library -O -I "$bin" eval/benchmark_window_context.swift 
 
 | 检查项 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 核心库单元测试（含云端协议 Mock 与 173 条 AI 润色质量基线） | `swift test` (`QingYuCoreTests`) | **89 / 89 通过** |
-| 应用状态、直接上屏与密钥不落盘测试 | `swift test` (`QingYuAppTests`) | **92 / 92 通过** |
+| 核心库单元测试（含云端协议 Mock 与 173 条 AI 润色质量基线） | `swift test` (`QingYuCoreTests`) | **139 / 139 通过** |
+| 应用状态、直接上屏与密钥不落盘测试 | `swift test` (`QingYuAppTests`) | **148 / 148 通过** |
 | Swift 6 严格并发模式编译 | `swift build -Xswiftc -swift-version -Xswiftc 6` | **通过** |
-| Windows 版 Rust 工作区单元测试（在 Mac 上运行，含 173 条共用 AI 润色质量基线） | `cargo test --workspace --locked` | **164 / 164 通过** |
+| Windows 版 Rust 工作区单元测试（在 Mac 上运行，含 173 条共用 AI 润色质量基线） | `cargo test --workspace --locked` | **279 / 279 通过** |
 | Windows x64 持续集成测试（Rust 工作区） | `cargo test --workspace --locked` | [测试与正式包冒烟验证通过](https://github.com/cloveric/tarovoice/actions/runs/50697151089) |
-| Python 评测脚本、常驻服务与手机桥接单元测试 | `python3 -B -m unittest discover -s eval -p 'test*.py'` | **25 / 25 通过** |
+| Python 评测脚本、常驻服务与手机桥接单元测试 | `python3 -B -m unittest discover -s eval -p 'test*.py'` | **30 / 30 通过** |
 | Release 打包、签名与 DMG 校验 | `build-app.sh release` + `codesign` + `build-dmg.sh` | **通过（本地构建与磁盘镜像校验，正式包见 GitHub Releases）** |
 
 ### 2. 本机 Qwen3-ASR 0.6B 合成语音基线（⚠️ 非真实人声）
