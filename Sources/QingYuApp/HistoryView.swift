@@ -253,7 +253,7 @@ struct HistoryRevisionView: View {
     }
 
     var body: some View {
-        let pairs = HistoryCorrection.review(record, draft: draft, entries: viewModel.entries)
+        let pairs = HistoryCorrection.review(record, draft: draft, entries: viewModel.entries, learned: viewModel.store.learned)
         let replay = draft == record.displayText && record.revisedText != nil && !pairs.isEmpty
         VStack(alignment: .leading, spacing: 16) {
             Text(uiText("修订听写")).font(.qingYu(.heading, weight: .bold))

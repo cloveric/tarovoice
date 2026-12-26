@@ -19,6 +19,7 @@
 | 非抢焦点浮窗 | `WS_EX_NOACTIVATE \| WS_EX_TOOLWINDOW \| WS_EX_TOPMOST` + `WM_MOUSEACTIVATE` 子类化；进入候选编辑态时自动允许聚焦 |
 | 全局快捷键 | `WH_KEYBOARD_LL`（忽略 `LLKHF_INJECTED` 与自身注入标记），按 Esc 取消听写，取消按键可自定义。支持 `右 Alt（长按）`、`右 Ctrl × 2`、`Alt + Space`、`Ctrl + Shift + Space`，也能录制单独的左右修饰键、功能键或组合键，选择按住说话或按键切换。翻译和风格可以各录各的键，说完直接上屏译文或对应的风格，在「更多快捷键」里还能继续添加 |
 | 录音与电平 | `cpal`（WASAPI）+ `hound` 实时下混并重采样为 16 kHz 单声道 16-bit PCM WAV，24 柱电平表，重采样前先滤除高频，减少混叠杂音。`< 250 ms` 自动丢弃，识别失败暂存音频供重试。设备断开、锁屏或睡眠时保留已录部分，异常退出后可在主窗口重试（隐私应用除外） |
+| 窗口上下文 | 「行为联想及词库」可开启「参考当前窗口」。录音时在后台用 UI Automation 匹配光标前文、标题和同一列的可见消息。只在本机用于区分词库中的人名和术语，松键不等待。默认关闭。 |
 | 焦点保护与上屏 | 从托盘或浮窗开始时保留原输入窗口。`GetForegroundWindow` + UIPI 提权窗口检测 + `IUIAutomation` 密码框/光标/RuntimeId 探测（上屏本身不读取正文；自动学词会在上屏后短时间读取这个输入框，[范围和边界](../SECURITY.md)；X-ASR 实时输入会核对草稿，[旧版编辑框的读取范围](../SECURITY.md#x-asr-实时输入)）+ 剪贴板序列号校验后恢复文字、图片、文件等常见格式（普通应用 450 ms，常用终端 1.5 秒），临时文字不进入 Win+V 历史和云剪贴板+ `SendInput` 发送所选粘贴键 / 光标校验后 `Ctrl+Z` 撤销 |
 | 密钥安全 | Windows 凭据管理器（`CredReadW` / `CredWriteW` / `CredDeleteW`，目标名 `QingYuIME:{provider}:{primary\|secondary}`）、仅本次生效（内存）或环境变量三种模式；绝不写入 JSON |
 | 语音识别引擎 | 本机千问 `Qwen3-ASR 0.6B`（`8412` 共用 / `18412` 常驻）、SenseVoice（`18413`，可复制安装提示词）、[Paraformer](../docs/LOCAL_ASR.md#paraformer)（`18415`，省内存，建议搭配 AI 润色）、[X-ASR](../docs/LOCAL_ASR.md#x-asr)（18414，中英流式，暂不支持日语）+ 8 个在线/兼容引擎（阿里千问、火山豆包、Google Gemini、Google Cloud STT、OpenAI、Groq、Deepgram、自定义 OpenAI 兼容） |

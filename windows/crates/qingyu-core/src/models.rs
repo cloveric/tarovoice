@@ -902,6 +902,8 @@ impl CandidateItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CandidateSession {
+    #[serde(skip)]
+    pub spelling_context: crate::SpellingContext,
     pub id: Uuid,
     pub raw_text: String,
     pub edited_text: String,
@@ -944,6 +946,13 @@ pub struct CandidateSession {
 }
 
 impl CandidateSession {
+    pub fn context_for(&self, settings: &AppSettings) -> crate::SpellingContext {
+        if settings.use_window_context && settings.fix_sound_alikes && !self.is_private_app
+            && !settings.is_private_app(&self.active_bundle_id) {
+            self.spelling_context.clone()
+        } else { Default::default() }
+    }
+
     pub fn applied_edits(&self) -> Vec<&TextEditItem> {
         self.edits.iter().filter(|e| e.applied).collect()
     }
@@ -1990,8 +1999,6 @@ pub struct AppSettings {
     pub rewrite_min_chars: usize,
     pub rewrite_min_duration_seconds: u32,
     pub rewrite_direct_timeout_seconds: f64,
-    #[serde(default)]
-    pub rewrite_strict_guard: bool,
 
     #[serde(rename = "privateAppBundleIDs")]
     pub private_app_bundle_ids: Vec<String>,
@@ -2021,6 +2028,8 @@ pub struct AppSettings {
     pub learn_from_edits: bool,
     /// Correct words that sound almost like a lexicon term, unless they are ordinary words.
     pub fix_sound_alikes: bool,
+    #[serde(default)]
+    pub use_window_context: bool,
     pub restore_clipboard: bool,
     /// A line on the desktop after every insertion. The text itself is there to see, so it is off.
     #[serde(default)]
@@ -2081,7 +2090,6 @@ impl Default for AppSettings {
             rewrite_min_chars: 60,
             rewrite_min_duration_seconds: 10,
             rewrite_direct_timeout_seconds: 2.5,
-            rewrite_strict_guard: false,
 
             private_app_bundle_ids: default_private_apps(),
             private_app_defaults_version: 1,
@@ -2105,6 +2113,7 @@ impl Default for AppSettings {
             learn_chosen_homophones: true,
             learn_from_edits: true,
             fix_sound_alikes: true,
+            use_window_context: false,
             restore_clipboard: true,
             show_paste_notice: false,
             terminal_paste: TerminalPaste::default(),
@@ -2635,9 +2644,6 @@ impl<'de> Deserialize<'de> for AppSettings {
                 s.rewrite_direct_timeout_seconds = timeout.clamp(0.5, 10.0);
             }
         }
-        if let Some(strict) = decode_field::<bool>(obj, "rewriteStrictGuard") {
-            s.rewrite_strict_guard = strict;
-        }
         if let Some(x) = decode_field(obj, "privateAppBundleIDs") {
             s.private_app_bundle_ids = x;
             s.private_app_defaults_version = decode_field(obj, "privateAppDefaultsVersion").unwrap_or(0);
@@ -2700,6 +2706,9 @@ impl<'de> Deserialize<'de> for AppSettings {
         }
         if let Some(x) = decode_field(obj, "fixSoundAlikes") {
             s.fix_sound_alikes = x;
+        }
+        if let Some(x) = decode_field(obj, "useWindowContext") {
+            s.use_window_context = x;
         }
         if let Some(x) = decode_field(obj, "restoreClipboard") {
             s.restore_clipboard = x;

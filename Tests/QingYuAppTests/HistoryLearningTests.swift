@@ -31,6 +31,59 @@ final class HistoryLearningTests: XCTestCase {
         XCTAssertFalse(vm.store.entries.contains { $0.historyAliases?.contains("HY") == true })
     }
 
+    @MainActor func testRevisitingASplitNameIsExplicitAndUndoable() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let vm = AppViewModel(dataDirectory: dir, enableSystemHooks: false, secretStore: InMemorySecretStore())
+        defer { vm.shutDown() }
+        let before = "发给时任者。", after = "发给方任哲。"
+        var record = HistoryRecord(activeAppName: "Test", scene: .general, rawText: before,
+                                   finalText: before, selectedStyle: .raw, asrEngineLabel: "stub", asrLatencyMs: 1)
+        record.revisedText = after
+        XCTAssertTrue(vm.store.appendHistory(record))
+        for (pinned, alreadyLearned) in [(true, false), (false, false), (false, true)] {
+            var legacy = [("发给时任", "发给方任"), ("任者", "任哲")].map { alias, term in
+                var entry = LexiconEntry(term: term, category: .custom, aliases: [alias])
+                entry.historyAliases = [alias]
+                return entry
+            }
+            legacy[0].pinned = pinned
+            if alreadyLearned {
+                var full = LexiconEntry(term: "方任哲", category: .custom, aliases: ["时任者"])
+                full.historyAliases = full.aliases
+                legacy.append(full)
+                for i in [0, 1, 2] {
+                    var protected = legacy
+                    if i == 0 { protected[i].pinned = true }
+                    if i == 1 { protected[i].note = "Edited" }
+                    if i == 2 { protected[i].enabled = false }
+                    XCTAssertTrue(HistoryCorrection.review(record, draft: after, entries: protected).isEmpty)
+                }
+            }
+            vm.store.replaceEntries(legacy)
+            let pairs = HistoryCorrection.review(record, draft: after, entries: legacy)
+            XCTAssertEqual(pairs.map(\.from), ["时任者"])
+            XCTAssertTrue(vm.reviseHistory(record, text: after, selected: []))
+            XCTAssertEqual(vm.store.entries, legacy)
+            XCTAssertTrue(vm.reviseHistory(record, text: after, selected: Set(pairs)))
+            if pinned {
+                XCTAssertTrue(legacy.allSatisfy(vm.store.entries.contains))
+            } else {
+                let loaded = LexiconStore(dataDirectory: dir, seedIfEmpty: false)
+                XCTAssertEqual(loaded.entries.map(\.term), ["方任哲"])
+                XCTAssertTrue(HistoryCorrection.review(record, draft: after, entries: loaded.entries).isEmpty)
+                if alreadyLearned { XCTAssertEqual(loaded.entries.first, legacy.last) }
+                let raw = "发给时任者。发给时任秘书。"
+                let result = ChineseFormatter.format(rawText: raw, scene: .general, settings: loaded.settings,
+                                                     entries: loaded.entries, externalPolishedText: raw)
+                XCTAssertEqual(result.primaryText, "发给方任哲。发给时任秘书。")
+            }
+            vm.undoLexiconAction()
+            XCTAssertEqual(vm.store.entries, legacy)
+            XCTAssertEqual(vm.store.history.first?.displayText, after)
+        }
+    }
+
     func testOnlySelectedWordsAndNoGlobalCharacterReplacement() {
         XCTAssertEqual(HistoryCorrection.suggestions("时机测试", "实际测试").first?.from, "时机测试")
         XCTAssertEqual(HistoryCorrection.suggestions("请做时机测试一下", "请做时际测试一下").first?.from, "时机测试")
@@ -53,17 +106,24 @@ extension HistoryLearningTests {
         XCTAssertNil(release.preferredMacAsset)
     }
 
-    func testStrictPolishKeepsClauseMeaning() {
-        var settings = AppSettings()
-        settings.rewriteStrictGuard = true
+    func testOldStrictSettingCannotVetoAUsableRewrite() throws {
+        let oldData = Data(#"{"rewriteStrictGuard":true,"aiPolishEnabled":true,"rewriteDirectTimeoutSeconds":3.5}"#.utf8)
+        let settings = try JSONDecoder().decode(AppSettings.self, from: oldData)
+        XCTAssertTrue(settings.aiPolishEnabled)
+        XCTAssertEqual(settings.rewriteDirectTimeoutSeconds, 3.5)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(settings), as: UTF8.self).contains("rewriteStrictGuard"))
         for (old, new) in [
             ("不要删除草稿，也不要发送邮件。","不要删除草稿，也发送邮件。"),
             ("给小林 200 元，给小王 300 元。","给小林 300 元，给小王 200 元。"),
             ("Please do not send the document.","Please send the document."),
             ("本番には送信しないでください。","本番には送信してください。")
         ] {
-            XCTAssertNotEqual(ChineseFormatter.format(rawText: old, scene: .general,
-                settings: settings, entries: [], externalPolishedText: new).primaryStyle, .aiPolished)
+            let result = ChineseFormatter.format(rawText: old, scene: .general,
+                settings: settings, entries: [], externalPolishedText: new)
+            XCTAssertEqual(result.primaryStyle, .aiPolished)
+            XCTAssertEqual(result.primaryText, new)
+            XCTAssertTrue(result.candidates.contains { $0.text == old })
+            XCTAssertFalse(result.edits.contains { $0.kind == .llmRewrite && $0.protectionNote != nil })
         }
     }
 

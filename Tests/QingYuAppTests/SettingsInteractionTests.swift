@@ -450,9 +450,9 @@ final class SettingsInteractionTests: XCTestCase {
             }
             try await page.click(uiText("展开"))
             XCTAssertTrue(vm.enginesUI.moreOpen)
-            let guarded = vm.settings.rewriteStrictGuard
-            try await page.click(uiText("防跑偏拦截"))
-            XCTAssertEqual(vm.settings.rewriteStrictGuard, !guarded)
+            try await page.settle()
+            XCTAssertTrue(page.showsText(uiText("补充要求")))
+            XCTAssertFalse(page.showsText("防跑偏拦截"))
 
             try await page.click(uiText("开关 AI 润色"))
             XCTAssertFalse(vm.settings.aiPolishEnabled)
@@ -618,6 +618,17 @@ final class SettingsInteractionTests: XCTestCase {
             XCTAssertEqual(vm.associations.first { $0.id == rule.id }?.enabled, !rule.enabled)
             try await page.click(uiText("收起\(rules)"))
             // How it learns and predicts is not folded.
+            let context = uiText("参考当前窗口")
+            XCTAssertFalse(vm.settings.useWindowContext)
+            try await page.click(context)
+            XCTAssertTrue(saved(page).useWindowContext)
+            try await page.click(uiText("读音很像的词直接改对"))
+            let hidden = try await page.isShown(context, expecting: false)
+            XCTAssertFalse(hidden)
+            try await page.click(uiText("读音很像的词直接改对"))
+            XCTAssertTrue(vm.settings.useWindowContext)
+            try await page.click(context)
+            XCTAssertFalse(saved(page).useWindowContext)
             let before = vm.settings.enableFuzzyPinyin
             try await page.click(uiText("模糊音匹配"))
             XCTAssertEqual(vm.settings.enableFuzzyPinyin, !before)
@@ -663,6 +674,42 @@ final class SettingsInteractionTests: XCTestCase {
 
 extension SettingsInteractionTests {
     @MainActor
+    private func relearn(_ page: Page) async throws {
+        try await page.click(try XCTUnwrap(page.vm.history.first?.displayText))
+        try await page.click(uiText("修订"))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while page.window.attachedSheet == nil, ContinuousClock.now < deadline { try await page.settle() }
+        let editor = Page(vm: page.vm, directory: page.directory, window: try XCTUnwrap(page.window.attachedSheet))
+        try await editor.settle()
+        try await editor.click(uiText("记入词库"))
+        for _ in 0..<30 where page.vm.editingHistory { try await page.settle() }
+    }
+
+    @MainActor
+    func testReopenKnownNameWithShadowingFragments() async throws {
+        let legacy = [("发给时任", "发给方任"), ("任者", "任哲"), ("时任者", "方任哲")].map { old, new in
+            var entry = LexiconEntry(term: new, category: .custom, aliases: [old])
+            entry.historyAliases = entry.aliases
+            return entry
+        }
+        try await withPage(.history, prepare: { vm in
+            var record = HistoryRecord(activeAppName: "Notes", scene: .general, rawText: "发给时任者。",
+                finalText: "发给时任者。", selectedStyle: .raw, asrEngineLabel: "Test", asrLatencyMs: 1)
+            record.revisedText = "发给方任哲。"
+            vm.store.replaceEntries(legacy)
+            vm.store.appendHistory(record)
+            vm.syncFromStore()
+        }) { page in
+            try await relearn(page)
+            let saved = LexiconStore(dataDirectory: page.directory)
+            XCTAssertEqual(saved.entries, [legacy[2]])
+            try await page.click(uiText("撤销学习"))
+            XCTAssertEqual(page.vm.entries, legacy)
+            XCTAssertEqual(page.vm.history.first?.displayText, "发给方任哲。")
+        }
+    }
+
+    @MainActor
     func testReopenSavedCorrectionAndLearnWithoutRetyping() async throws {
         let revision = "我在 LinuxDo 讨论。"
         try await withPage(.history, prepare: { vm in
@@ -673,14 +720,7 @@ extension SettingsInteractionTests {
             vm.store.appendHistory(record)
             vm.syncFromStore()
         }) { page in
-            try await page.click(revision)
-            try await page.click(uiText("修订"))
-            let deadline = ContinuousClock.now + .seconds(5)
-            while page.window.attachedSheet == nil, ContinuousClock.now < deadline { try await page.settle() }
-            let editor = Page(vm: page.vm, directory: page.directory, window: try XCTUnwrap(page.window.attachedSheet))
-            try await editor.settle()
-            try await editor.click(uiText("记入词库"))
-            for _ in 0..<30 where page.vm.editingHistory { try await page.settle() }
+            try await relearn(page)
             let saved = LexiconStore(dataDirectory: page.directory)
             XCTAssertEqual(saved.history.first?.displayText, revision)
             let term = try XCTUnwrap(saved.entries.first { $0.term == "LinuxDo" })

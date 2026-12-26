@@ -1,6 +1,6 @@
 //! Finds words that were heard almost right: "terroberg" for TaroBird, "gutuup" for GitHub.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::common_words::{CommonWords, WordKind};
 use crate::diff::TextDiff;
@@ -93,9 +93,9 @@ struct Term<'a> {
 }
 
 /// Words close to a lexicon term, unless they are words of their own.
-pub(crate) fn edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
-    let mut out = latin_edits(text, entries, words, blocked);
-    out.extend(chinese_edits(text, entries, words, blocked));
+pub(crate) fn edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
+    let mut out = latin_edits(text, entries, words, blocked, context);
+    out.extend(chinese_edits(text, entries, words, blocked, context));
     out
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn isolated_name(text: &str, entries: &[LexiconEntry], words: &Common
     found.map(|e| edit(heard, e, span))
 }
 
-fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
+fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
     let tokens = latin_words(text);
     if tokens.is_empty() {
         return Vec::new();
@@ -233,8 +233,9 @@ fn latin_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocke
                 continue;
             }
             let heard = &text[span.0..span.1];
-            let Some(term) = best_match(heard, &spelled[i..i + size], &terms, &keys, words) else { continue };
-            if heard != term.entry.term {
+            let Some(term) = best_match(heard, &spelled[i..i + size], &terms, &keys, words, context) else { continue };
+            let repeated = context.rank(&term.entry.term) > 0 && spelled.contains(&term.entry.term.as_str());
+            if heard != term.entry.term && !repeated {
                 results.push(edit(heard, term.entry, span));
             }
             i += size;
@@ -256,6 +257,7 @@ pub(crate) fn is_camel(text: &str) -> bool {
 
 fn best_match<'t, 'a>(
     heard: &str, parts: &[&str], terms: &'t [Term<'a>], keys: &HashSet<&[u8]>, words: &CommonWords,
+    context: &crate::SpellingContext,
 ) -> Option<&'t Term<'a>> {
     let key = letters(heard);
     // Only the spacing or the capitals differ.
@@ -289,6 +291,7 @@ fn best_match<'t, 'a>(
     }
     let sound = fold(&key);
     let mut best: Option<(f64, &Term)> = None;
+    let mut tied = false;
     for term in terms {
         let gap = term.key.len().abs_diff(key.len());
         if term.sound.first() != sound.first()
@@ -301,11 +304,20 @@ fn best_match<'t, 'a>(
             continue;
         }
         let score = folded_distance(&key, &sound, &term.key, &term.sound);
-        if score <= limit(term.key.len()) && score < best.map_or(1.0, |b| b.0) {
-            best = Some((score, term));
+        if score > limit(term.key.len()) { continue; }
+        if let Some((prev, other)) = best {
+            if score > prev { continue; }
+            if score == prev {
+                let rank = context.rank(&term.entry.term);
+                let previous = context.rank(&other.entry.term);
+                if rank > 0 && rank == previous && term.entry.term != other.entry.term { tied = true; }
+                if rank <= previous { continue; }
+            }
         }
+        best = Some((score, term));
+        tied = false;
     }
-    best.map(|b| b.1)
+    if tied { None } else { best.map(|b| b.1) }
 }
 
 /// SwiftPM is not a misheard SwiftUI.
@@ -392,7 +404,7 @@ fn chinese_terms<'a>(entries: impl Iterator<Item = &'a LexiconEntry>) -> Vec<(&'
 
 /// Chinese names that sound the same. Two characters are easily another word,
 /// so they must also be left over when the sentence is split into words.
-fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span]) -> Vec<TextEditItem> {
+fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, blocked: &[Span], context: &crate::SpellingContext) -> Vec<TextEditItem> {
     let terms = chinese_terms(entries.iter());
     if terms.is_empty() || !PinyinHelper::contains_cjk(text) {
         return Vec::new();
@@ -400,7 +412,11 @@ fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, bloc
     let spoken = Spoken::new(text, words);
     let known: HashSet<&str> = entries.iter().map(|e| e.term.as_str()).collect();
     let mut taken = blocked.to_vec();
-    let mut results = Vec::new();
+    // Same span only, keeping the longest-match order. An exact reading
+    // outranks a fuzzy reading even when the latter was visible in the window.
+    let mut results: Vec<TextEditItem> = Vec::new();
+    let mut choices: HashMap<Span, (usize, u8)> = HashMap::new();
+    let mut skipped = HashSet::new();
     for (entry, size) in terms {
         let want = readings(entry.term.chars());
         for (start, sounds) in spoken.sounds.windows(size).enumerate() {
@@ -415,15 +431,31 @@ fn chinese_edits(text: &str, entries: &[LexiconEntry], words: &CommonWords, bloc
             let (heard, range) = (spoken.heard(start, size), spoken.range(start, size));
             if heard == entry.term || words.contains(heard) || known.contains(heard) || rejects(entry, heard)
                 || ChineseFormatter::number_or_negation_risk(heard, &entry.term).is_some()
-                || taken.iter().any(|t| t.0 < range.1 && range.0 < t.1)
             {
                 continue;
             }
-            taken.push(range);
+            if size == 3 && !context.is_empty() {
+                let rank = context.rank(&entry.term);
+                let score = if fuzzy == 0 { 4 + rank } else { rank };
+                if let Some(&(i, old)) = choices.get(&range) {
+                    if score == old && rank > 0 && results[i].replacement != entry.term { skipped.insert(i); }
+                    if score <= old { continue; }
+                    skipped.insert(i);
+                } else {
+                    if taken.iter().any(|t| t.0 < range.1 && range.0 < t.1) { continue; }
+                    taken.push(range);
+                }
+                choices.insert(range, (results.len(), score));
+                if rank > 0 && text.contains(&entry.term) { skipped.insert(results.len()); }
+            } else {
+                if taken.iter().any(|t| t.0 < range.1 && range.0 < t.1) { continue; }
+                taken.push(range);
+            }
             results.push(edit(heard, entry, range));
         }
     }
-    results
+    if skipped.is_empty() { return results; }
+    results.into_iter().enumerate().filter_map(|(i, edit)| (!skipped.contains(&i)).then_some(edit)).collect()
 }
 
 // MARK: - Left for the polish model to decide

@@ -185,7 +185,8 @@ public enum ChineseFormatter {
         settings: AppSettings,
         entries: [LexiconEntry],
         externalPolishedText: String? = nil,
-        action: DictationAction? = nil
+        action: DictationAction? = nil,
+        context: SpellingContext = .init()
     ) -> FormatOutput {
         let trimmedRaw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedRaw.isEmpty else {
@@ -202,10 +203,10 @@ public enum ChineseFormatter {
         }
 
         let language = action?.language
-        var settings = settings
-        if let tone = action?.tone { settings.rewriteToneStyle = tone }
         let effectiveScene: SceneMode = (scene == .auto) ? .general : scene
         let codingMode = (effectiveScene == .coding)
+        let context = settings.useWindowContext && settings.fixSoundAlikes && !codingMode && language == nil
+            ? context : SpellingContext()
 
         var edits: [TextEditItem] = []
         var working = trimmedRaw
@@ -232,7 +233,8 @@ public enum ChineseFormatter {
             }
             edits.append(e)
         }
-        for var item in soundEdits(in: working, entries: entries, settings: settings, aliases: aliasPlan) {
+        let sounds = soundEdits(in: working, entries: entries, settings: settings, aliases: aliasPlan, context: context)
+        for var item in sounds {
             item.id = nextID("sound")
             edits.append(item)
         }
@@ -361,7 +363,8 @@ public enum ChineseFormatter {
         let spellings = language == nil ? entries : entries.filter { !$0.term.unicodeScalars.contains(where: PinyinHelper.isCJKScalar) }
         let restorations = normalizedAI.map { result in
             spellingEdits(in: result, prepared: afterSafeAliases, entries: spellings, coding: codingMode,
-                          restoreIsolatedName: language == nil && settings.fixSoundAlikes)
+                          restoreIsolatedName: language == nil && settings.fixSoundAlikes,
+                          contextual: context.isEmpty ? [] : sounds.filter { context.rank($0.replacement) > 0 })
         } ?? []
         let aiPunct = settings.effectivePunctuationStyle(for: effectiveScene, action: action)
         let externalNormalized = normalizedAI.map { applyingAliases(restorations, to: $0) }
@@ -369,27 +372,28 @@ public enum ChineseFormatter {
             aiPunct == .standard ? norm : applyPunctuationStyle(norm, style: aiPunct)
         }
         var llmApplied = false
-        if action != nil, let ext = externalClean, ext == ruleWorking,
+        // Agreeing with the local spelling is a successful reply, too. Do not
+        // manufacture a rewrite edit for it or report a rejected polish in the HUD.
+        if action != nil || restorations.isEmpty, let ext = externalClean, !ext.isEmpty, ext == ruleWorking,
            language.flatMap({ translationReviewNote(ext, language: $0) }) == nil {
-            llmApplied = true // Asked for, and it already reads that way.
+            llmApplied = true
         } else if let extNorm = externalNormalized, let ext = externalClean, !ext.isEmpty, ext != ruleWorking || !restorations.isEmpty {
             let qualityNote: String?
             if let language {
-                // Length, numerals and negation words all change between languages, so only the language is checked.
                 qualityNote = translationReviewNote(extNorm, language: language)
-            } else {
+            } else if effectiveCharCount(extNorm) == 0 {
+                qualityNote = uiText("润色结果为空")
+            } else if let note = languageReviewNote(from: afterSafeAliases, to: extNorm,
+                                                    instruction: settings.rewriteCustomInstruction) {
+                // Recheck only a possible language switch. A learned bilingual name can
+                // legitimately change script. Do not scan the dictionary twice otherwise.
                 let read = adoptingHints(soundHints(in: afterSafeAliases, entries: entries, settings: settings),
                                          in: afterSafeAliases, from: extNorm)
-                qualityNote = languageReviewNote(
+                qualityNote = read == afterSafeAliases ? note : languageReviewNote(
                     from: read, to: extNorm, instruction: settings.rewriteCustomInstruction
-                ) ?? (settings.rewriteStrictGuard
-                    ? llmRewriteQualityNote(
-                        from: read,
-                        to: extNorm,
-                        intensity: settings.rewriteIntensity,
-                        toneStyle: settings.rewriteToneStyle
-                    )
-                    : (effectiveCharCount(extNorm) == 0 ? uiText("润色结果为空") : nil))
+                )
+            } else {
+                qualityNote = nil
             }
             let isAcceptable = (qualityNote == nil)
             edits.append(TextEditItem(
@@ -693,14 +697,19 @@ public enum ChineseFormatter {
 
     // One pass on the original string, so overlapping URL/code/path patterns never
     // capture a placeholder emitted for another match.
+    // A suffix of a failed email or identifier prefix cannot succeed either.
+    // Start once per run, including immediately after an earlier protected span (\G).
+    private static let emailPattern = #"(?:\G|(?<![A-Za-z0-9._%+-]))[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#
+    private static let identifierPattern = #"(?:\G|(?<![A-Za-z0-9]))[A-Za-z0-9]+_[A-Za-z0-9_]+"#
+
     private static let protectedPattern = try! NSRegularExpression(pattern: [
         #"\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60"#,
         #"“[^”]*”|「[^」]*」|『[^』]*』|"[^"\n]*""#,
         #"https?://[^\s，。！？；：、)」”]+"#,
-        #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+        emailPattern,
         #"(?:[~.]?/|[A-Za-z]:\\)[\p{L}0-9._~:/\\-]+"#,
         #"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?"#,
-        #"[A-Za-z0-9]+_[A-Za-z0-9_]+"#
+        identifierPattern
     ].joined(separator: "|"), options: [.caseInsensitive])
 
     static func protectedRanges(_ text: String) -> [NSRange] {
@@ -778,7 +787,7 @@ public enum ChineseFormatter {
     /// Keep the model's wording, including its omissions and self-corrections.
     /// Only reconcile names actually present in the input, never the entire lexicon.
     private static func spellingEdits(in result: String, prepared: String, entries: [LexiconEntry],
-                                      coding: Bool, restoreIsolatedName: Bool) -> [TextEditItem] {
+                                      coding: Bool, restoreIsolatedName: Bool, contextual: [TextEditItem]) -> [TextEditItem] {
         guard !coding else { return [] }
         let blocked = protectedRanges(prepared)
         let initials = Set(prepared)
@@ -797,7 +806,22 @@ public enum ChineseFormatter {
             missing[entry.term] = count
             return true
         }
-        let edits = collectAliasEdits(in: result, entries: active, restoring: true).filter(\.applied)
+        var edits = collectAliasEdits(in: result, entries: active, restoring: true).filter(\.applied)
+        // The model did not see our window matches. Reconcile only the exact mishearing
+        // still present in its reply, never add omitted words or change extra repetitions.
+        if !contextual.isEmpty {
+            var excluded = alreadyProtected + edits.flatMap { $0.aliasRanges ?? [] }
+            for var item in contextual where missing[item.replacement] != nil {
+                guard let regex = makeAliasRegex(item.original) else { continue }
+                let ranges = availableRanges(regex, in: result, excluding: excluded)
+                let heard = contextual.filter { $0.original == item.original && $0.replacement == item.replacement }
+                    .reduce(0) { $0 + ($1.aliasRanges?.count ?? 0) }
+                guard !ranges.isEmpty, ranges.count <= heard else { continue }
+                item.aliasRanges = ranges
+                edits.append(item)
+                excluded.append(contentsOf: ranges)
+            }
+        }
         // Polishing sometimes respells a single name even after the raw transcript was fixed.
         if restoreIsolatedName, edits.isEmpty, active.count == 1,
            prepared.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?。，！？"))) == active[0].term,
@@ -1230,15 +1254,15 @@ public enum ChineseFormatter {
     private static let punctuationProtectedPattern = try! NSRegularExpression(pattern: [
         #"\x60{3}[\s\S]*?\x60{3}|\x60[^\x60]*\x60"#,
         #"https?://[^\s，。！？；：、)」”]+"#,
-        #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#,
+        emailPattern,
         #"(?:[~.]?/|[A-Za-z]:\\)[\p{L}0-9._~:/\\-]+"#,
         #"《[^》\n]+》"#,
-        #"[A-Za-z_][A-Za-z0-9_]*\([^()\n]*\)"#,
+        #"(?:\G|(?<![A-Za-z_]))[A-Za-z_][A-Za-z0-9_]*\([^()\n]*\)"#,
         #"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?"#,
         #"(?<![0-9A-Za-z])v?\d+(?:\.\d+)+"#,
         #"(?<![0-9])\d{1,2}[:：]\d{1,2}(?:[:：]\d{2})?(?![0-9])"#,
         #"\b\d{1,3}(?:,\d{3})+\b"#,
-        #"[A-Za-z0-9]+_[A-Za-z0-9_]+"#,
+        identifierPattern,
         #"(?m)^[ \t]*(?:\d{1,2}(?:\.(?=[ \t])|、)|[一二三四五六七八九十]+、)"#
     ].joined(separator: "|"), options: [.caseInsensitive])
 

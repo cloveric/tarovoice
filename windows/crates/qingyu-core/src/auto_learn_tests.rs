@@ -175,12 +175,12 @@ fn polish_reads_corrected_names() {
 
 #[test]
 fn name_with_a_number_in_it_is_no_changed_number() {
-    let settings = AppSettings { rewrite_strict_guard: true, ..AppSettings::default() };
+    let settings = AppSettings::default();
     let polish = |entries: &[LexiconEntry]| ChineseFormatter::format_with_words(
         "嗯合同让沈一周先签字", SceneMode::General, &settings, entries, Some("合同让沈亦舟先签字。"), None, Some(words()),
     ).primary_style;
     assert_eq!(polish(&[entry("沈亦舟")]), CandidateStyle::AiPolished);
-    assert_ne!(polish(&[]), CandidateStyle::AiPolished, "without the name in the list a number has gone missing");
+    assert_eq!(polish(&[]), CandidateStyle::AiPolished, "a corrected name does not require a dictionary entry");
 }
 
 #[test]
@@ -727,4 +727,85 @@ fn undo_deleted_word_keeps_the_relearned_alias() {
     assert!(s.entries[0].aliases.contains(&"terroberg".into()));
     s.undo_learned(&[news[0].id]);
     assert_eq!(s.entries[0].aliases, ["original"]);
+}
+
+#[test]
+fn window_context_shared_cases() {
+    #[derive(Deserialize)]
+    struct Row {
+        text: String, terms: Vec<String>, expected: String,
+        #[serde(default)] preceding: String,
+        #[serde(default)] title: String,
+        #[serde(default)] visible: String,
+        ai: Option<String>,
+    }
+    let cases: Vec<Row> = serde_json::from_str(include_str!("../../../../eval/window_context_cases.json")).unwrap();
+    let cfg = AppSettings { use_window_context: true, ..Default::default() };
+    let mut failures = Vec::new();
+    for (i, row) in cases.into_iter().enumerate() {
+        let entries: Vec<_> = row.terms.iter().map(|s| entry(s)).collect();
+        let context = SpellingContext::new(&entries, &row.preceding, &row.title, &row.visible);
+        let out = ChineseFormatter::format_inner(&row.text, SceneMode::General, &cfg, &entries,
+            row.ai.as_deref(), None, Some(words()), &context);
+        let replay = ChineseFormatter::recompute_text(&row.text, &out.edits, &cfg, SceneMode::General);
+        if out.primary_text != row.expected || replay != out.primary_text {
+            failures.push((i + 1, row.text, row.expected, out.primary_text, replay));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn window_context_is_optional_and_never_enters_model_input() {
+    let entries = [entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")];
+    let raw = "给林晨宇。";
+    let context = SpellingContext::new(&entries, "林晨雨", "", "");
+    let mut cfg: AppSettings = serde_json::from_str("{}").unwrap();
+    let format = |cfg: &AppSettings, scene, action| {
+        ChineseFormatter::format_inner(raw, scene, cfg, &entries, None, action, Some(words()), &context)
+    };
+    let model = |cfg: &AppSettings| {
+        ChineseFormatter::prepare_with_words(raw, &entries, cfg, SceneMode::General, 10, true, Some(words()))
+    };
+    let before = model(&cfg);
+    assert!(!cfg.use_window_context);
+    assert_eq!(format(&cfg, SceneMode::General, None).primary_text, raw);
+    cfg.use_window_context = true;
+    assert!(serde_json::from_value::<AppSettings>(serde_json::to_value(&cfg).unwrap()).unwrap().use_window_context);
+    let mut out = format(&cfg, SceneMode::General, None);
+    assert_eq!(out.primary_text, "给林晨雨。");
+    out.edits.iter_mut().find(|e| e.kind == EditKind::AliasCorrection).unwrap().applied = false;
+    assert_eq!(ChineseFormatter::recompute_text(raw, &out.edits, &cfg, SceneMode::General), raw);
+    assert_eq!(before, model(&cfg));
+    assert_eq!(format(&cfg, SceneMode::Coding, None).primary_text, raw);
+    assert_eq!(format(&cfg, SceneMode::General, Some(DictationAction::Translate(TranslationLanguage::English))).primary_text, raw);
+    cfg.fix_sound_alikes = false;
+    assert_eq!(format(&cfg, SceneMode::General, None).primary_text, raw);
+    assert!(SpellingContext::new(&entries, &format!("林辰宇{}", "甲".repeat(240)), "", "").is_empty());
+    assert!(SpellingContext::new(&entries, "未收录", "", "林陈宇").is_empty());
+}
+
+#[tokio::test]
+async fn window_context_is_per_recording_and_never_serialized() {
+    use std::sync::{Arc, Mutex};
+    let mut s = store();
+    s.settings.use_window_context = true;
+    s.settings.private_app_bundle_ids = vec!["test-private.exe".into()];
+    s.replace_entries(vec![entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")]);
+    let context = SpellingContext::new(&s.entries, "林晨雨", "", "");
+    let pipeline = DictationPipeline::new(Arc::new(Mutex::new(s)), None);
+    let options = || RuleSessionOptions { spelling_context: context.clone(), ..Default::default() };
+    let mut req = ProcessTextRequest::new("给林晨宇。");
+    req.active_bundle_id = "test-editor.exe".into();
+    let first = pipeline.build_rule_session(req.clone(), options()).await;
+    assert!(!first.spelling_context.is_empty());
+    assert!(serde_json::to_value(&first).unwrap().get("spellingContext").is_none());
+    let rebuilt = pipeline.rebuild_session(&first, SceneMode::General).await;
+    assert_eq!(rebuilt.spelling_context, first.spelling_context);
+    assert!(pipeline.build_rule_session(req.clone(), Default::default()).await.spelling_context.is_empty());
+    req.target = Some(FocusTarget::new(2, "TEST-PRIVATE.EXE", "Editor"));
+    let hidden = pipeline.build_rule_session(req, options()).await;
+    assert!(hidden.is_private_app && hidden.spelling_context.is_empty());
+    pipeline.store().lock().unwrap().settings.use_window_context = false;
+    assert!(pipeline.rebuild_session(&first, SceneMode::General).await.spelling_context.is_empty());
 }

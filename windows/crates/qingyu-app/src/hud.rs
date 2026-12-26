@@ -1956,6 +1956,7 @@ mod tests {
 
         fn make_session(text: &str) -> CandidateSession {
             CandidateSession {
+                spelling_context: Default::default(),
                 id: Uuid::new_v4(),
                 raw_text: text.to_string(),
                 edited_text: text.to_string(),

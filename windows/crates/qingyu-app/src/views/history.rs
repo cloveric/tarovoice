@@ -249,7 +249,7 @@ fn revision(ui: &mut Ui, theme: &Theme, state: &mut AppState, rec: &HistoryRecor
     ui.spacing_mut().item_spacing.y = 8.0;
     ui.add(TextEdit::multiline(text).desired_width(f32::INFINITY).font(theme.font(TypeScale::Body)).desired_rows(3));
     inline_diff_view(ui, theme, &TextDiff::diff(rec.display_text(), text));
-    let mut pairs = qingyu_core::history::Correction::review(rec, text, &state.entries);
+    let mut pairs = qingyu_core::history::Correction::review_with_learning(rec, text, &state.entries, &state.learned);
     let replay = text == rec.display_text() && rec.revised_text.is_some() && !pairs.is_empty();
     if pairs.is_empty() && text != rec.display_text() {
         ui.weak(ui_text("这次只保存文字，没有可学习的词条"));

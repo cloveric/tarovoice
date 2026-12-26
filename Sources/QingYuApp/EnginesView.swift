@@ -563,7 +563,7 @@ struct EnginesView: View {
                 SettingRowDivider()
                 SettingRow(uiText("语气风格"), tone == .counseling
                     ? uiText("温和地表达感受和需要，尊重对方的节奏")
-                    : uiText("只改口吻，不改事实和数字")) {
+                    : uiText("请 AI 调整口吻，保留事实和数字")) {
                     Menu {
                         ForEach(RewriteToneStyle.allCases) { style in
                             Button {
@@ -619,8 +619,7 @@ struct EnginesView: View {
         let wait = String(format: "%.1f", viewModel.settings.rewriteDirectTimeoutSeconds)
         let summary = [
             triggerSummary,
-            uiText("最多等 \(wait) 秒"),
-            viewModel.settings.rewriteStrictGuard ? uiText("防跑偏已开") : uiText("防跑偏未开")
+            uiText("最多等 \(wait) 秒")
         ].joined(separator: " · ")
         return SectionCard(padding: 0) {
             VStack(spacing: 0) {
@@ -631,18 +630,7 @@ struct EnginesView: View {
                     SettingRowDivider()
                     SettingRow(uiText("自动触发"), uiText("代码和超过 1500 字的内容不触发")) { triggerMenu }
                     SettingRowDivider()
-                    SettingRow(uiText("最多等待"), uiText("超时先用规则版，润色好后可一键替换")) { waitMenu }
-                    SettingRowDivider()
-                    SettingRow(uiText("防跑偏拦截"), uiText("数字、时间或否定词变化较大时，退回规则版")) {
-                        Toggle("", isOn: Binding(
-                            get: { viewModel.settings.rewriteStrictGuard },
-                            set: { viewModel.settings.rewriteStrictGuard = $0; viewModel.persistSettings() }
-                        ))
-                        .labelsHidden()
-                        .toggleStyle(QingYuSwitch())
-                        .controlSize(.small)
-                        .accessibilityLabel(uiText("防跑偏拦截"))
-                    }
+                    SettingRow(uiText("最多等待"), uiText("超时先上屏，润色完成后可一键替换")) { waitMenu }
                     SettingRowDivider()
                     SettingRow(uiText("补充要求"), uiText("可选，最多 200 字")) { customInstructionField }
                 }
@@ -1198,7 +1186,7 @@ struct EnginesView: View {
                             .foregroundStyle(cleanPass ? QingYuTheme.ready : QingYuTheme.warning)
                         Text(cleanPass
                              ? uiText("最近试跑通过 · \(outcome.latencyMs) ms")
-                             : uiText("连接成功，但结果会被退回规则版（\(outcome.qualityNote ?? "")）"))
+                             : (outcome.qualityNote ?? ""))
                             .font(.qingYu(.caption, weight: .semibold))
                             .foregroundStyle(cleanPass ? QingYuTheme.ready : QingYuTheme.warning)
                             .fixedSize(horizontal: false, vertical: true)

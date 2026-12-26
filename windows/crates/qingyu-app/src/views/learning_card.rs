@@ -29,6 +29,11 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         row_divider(ui, theme);
         row(ui, "fix_sound_alikes", Icon::Waveform, "读音很像的词直接改对", "对照词库，每处都能撤销",
             "对照词库里的词，每处都能撤销。听成常见词的，开着 AI 润色时由它看整句判断。", &mut settings.fix_sound_alikes);
+        if settings.fix_sound_alikes {
+            row_divider(ui, theme);
+            row(ui, "window_context", Icon::TextCursor, "参考当前窗口",
+                "在本机对照前文，区分人名和术语", "在本机对照前文和可见文字，区分词库里的人名和术语。", &mut settings.use_window_context);
+        }
         row_divider(ui, theme);
         row(ui, "fuzzy_pinyin", Icon::Swap, "模糊音匹配", "z 和 zh、in 和 ing、n 和 l 算同一个音", "", &mut settings.enable_fuzzy_pinyin);
         row_divider(ui, theme);

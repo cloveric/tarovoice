@@ -8,19 +8,19 @@
 
 Speak a reply, a note or a line of code. **QingYu** types it at your cursor, remembers the names you teach it and can run entirely on your computer.
 
-**New in v0.10.5** · [Fix a spelling QingYu learned by mistake](#whats-new) right where you type.
+**New in v0.11.0** · [A simpler Home and better spelling for names](#whats-new).
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg"><img src="docs/assets/badges/download-en.svg" width="244" height="56" alt="Download for Mac · Apple silicon" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-en.svg" width="244" height="56" alt="Download for Windows x64" /></a>
 
-[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-v0.10.5-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/QingYu-CLI-v0.10.5-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.10.5/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.10.5)
+[Windows portable ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-CLI-v0.11.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/SHA256SUMS.txt) &nbsp; · &nbsp; [Release notes](https://github.com/cloveric/tarovoice/releases/tag/v0.11.0)
 
 Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.10.5" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.0" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.10.5"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/verified-en.svg" height="22" alt="Apple notarized" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,9 +30,9 @@ Apple silicon · macOS 14+　/　Windows 10 or 11 · x64 · unsigned
 
 ## What’s new
 
-**Teach QingYu the right spelling.** Say you corrected “gutuup” to “GitHup” by mistake. With automatic learning on, change the last letter to get “GitHub” in a supported text field or in History. QingYu updates the original correction. It also retries repeated edits that got stuck over capitalization. Other suggestions stay folded away until you open them.
+**Click the pearl on Home and speak.** Your words stay on Home until you copy them. Use the dictation shortcut in another app to type at the cursor. Each setting now has its own row. Open a history entry to compare what you said with what was typed.
 
-**See what QingYu learned.** Open **Learning & Words** to review recent corrections or undo a mistake. When you dictate a learned English name by itself, QingYu can use previous mishearings to recover its spelling. If AI polish is on, QingYu checks the spelling again after polishing.
+**Two names that sound alike?** Turn on **Use window context** in **Learning & Words**. While you speak, QingYu looks for matching dictionary spellings in the current window, on your device. The feature starts off. AI polish now accepts substantial rewrites, and you can repair names older versions learned in two pieces.
 
 <p align="center"><a href="docs/assets/learning-en.png"><img src="docs/assets/learning-en.png" width="736" alt="Learning &amp; Words with automatic learning controls, recently learned words and optional suggestions"></a></p>
 
@@ -101,9 +101,15 @@ Open **History → Edit** to compare what the model heard with what was inserted
 
 A one-character change can use the words around it. You can also reopen a saved edit, add a missed term or undo the learning while keeping the revised text. Existing messages stay unchanged. You can also simply correct the word in the text field you are typing in.
 
+If an earlier version learned a name in two pieces, reopen that edit, leave the full name checked and click **Add to dictionary**. QingYu can merge the two matching fragments even if the full name is already in your dictionary. **Undo learning** restores the entries and keeps your edited text.
+
+**Two names that sound alike?** In **Learning & Words**, turn on **Fix words that sound alike** and **Use window context**. If both 林辰宇 and 林晨雨 are in your dictionary, a mention in the current draft can help QingYu choose the spelling. It uses only what is ready when you stop speaking.
+
 ## AI polish
 
 Local formatting works on its own. SenseVoice is a good choice for quick replies. For longer thoughts, try **AI polish** to fix punctuation and catch errors in context. It adds a model round trip. Once enabled, it runs on every eligible utterance by default. Existing length and duration preferences stay in place. Pick **Light Faithful**, **Natural Polish** or **Concise Summary** and add a tone or custom instruction if you want one.
+
+AI polish uses the returned wording even for a substantial rewrite. You can still review the original. If the model unexpectedly translates the text, the original language takes priority.
 
 - **On your device** · Ollama, LM Studio, llama.cpp or MLX.
 - **With your own key** · DeepSeek, Qwen, Doubao, Gemini, OpenAI, Groq or your own compatible server.
@@ -138,6 +144,7 @@ QingYu stays quiet once the text is in. To see when it has sent the paste shortc
 
 - **Audio** stays on your device with a local engine. Cloud transcription needs consent for each provider. Recognition requests omit your personal dictionary.
 - **Text** can go to a separate service when you enable online AI polish. Spelling hints repeat at most ten matching terms already in the corrected transcript, and at most eight dictionary entries that sound like a word in it. Choose a local model for offline polish.
+- **Window context** is off by default. During dictation the desktop app can match text before the caret, the window title and visible messages above the text field against your dictionary. These matches stay on this device and don't enter the recognition or polish request. Apps that expose no such text work as before.
 - **Your corrections.** To see which word you replaced, QingYu reads the text field for about a minute after inserting text, up to three while you keep editing. The comparison stays in memory on your computer. Only the misheard word and its correction are saved. With AI polish on, just the words you changed go to that service, which decides whether they are worth remembering. Password fields and private apps are never read. Turn it off in **Learning & Words**.
 - **Private apps** use local recognition and formatting, skip history and ask before insertion. Keys can live in the system credential store, the current session or environment variables. [Data handling](SECURITY.md)
 

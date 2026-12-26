@@ -26,6 +26,11 @@ impl Correction {
     }
 
     pub fn review(record: &crate::models::HistoryRecord, draft: &str, entries: &[LexiconEntry]) -> Vec<Self> {
+        Self::review_with_learning(record, draft, entries, &[])
+    }
+
+    pub fn review_with_learning(record: &crate::models::HistoryRecord, draft: &str,
+        entries: &[LexiconEntry], learned: &[crate::LearnedCorrection]) -> Vec<Self> {
         let replay = record.revised_text.is_some() && draft == record.display_text();
         let before = if replay { &record.final_text } else { record.display_text() };
         if let Some(pair) = crate::edit_learning::repair(before, draft, &record.raw_text, entries) {
@@ -43,7 +48,10 @@ impl Correction {
             }
         }
         if replay {
-            pairs.retain(|p| !entries.iter().any(|e| e.term == p.to && e.history_aliases.iter().any(|a| a.eq_ignore_ascii_case(&p.from))));
+            // An existing full alias can still be shadowed by a longer fragment.
+            pairs.retain(|p| !entries.iter().any(|e| e.term == p.to
+                && e.history_aliases.iter().any(|a| a.eq_ignore_ascii_case(&p.from)))
+                || p.fragment_ids(record, draft, entries, learned).is_some());
         }
         pairs
     }
@@ -52,6 +60,7 @@ impl Correction {
         let (mut left, mut removed, mut added) = (String::new(), String::new(), String::new());
         let mut pairs = Vec::new();
         let mut parts = TextDiff::diff(before, after);
+        let mut joined = false;
         if before.split_whitespace().count() > 1 && !Self::is_brand(before, after)
             && !parts.iter().any(|part| {
                 part.kind == DiffSegmentKind::Unchanged
@@ -69,6 +78,12 @@ impl Correction {
                 DiffSegmentKind::Deleted => removed.push_str(&part.text),
                 DiffSegmentKind::Inserted => added.push_str(&part.text),
                 DiffSegmentKind::Unchanged => {
+                    if crate::edit_learning::single_name(&removed, &added, &part.text, &parts[i + 1..], true) {
+                        removed.push_str(&part.text);
+                        added.push_str(&part.text);
+                        joined = true;
+                        continue;
+                    }
                     // Don't split one mixed-script correction at a shared space.
                     if (!removed.is_empty() || !added.is_empty())
                         && part.text.chars().all(|c| " .-·".contains(c))
@@ -82,7 +97,13 @@ impl Correction {
                             continue;
                         }
                     }
-                    if let Some(pair) = Self::phrase(&left, removed.trim(), added.trim(), &part.text) {
+                    let next = if joined {
+                        joined = false;
+                        Some(Self { from: removed.clone(), to: added.clone() })
+                    } else {
+                        Self::phrase(&left, removed.trim(), added.trim(), &part.text)
+                    };
+                    if let Some(pair) = next {
                         if !pairs.contains(&pair) {
                             pairs.push(pair);
                         }
@@ -168,6 +189,40 @@ impl Correction {
             from: format!("{prefix}{old}{suffix}"),
             to: format!("{prefix}{new}{suffix}"),
         })
+    }
+
+    // A longer verb + surname fragment used to beat the whole name. Only
+    // consolidate both halves when the owner re-saves that exact revision.
+    pub(crate) fn fragment_ids(&self, record: &crate::HistoryRecord, draft: &str,
+        entries: &[LexiconEntry], learned: &[crate::LearnedCorrection]) -> Option<[uuid::Uuid; 2]> {
+        if record.revised_text.as_deref() != Some(draft) || self.from.chars().count() != 3
+            || self.to.chars().count() != 3 || !PinyinHelper::is_pure_cjk(&self.from)
+            || !PinyinHelper::is_pure_cjk(&self.to) { return None; }
+        let a: Vec<_> = self.from.chars().collect();
+        let b: Vec<_> = self.to.chars().collect();
+        if a[0] == b[0] || a[1] != b[1] || a[2] == b[2] { return None; }
+        if !entries.iter().any(|e| e.term == self.to && e.enabled && e.aliases.contains(&self.from)
+            && e.history_aliases.contains(&self.from) && !e.rejected_aliases.contains(&self.from)) {
+            return None;
+        }
+        let unmodified = |e: &LexiconEntry| e.enabled && !e.pinned && e.category == LexiconCategory::Custom
+            && e.note.is_empty() && e.aliases.len() == 1 && e.aliases == e.history_aliases
+            && e.rejected_aliases.is_empty() && e.heard_as.is_empty()
+            && !learned.iter().any(|p| p.entry_id == Some(e.id) || (p.to == e.term && e.aliases.contains(&p.from)));
+        let old_end: String = a[1..].iter().collect();
+        let end: String = b[1..].iter().collect();
+        let second: Vec<_> = entries.iter().filter(|e| e.term == end && e.aliases.first() == Some(&old_end)
+            && unmodified(e)).map(|e| e.id).collect();
+        if second.len() != 1 { return None; }
+        let start: String = a[..2].iter().collect();
+        let first: Vec<_> = entries.iter().filter(|e| {
+            let Some(left) = e.aliases.first().and_then(|alias| alias.strip_suffix(&start)) else { return false };
+            left.chars().count() <= 2 && unmodified(e) && e.term == format!("{left}{}{}", b[0], b[1])
+                && record.final_text.contains(&format!("{left}{}", self.from))
+                && draft.contains(&format!("{left}{}", self.to))
+        }).map(|e| e.id).collect();
+        if first.len() != 1 || first[0] == second[0] { return None; }
+        Some([first[0], second[0]])
     }
 
     pub(crate) fn can_refine(entry: &LexiconEntry) -> bool {

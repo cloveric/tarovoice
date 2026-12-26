@@ -41,6 +41,7 @@ pub const MIN_CHARS_FOR_DURATION_TRIGGER: usize = 12;
 
 #[derive(Clone, Debug, Default)]
 pub struct RuleSessionOptions {
+    pub spelling_context: crate::SpellingContext,
     pub external_polished_text: Option<String>,
     pub rewrite_engine_label: Option<String>,
     pub llm_latency_ms: Option<i64>,
@@ -776,14 +777,20 @@ impl DictationPipeline {
         let raw_clone = req.raw_text.clone();
         let settings_clone = settings.clone();
         let ext_clone = effective_external.clone();
+        let spelling_context = if !private_app && settings.use_window_context && settings.fix_sound_alikes
+            && opts.action.and_then(DictationAction::language).is_none() {
+            opts.spelling_context
+        } else { Default::default() };
+        let context = spelling_context.clone();
         let (formatted, associations) = tokio::task::spawn_blocking(move || {
-            let formatted = ChineseFormatter::format_for_action(
+            let formatted = ChineseFormatter::format_with_context(
                 &raw_clone,
                 effective_scene,
                 &settings_clone,
                 &entries,
                 ext_clone.as_deref(),
                 opts.action,
+                &context,
             );
             let associations = if settings_clone.enable_associations {
                 ChineseFormatter::predict_associations(
@@ -823,6 +830,7 @@ impl DictationPipeline {
         });
 
         CandidateSession {
+            spelling_context,
             id: opts.session_id.unwrap_or_else(Uuid::new_v4),
             raw_text: req.raw_text,
             edited_text: formatted.primary_text,
@@ -924,6 +932,7 @@ impl DictationPipeline {
                 local_rules_only: true,
             },
             RuleSessionOptions {
+                spelling_context: session.spelling_context.clone(),
                 external_polished_text: if session.polish_rejected {
                     None
                 } else {
