@@ -3155,12 +3155,17 @@ fn translation_requests_and_checks_match_the_shared_cases() {
 
 #[test]
 fn every_language_can_be_written_in_every_tone() {
+    // The names below follow the interface language, the request never does.
+    let _guard = I18N_LOCK.write().unwrap();
+    let before = current_interface_language();
+    set_interface_language(InterfaceLanguage::ZhHans);
     for action in DictationAction::all().filter(|a| a.language().is_some() && a.tone().is_some()) {
         let messages = action.language().unwrap().messages("明天三点开会", SceneMode::Chat, &[], &[], action.tone());
         assert_eq!(messages.as_array().unwrap().len(), 6, "{action:?}");
         let text = messages.as_array().unwrap().iter().map(|m| m["content"].as_str().unwrap()).collect::<String>();
         assert!(text.contains(&action.tone().unwrap().title()) && text.contains("明天三点开会") && !text.contains('{'), "{action:?}");
     }
+    set_interface_language(before);
 }
 
 #[test]
