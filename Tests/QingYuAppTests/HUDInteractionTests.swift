@@ -141,6 +141,7 @@ final class HUDInteractionTests: XCTestCase {
         try await withHUD { hud in
             let (vm, panel) = (hud.vm, hud.panel)
             vm.settings.showPasteNotice = true
+            vm.persistSettings()
             vm.hudMode = .candidates(await vm.pipeline.buildSession(rawText: "测试！测试！"))
             vm.commitCurrentResult()
             guard case .committed = vm.hudMode else { return XCTFail("Expected the sent banner") }
