@@ -8,19 +8,19 @@
 
 返信もメモも、ショートカットを押して話すだけ。**清語**がカーソルの位置に文章を入力します。よく使う人名や用語を覚えさせて、音声認識から文章の整形までパソコンの中で完結できます。
 
-**v0.11.0 の更新** · [ホームを一新し、同音の名前を文脈から判別](#最近の更新)。
+**v0.11.1 の更新** · [ホームの珠をモチーフにした新しいアイコン](#最近の更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
 
-[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-v0.11.0-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/QingYu-CLI-v0.11.0-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.0/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.11.0)
+[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-CLI-v0.11.1-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.11.1)
 
 Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.0" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.1" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.0"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -29,6 +29,8 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 </div>
 
 ## 最近の更新
+
+ホームの珠の色合いに、小さな鳳凰の羽と三本の音声波形を合わせました。Mac の Dock では淡い背景を、Windows のタスクバーと通知領域では透明な背景を使っています。
 
 **ホームの珠をクリックして話すと、その場でコピーできます。** ほかのアプリに直接入力するには、入力欄にカーソルを置いて音声入力のショートカットを使います。設定は一項目ずつ、履歴は日ごとにまとめました。項目を開くと認識結果と入力した文章を比べられます。
 
