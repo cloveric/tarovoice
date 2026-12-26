@@ -6421,18 +6421,48 @@ mod tests {
         state.drain_messages(&egui::Context::default());
     }
 
-    /// Loopback server that answers every request with one fixed reply. The receiver gets each request.
-    fn service(status: u16, body: String, delay_ms: u64) -> (u16, std::sync::mpsc::Receiver<String>) {
+    struct MockService {
+        port: u16,
+        stop: std::sync::mpsc::Sender<()>,
+        task: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Drop for MockService {
+        fn drop(&mut self) {
+            let _ = self.stop.send(());
+            // Join the listener and all in-flight replies, including cancelled requests.
+            if let Some(task) = self.task.take() {
+                let result = task.join();
+                if !std::thread::panicking() { result.unwrap(); }
+            }
+        }
+    }
+
+    /// The test owns the service separately from the optional log of requests.
+    fn service(status: u16, body: String, delay_ms: u64) -> (MockService, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+        let (stop, stopped) = std::sync::mpsc::channel();
         let (tx, rx) = std::sync::mpsc::channel();
         let kind = if body.starts_with('{') { "application/json" } else { "text/plain; charset=utf-8" };
         let reply = format!("HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let (mut stream, reply, tx) = (stream.unwrap(), reply.clone(), tx.clone());
-                std::thread::spawn(move || {
+        let task = std::thread::spawn(move || {
+            std::thread::scope(|scope| loop {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        if stopped.recv_timeout(Duration::from_millis(2)).is_ok() { break; }
+                        continue;
+                    }
+                    Err(e) => panic!("loopback listener: {e}"),
+                };
+                let (reply, tx) = (&reply, &tx);
+                scope.spawn(move || {
+                    stream.set_nonblocking(false).unwrap();
+                    stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                    stream.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
                     let (mut request, mut buf) = (Vec::new(), [0u8; 65_536]);
                     loop {
                         let text = String::from_utf8_lossy(&request).into_owned();
@@ -6447,28 +6477,35 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(delay_ms));
                     let _ = stream.write_all(reply.as_bytes());
                 });
-            }
+            });
         });
-        (port, rx)
+        (MockService { port, stop, task: Some(task) }, rx)
     }
 
-    fn chat(status: u16, text: &str, delay_ms: u64) -> (u16, std::sync::mpsc::Receiver<String>) {
+    #[test]
+    fn dropping_a_mock_service_closes_its_request_log() {
+        let (server, requests) = service(200, "ok".into(), 0);
+        drop(server);
+        assert_eq!(requests.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    }
+
+    fn chat(status: u16, text: &str, delay_ms: u64) -> (MockService, std::sync::mpsc::Receiver<String>) {
         let body = serde_json::json!({ "choices": [{ "message": { "content": text }, "finish_reason": "stop" }] });
         service(status, body.to_string(), delay_ms)
     }
 
-    fn shortcut_state(speech: u16, language: Option<u16>) -> AppState {
+    fn shortcut_state(speech: &MockService, language: Option<&MockService>) -> AppState {
         let mut state = preview_state();
         state.history.clear();
         state.store.lock().unwrap().history.clear();
         state.sandbox_text.clear();
         state.settings.asr_mode = ASREngineMode::LocalQwenHTTP;
-        state.settings.local_qwen_url = format!("http://127.0.0.1:{speech}");
+        state.settings.local_qwen_url = format!("http://127.0.0.1:{}", speech.port);
         state.settings.commit_style = CommitStyle::DirectWithUndo;
         state.settings.ai_polish_enabled = false;
         state.settings.select_rewrite_preset("custom");
         let mut config = state.settings.rewrite_config(Some("custom"));
-        config.endpoint = language.map(|p| format!("http://127.0.0.1:{p}/v1/chat/completions")).unwrap_or_default();
+        config.endpoint = language.map(|p| format!("http://127.0.0.1:{}/v1/chat/completions", p.port)).unwrap_or_default();
         config.model = "test".into();
         state.settings.set_rewrite_config(config, Some("custom"));
         state.persist_settings();
@@ -6512,7 +6549,7 @@ mod tests {
         let raw = "请发给林晨宇。";
         let (speech, audio) = service(200, raw.into(), 0);
         let (language, requests) = chat(200, raw, 0);
-        let mut state = shortcut_state(speech, Some(language));
+        let mut state = shortcut_state(&speech, Some(&language));
         let entries: Vec<_> = ["林辰宇", "林晨雨"].iter().map(|&name| {
             let mut e = LexiconEntry::new(name);
             e.category = qingyu_core::LexiconCategory::Custom;
@@ -6554,7 +6591,8 @@ mod tests {
     fn translation_is_inserted_and_the_ordinary_key_is_unchanged() {
         // Slower than the wait allowed for ordinary polish, which would have typed the original by then.
         let (language, requests) = chat(200, "See you on Monday.", 600);
-        let mut state = shortcut_state(service(200, "嗯，我们周一见。".into(), 0).0, Some(language));
+        let (speech, _) = service(200, "嗯，我们周一见。".into(), 0);
+        let mut state = shortcut_state(&speech, Some(&language));
         state.settings.rewrite_direct_timeout_seconds = 0.5;
         dictate(&mut state, None, None);
         wait(&mut state, |s| !s.sandbox_text.is_empty());
@@ -6575,7 +6613,8 @@ mod tests {
     #[test]
     fn a_style_shortcut_uses_its_style_once() {
         let (language, requests) = chat(200, "我们周一见哦，路上慢点。", 600);
-        let mut state = shortcut_state(service(200, "嗯，我们周一见。".into(), 0).0, Some(language));
+        let (speech, _) = service(200, "嗯，我们周一见。".into(), 0);
+        let mut state = shortcut_state(&speech, Some(&language));
         state.settings.rewrite_direct_timeout_seconds = 0.5;
         dictate(&mut state, WARM, None);
         wait(&mut state, |s| !s.sandbox_text.is_empty());
@@ -6595,7 +6634,8 @@ mod tests {
     fn the_ordinary_key_translates_when_the_panel_says_so() {
         use qingyu_core::{DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::{self, Warm}, TranslationLanguage::English};
         let (language, requests) = chat(200, "See you on Monday, take care!", 600);
-        let mut state = shortcut_state(service(200, "嗯，我们周一见。".into(), 0).0, Some(language));
+        let (speech, _) = service(200, "嗯，我们周一见。".into(), 0);
+        let mut state = shortcut_state(&speech, Some(&language));
         state.settings.rewrite_direct_timeout_seconds = 0.5;
         assert!(!state.choose_everyday_translation(Some(English)));
         assert_eq!(state.everyday_action(""), Some(Translate(English)));
@@ -6619,7 +6659,8 @@ mod tests {
     #[test]
     fn the_panel_changes_nothing_without_a_service() {
         use qingyu_core::{RewriteToneStyle, TranslationLanguage::English};
-        let mut state = shortcut_state(service(200, "x".into(), 0).0, None);
+        let (speech, _) = service(200, "x".into(), 0);
+        let mut state = shortcut_state(&speech, None);
         state.settings.rewrite_tone_style = RewriteToneStyle::None;
         assert!(state.choose_everyday_translation(Some(English)) && state.settings.dictation_translation.is_none());
         assert!(state.choose_everyday_tone(RewriteToneStyle::Warm) && !state.settings.ai_polish_enabled);
@@ -6637,7 +6678,8 @@ mod tests {
         let reply = "我们周一上午 9 点在楼下咖啡馆见吧。出门前记得带上资料，有变化随时联系。";
         for action in [None, WARM] {
             let (language, requests) = chat(200, reply, 0);
-            let mut state = shortcut_state(service(200, raw.into(), 0).0, Some(language));
+            let (speech, _) = service(200, raw.into(), 0);
+            let mut state = shortcut_state(&speech, Some(&language));
             state.settings.ai_polish_enabled = true;
             state.settings.rewrite_trigger_mode = qingyu_core::RewriteTriggerMode::Always;
             state.persist_settings();
@@ -6654,7 +6696,9 @@ mod tests {
     #[test]
     fn a_failed_style_never_types_the_original() {
         for (status, text) in [(500, ""), (200, ""), (200, "。。。")] {
-            let mut state = shortcut_state(service(200, "我们周一9点见。".into(), 0).0, Some(chat(status, text, 0).0));
+            let (speech, _) = service(200, "我们周一9点见。".into(), 0);
+            let (language, _) = chat(status, text, 0);
+            let mut state = shortcut_state(&speech, Some(&language));
             dictate(&mut state, WARM, None);
             wait(&mut state, |s| candidate(s).is_some());
             assert_ne!(candidate(&state).unwrap().primary_style, CandidateStyle::AiPolished);
@@ -6665,7 +6709,9 @@ mod tests {
     #[test]
     fn failed_translation_never_types_the_original() {
         for (status, text) in [(500, ""), (200, "我们周一见"), (200, "")] {
-            let mut state = shortcut_state(service(200, "我们周一见。".into(), 0).0, Some(chat(status, text, 0).0));
+            let (speech, _) = service(200, "我们周一见。".into(), 0);
+            let (language, _) = chat(status, text, 0);
+            let mut state = shortcut_state(&speech, Some(&language));
             dictate(&mut state, ENGLISH, None);
             wait(&mut state, |s| candidate(s).is_some());
             let session = candidate(&state).unwrap();
@@ -6677,7 +6723,9 @@ mod tests {
 
     #[test]
     fn stopping_a_translation_shows_the_original_and_it_can_be_retried() {
-        let mut state = shortcut_state(service(200, "我们周一见。".into(), 0).0, Some(chat(200, "See you on Monday.", 400).0));
+        let (speech, _) = service(200, "我们周一见。".into(), 0);
+        let (language, _) = chat(200, "See you on Monday.", 400);
+        let mut state = shortcut_state(&speech, Some(&language));
         dictate(&mut state, ENGLISH, None);
         wait(&mut state, |s| matches!(s.hud_mode, HUDMode::Transcribing { is_polishing: true, .. }));
         state.cancel_transcription();
@@ -6695,12 +6743,12 @@ mod tests {
     #[test]
     fn translation_that_cannot_work_is_refused_before_recording_and_private_text_stays_local() {
         let (speech, _) = service(200, "我们周一见。".into(), 0);
-        let mut state = shortcut_state(speech, None);
+        let mut state = shortcut_state(&speech, None);
         state.begin_recording(true, None, ENGLISH);
         assert!(matches!(state.hud_mode, HUDMode::Error(_)) && !state.recorder.is_recording());
 
         let (language, requests) = chat(200, "See you on Monday.", 0);
-        let mut state = shortcut_state(speech, Some(language));
+        let mut state = shortcut_state(&speech, Some(&language));
         dictate(&mut state, ENGLISH, Some(FocusSnapshot {
             target: FocusTarget::new(100, PRIVATE_APP, "KeePass"),
             is_password: false, element_runtime_id: None, caret: None, hwnd: 1, is_elevated: false,
@@ -6712,7 +6760,9 @@ mod tests {
 
     #[test]
     fn an_earlier_dictation_is_still_translated_for_history() {
-        let mut state = shortcut_state(service(200, "我们周一见。".into(), 200).0, Some(chat(200, "See you on Monday.", 0).0));
+        let (speech, _) = service(200, "我们周一见。".into(), 200);
+        let (language, _) = chat(200, "See you on Monday.", 0);
+        let mut state = shortcut_state(&speech, Some(&language));
         dictate(&mut state, ENGLISH, None);
         press_hotkey_again(&mut state);
         state.recording_action = None; // The next dictation is an ordinary one.
