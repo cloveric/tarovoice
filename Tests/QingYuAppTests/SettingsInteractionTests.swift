@@ -447,8 +447,8 @@ final class SettingsInteractionTests: XCTestCase {
             }
             try await page.click(uiText("展开"))
             XCTAssertTrue(vm.enginesUI.moreOpen)
-            let showsInstruction = try await page.isShown(uiText("补充要求"))
-            XCTAssertTrue(showsInstruction)
+            try await page.settle()
+            XCTAssertTrue(page.showsText(uiText("补充要求")))
             XCTAssertFalse(page.showsText("防跑偏拦截"))
 
             try await page.click(uiText("开关 AI 润色"))
