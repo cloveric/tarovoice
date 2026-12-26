@@ -1,20 +1,14 @@
-use egui::{
-    vec2, Align, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, Ui,
-};
+use egui::{vec2, Align, Color32, CursorIcon, Frame, Id, Layout, Margin, RichText, ScrollArea, Sense, Ui};
 use qingyu_core::{ui_text, CommitStyle};
 
 use crate::hud::{clamp_physical_rect, render_hud_mode, HudAction};
-use crate::icons::{draw_icon, icon_for_location, Icon};
+use crate::icons::Icon;
 use crate::pearl::Voice;
 use crate::pearl_views::{stage, voice_of};
 use crate::porcelain::porcelain_frame;
 use crate::state::{AppState, HUDMode};
-use crate::theme::{with_alpha, Theme, TypeScale, RECORDING_BG};
-use crate::widgets::{
-    ghost_button, keycap_badge, page_title_bar, paint_horizontal_gradient_rect, part_title, section_card, segmented_control,
-    segmented_width, sound_ribbon, styled_button, ButtonStyle, PAGE_MARGIN,
-};
+use crate::theme::{Theme, TypeScale};
+use crate::widgets::{ghost_button, page_title_bar, part_title, section_card, segmented_control, segmented_width, PAGE_MARGIN};
 
 pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     page_title_bar(ui, theme, &ui_text("首页"), |ui| {
@@ -37,7 +31,7 @@ pub fn title_bar(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     });
 }
 
-/// The first page: the pearl, the key that translates, and under them what was said here.
+/// The first page: the pearl beside the keys, and under them what was said here.
 pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let page_h = ui.available_height();
     ScrollArea::vertical()
@@ -49,18 +43,8 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
                 ui.set_width(content_w);
                 ui.spacing_mut().item_spacing.y = 16.0;
 
-                if theme.is_pearl() {
-                    ui.add_space(air(state, page_h));
-                    if stage(ui, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("说完的文字会出现在下面，不会打进别的应用")).clicked() {
-                        state.toggle_recording(true);
-                    }
-                    porcelain_frame(ui, theme, 16, Margin::ZERO, |ui| {
-                        ui.set_width(ui.available_width());
-                        super::shortcuts::home_translation_row(ui, theme, state);
-                    });
-                } else {
-                    render_voice_strip(ui, theme, state, content_w);
-                }
+                ui.add_space(air(state, page_h));
+                pearl_and_keys(ui, theme, state, content_w);
 
                 // Active candidate / dictation bar (hidden when idle)
                 if !state.hud_mode.is_hidden() && !state.is_quietly_done() {
@@ -73,147 +57,37 @@ pub fn render(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         });
 }
 
-fn render_voice_strip(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f32) {
-    let recording = state.recorder.is_recording();
-    let status = match state.hud_mode {
-        HUDMode::Recording { .. } => ui_text("正在听写"),
-        HUDMode::Transcribing { is_polishing: true, .. } => ui_text("正在润色"),
-        HUDMode::Transcribing { .. } => ui_text("正在识别"),
-        _ => state.current_asr_title(),
-    };
-    let loc = state.current_engine_location();
-    let tint = if recording { theme.danger } else { theme.accent };
-    // The strip with the translation key below it, as tall as that row was last time.
-    let row_id = Id::new("voice_strip_translation");
-    let row_h: f32 = ui.data(|d| d.get_temp(row_id)).unwrap_or(48.0);
-    let height = 18.0 + 62.0 + 19.0 + row_h + 7.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        paint_horizontal_gradient_rect(
-            ui.painter(),
-            rect,
-            18.0,
-            theme.surface,
-            with_alpha(theme.accent_soft, 0.92),
-        );
-        ui.painter().rect_stroke(
-            rect,
-            CornerRadius::same(18),
-            Stroke::new(1.0_f32, with_alpha(theme.accent_border, 0.74)),
-            StrokeKind::Inside,
-        );
-    }
-
-    let inner = egui::Rect::from_min_size(rect.min + vec2(22.0, 18.0), vec2(width - 44.0, 62.0));
-    let mut toggle_clicked = false;
-    // A detached child: `allocate_new_ui` would pull the parent cursor back up to the end of the
-    // padded inner rect and swallow most of the gap below the strip.
-    let mut strip = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)));
-    {
-        let ui = &mut strip;
-        let gap = 18.0;
-        ui.spacing_mut().item_spacing.x = gap;
-        let lbl = ui_text(if recording { "结束听写" } else { "开始听写" });
-        let btn_text_w = ui.painter().layout_no_wrap(lbl.clone(), theme.font_bold(TypeScale::Section), theme.ink).size().x;
-        let right_w = (btn_text_w + 54.0).clamp(148.0, 200.0);
-        let key_title = state.settings.hotkey_title();
-        let hint = if state.hotkey_registration_failed {
-            ui_text("快捷键不可用")
-        } else {
-            super::shortcuts::hotkey_hint(&state.settings)
-        };
-        let key_w = ui.painter().layout_no_wrap(key_title.clone(), theme.font_bold(TypeScale::Caption), theme.ink).size().x + 14.0;
-        let hint_w = ui.painter().layout_no_wrap(hint.clone(), theme.font(TypeScale::Action), theme.ink).size().x;
-        let title_w = ui.painter().layout_no_wrap(status.clone(), theme.font_bold(TypeScale::Editor), theme.ink).size().x
-            + ui.painter().layout_no_wrap(loc.label(), theme.font_bold(TypeScale::Caption), theme.ink).size().x
-            + 38.0;
-        let desired_left = (key_w + hint_w + 14.0).max(title_w).max(260.0);
-        let max_left = (inner.width() - right_w - gap * 2.0 - 96.0).max(220.0);
-        let left_w = desired_left.min(max_left);
-        let ribbon_w = (inner.width() - left_w - right_w - gap * 2.0).max(80.0);
-
-        ui.allocate_ui_with_layout(vec2(left_w, inner.height()), Layout::top_down(Align::LEFT), |ui| {
-            ui.set_width(left_w);
-            ui.set_max_width(left_w);
-            ui.spacing_mut().item_spacing.y = 9.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                draw_icon(
-                    ui,
-                    if recording { Icon::RecordDot } else { icon_for_location(loc) },
-                    18.0,
-                    tint,
-                );
-                ui.label(
-                    RichText::new(&status)
-                        .font(theme.font_bold(TypeScale::Editor))
-                        .color(theme.ink),
-                );
-                ui.label(
-                    RichText::new(loc.label())
-                        .font(theme.font_bold(TypeScale::Caption))
-                        .color(theme.place(loc)),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 9.0;
-                keycap_badge(ui, theme, &key_title, false);
-                let hint_max = (left_w - key_w - 10.0).max(80.0);
-                if hint_w <= hint_max {
-                    ui.label(RichText::new(&hint).font(theme.font(TypeScale::Action)).color(theme.ink_secondary));
-                } else {
-                    ui.allocate_ui_with_layout(vec2(hint_max, 0.0), Layout::top_down(Align::LEFT), |ui| {
-                        ui.set_width(hint_max);
-                        ui.set_max_width(hint_max);
-                        ui.add(egui::Label::new(RichText::new(&hint).font(theme.font(TypeScale::Action)).color(theme.ink_secondary)).wrap());
-                    });
-                }
-            });
-        });
-
-        let bars = if recording { state.recorder.meter_bars().to_vec() } else { Vec::new() };
-        sound_ribbon(ui, theme, ribbon_w, 56.0, &bars);
-
-        let mut bstyle = ButtonStyle::primary(theme);
-        if recording {
-            bstyle.bg = RECORDING_BG;
-            bstyle.bg_hover = Color32::from_rgb(156, 30, 28);
-            bstyle.fg = Color32::WHITE;
-        }
-        bstyle.scale = TypeScale::Section;
-        bstyle.radius = 14;
-        bstyle.min_width = right_w;
-        bstyle.min_height = 48.0;
-        let ic = if recording { Icon::Stop } else { Icon::Mic };
-        if styled_button(ui, theme, &lbl, Some(ic), None, bstyle, true)
-            .on_hover_text(ui_text("说完的文字会出现在下面，不会打进别的应用"))
-            .clicked()
-        {
-            toggle_clicked = true;
-        }
-    }
-
-    let line = inner.bottom() + 13.0;
-    ui.painter().hline(inner.x_range(), line, Stroke::new(1.0_f32, with_alpha(theme.accent_border, 0.6)));
-    // The row brings its own margins.
-    let below = egui::Rect::from_min_size(egui::pos2(inner.left() - 16.0, line + 6.0), vec2(inner.width() + 32.0, row_h));
-    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(below).layout(Layout::top_down(Align::LEFT)));
-    super::shortcuts::home_translation_row(&mut row, theme, state);
-    let used = row.min_rect().height();
-    if (used - row_h).abs() > 0.5 {
-        ui.data_mut(|d| d.insert_temp(row_id, used));
-        ui.ctx().request_discard("translation row height changed");
-    }
-
-    if toggle_clicked {
+fn pearl_and_keys(ui: &mut Ui, theme: &Theme, state: &mut AppState, width: f32) {
+    const STAGE_H: f32 = 260.0;
+    let top = ui.cursor().min;
+    let stage_w = (width * 0.37).min(330.0);
+    // The pearl stands beside the middle of the card, as tall as that was last time.
+    let id = Id::new("home_keys_height");
+    let last: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(310.0);
+    let place = egui::Rect::from_min_size(top + vec2(0.0, (last - STAGE_H) * 0.5), vec2(stage_w, STAGE_H));
+    let mut left = ui.new_child(egui::UiBuilder::new().id_salt("home_pearl").max_rect(place).layout(Layout::top_down(Align::LEFT)));
+    // Its waves run on into the margin and below the card, which is painted later.
+    if stage(&mut left, theme, state, false, PAGE_MARGIN.leftf()).on_hover_text(ui_text("说完的文字会出现在下面，不会打进别的应用")).clicked() {
         state.toggle_recording(true);
     }
+    let place = egui::Rect::from_min_size(top + vec2(stage_w + 18.0, 0.0), vec2(width - stage_w - 18.0, last));
+    let mut right = ui.new_child(egui::UiBuilder::new().id_salt("home_keys").max_rect(place).layout(Layout::top_down(Align::LEFT)));
+    let card = porcelain_frame(&mut right, theme, 18, Margin::ZERO, |ui| {
+        ui.set_width(ui.available_width());
+        super::shortcuts::home_keys(ui, theme, state);
+    });
+    let height = card.response.rect.height();
+    if (height - last).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, height));
+        ui.ctx().request_discard("the card with the keys changed its height");
+    }
+    ui.allocate_rect(egui::Rect::from_min_size(top, vec2(width, height.max(STAGE_H))), Sense::hover());
 }
 
 /// The pearl does not hang at the top of an empty page, and keeps its place when words appear below it.
 /// Only in a low window it makes way for words to confirm, or the button for that would be out of sight.
 fn air(state: &AppState, height: f32) -> f32 {
-    let air = (height - 330.0) * 0.22;
+    let air = (height - 330.0) * 0.36;
     let room = if matches!(state.hud_mode, HUDMode::Candidates { .. }) { height - 330.0 - 240.0 } else { f32::MAX };
     air.min(room).max(0.0)
 }
@@ -263,7 +137,7 @@ fn render_candidate_stage(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     let mut actions = Vec::new();
     let hud_w = theme.hud_width();
     // While somebody speaks, the ball above says all there is to say.
-    let quiet = !theme.is_pearl() || voice_of(state) == Voice::Quiet;
+    let quiet = voice_of(state) == Voice::Quiet;
     let avail = ui.available_width();
     let pad_left = ((avail - hud_w) * 0.5).max(0.0);
     if quiet {

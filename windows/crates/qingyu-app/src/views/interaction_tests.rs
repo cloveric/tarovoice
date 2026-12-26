@@ -416,26 +416,59 @@ fn one_shortcut_can_translate_in_a_style() {
 }
 
 #[test]
-fn a_translation_key_can_be_recorded_on_the_first_page() {
-    use qingyu_core::{CustomHotkey, DictationAction::{Translate, TranslateInStyle}, RewriteToneStyle::Warm, TranslationLanguage::*};
+fn every_key_can_be_set_on_the_first_page() {
+    use qingyu_core::{CustomHotkey, DictationAction::{Style, Translate, TranslateInStyle}, RewriteToneStyle::{Strict, Warm}, TranslationLanguage::*};
     let mut page = Page::open(AppTab::Home);
-    let key = CustomHotkey { key: 49, modifiers: 2, hold: false };
-    page.click("录制快捷键");
+    let key = |key| CustomHotkey { key, modifiers: 2, hold: false };
+    let record = |page: &mut Page, name: &str| {
+        let line = page.rect(name).center().y;
+        let near = |r: &Rect| (r.center().y - line).abs();
+        let pos = page.find("录制快捷键").into_iter().min_by(|a, b| near(a).total_cmp(&near(b))).expect(name).center();
+        page.click_at(pos);
+    };
+    let lines = ["说话", "风格", "翻译", "翻译＋风格"].map(|name| page.rect(name).top());
+    assert!(lines.is_sorted(), "talking first, and what leaves the language alone before what does not: {lines:?}");
+    assert!(page.shows("说什么写什么，口水词去掉"));
+
+    record(&mut page, "翻译");
     assert_eq!(page.state.capturing_action, Some(Translate(English)));
-    page.state.hotkey_draft = Some(key);
+    page.state.hotkey_draft = Some(key(32));
+    page.frame(vec![]);
+    assert!(page.shows("与听写快捷键重复") && !page.shows("保存"));
+    page.state.hotkey_draft = Some(key(49));
     page.frame(vec![]);
     page.click("保存");
-    assert_eq!(page.stored().active_dictation_shortcuts(), [(Translate(English), key)]);
-    let title = page.rect(&key.title()); // Its chevron, the gap, and half of the arrow after it.
-    page.click_at(pos2(title.right() + 32.0 + 10.0 + 10.0, title.center().y));
-    assert_eq!(page.state.selected_tab, AppTab::Shortcuts);
-
-    // It shows the key that does both when that is the one in use.
-    page.state.remove_shortcut(Translate(English));
-    page.state.select_action_key(TranslateInStyle(English, Warm), key);
-    page.state.selected_tab = AppTab::Home;
+    record(&mut page, "风格");
+    page.click("取消");
+    assert!(!page.state.capturing_hotkey);
+    record(&mut page, "翻译＋风格");
+    page.state.hotkey_draft = Some(key(50));
     page.frame(vec![]);
-    assert!(page.shows("温暖亲和") && page.shows(&key.title()));
+    page.click("按住说话");
+    page.click("保存");
+    assert_eq!(page.stored().active_dictation_shortcuts(),
+               [(Translate(English), key(49)), (TranslateInStyle(English, Warm), CustomHotkey { hold: true, ..key(50) })]);
+    assert!(page.shows("还没有配置 AI 润色，这些键暂时用不了"));
+
+    // The first of the two lists with this tone belongs to the key for a tone.
+    page.click("温暖亲和");
+    page.click("严谨专业");
+    assert!(page.stored().dictation_shortcuts.iter().any(|s| s.action == Style(Strict)));
+    page.pick(&key(49).title(), "清除");
+    assert_eq!(page.stored().hotkey_for(Translate(English)), None);
+
+    // The key to talk with has the same menu as on its own page.
+    let first = page.stored().hotkey_title();
+    page.pick(&first, "录制快捷键…");
+    assert!(page.state.capturing_hotkey && page.state.capturing_action.is_none());
+    page.state.hotkey_draft = Some(key(75));
+    page.frame(vec![]);
+    page.click("保存");
+    assert_eq!(page.stored().active_hotkey(), Some(key(75)));
+
+    page.state.settings.dictation_translation = Some(Japanese);
+    page.frame(vec![]);
+    assert!(page.shows("翻译成 日本語"), "says so when talking translates as well");
 }
 
 #[test]
@@ -1221,9 +1254,9 @@ fn the_ball_on_the_first_page_is_the_button() {
     assert_eq!(problem.title, "现在不能翻译");
     assert!(!page.state.recorder.is_recording());
 
-    // Beside the ball nothing happens.
+    // Between the ball and the keys nothing happens.
     page.state.hud_mode = HUDMode::Hidden;
-    page.click_at(caption.center() - vec2(300.0, 90.0));
+    page.click_at(caption.center() + vec2(174.0, -90.0));
     assert!(matches!(page.state.hud_mode, HUDMode::Hidden));
 
     for (polishing, words) in [(false, "正在识别"), (true, "正在润色")] {

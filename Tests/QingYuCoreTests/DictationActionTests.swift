@@ -110,7 +110,7 @@ final class DictationActionTests: XCTestCase {
 
     func testSettingsKeepTheListAndLeaveOutConflicts() throws {
         var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        XCTAssertEqual(settings.mainShortcuts, [.init(action: .translate(.english)), .init(action: .style(.warm)),
+        XCTAssertEqual(settings.mainShortcuts, [.init(action: .style(.warm)), .init(action: .translate(.english)),
                                                 .init(action: .translateInStyle(.english, .warm))])
         XCTAssertTrue(settings.activeDictationShortcuts.isEmpty, "no key is taken until the user records one")
         XCTAssertEqual(DictationAction.all.count, 39)
@@ -142,13 +142,13 @@ final class DictationActionTests: XCTestCase {
         settings.setHotkey(first, for: .translate(.english))
         settings.setHotkey(second, for: .translate(.korean))
         settings.changeShortcut(.translate(.english), to: .translate(.japanese))
-        XCTAssertEqual(settings.mainShortcuts.first, .init(action: .translate(.japanese), hotkey: first))
+        XCTAssertEqual(settings.mainShortcuts[1], .init(action: .translate(.japanese), hotkey: first))
         settings.changeShortcut(.translate(.japanese), to: .translate(.korean))
         XCTAssertEqual(settings.hotkey(for: .translate(.korean)), second, "another row already does this")
         settings.changeShortcut(.translate(.japanese), to: .style(.cold))
         XCTAssertNil(settings.hotkey(for: .style(.cold)))
         settings.removeShortcut(for: .translate(.japanese))
-        XCTAssertEqual(settings.mainShortcuts.first, .init(action: .translate(.japanese)), "the first row stays and only loses its key")
+        XCTAssertEqual(settings.mainShortcuts[1], .init(action: .translate(.japanese)), "the row stays and only loses its key")
         settings.removeShortcut(for: .translate(.korean))
         XCTAssertEqual(settings.dictationShortcuts.map(\.action), [.translate(.japanese), .style(.warm), .translateInStyle(.english, .warm)])
     }
@@ -184,7 +184,7 @@ final class DictationActionTests: XCTestCase {
         let changed = DictationAction.translateInStyle(.japanese, .strict)
         XCTAssertEqual(settings.hotkey(for: changed), key, "language and style change on their own")
         settings.changeShortcut(changed, to: .translate(.korean))
-        XCTAssertEqual(settings.mainShortcuts.map(\.action), [.translate(.english), .style(.warm), changed], "it stays a key that does both")
+        XCTAssertEqual(settings.mainShortcuts.map(\.action), [.style(.warm), .translate(.english), changed], "it stays a key that does both")
         XCTAssertEqual(settings.nextStyledTranslation, both)
 
         let encoder = JSONEncoder()
@@ -195,7 +195,7 @@ final class DictationActionTests: XCTestCase {
         // Saved by a version that had only the first two kinds.
         let old = #"{"dictationShortcuts":[{"action":{"translate":"korean"}},{"action":{"style":"cold"}}]}"#
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: Data(old.utf8)).mainShortcuts.map(\.action),
-                       [.translate(.korean), .style(.cold), both])
+                       [.style(.cold), .translate(.korean), both])
     }
 
     /// The Windows app reads and writes the same file format.

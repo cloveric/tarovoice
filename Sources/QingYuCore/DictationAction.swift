@@ -178,9 +178,10 @@ public extension AppSettings {
         dictationTranslation.flatMap { DictationAction(language: $0, tone: everydayTone) }
     }
 
-    /// The one of each kind that is always listed.
+    /// The one of each kind that is always listed. The tone comes first, since it leaves the words in their own language.
     var mainShortcuts: [DictationShortcut] {
         DictationShortcut.standard.compactMap { kind in dictationShortcuts.first { $0.action.isSameKind(as: kind.action) } }
+            .sorted { $0.action.language == nil && $1.action.language != nil }
     }
 
     var addedShortcuts: [DictationShortcut] {

@@ -1,16 +1,16 @@
 # 清语 · QingYu for Windows（TaroVoice）
 
-> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.11.2`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
+> **100% 纯 Rust + `egui` / `eframe`（`wgpu`）** 实现的 Windows 桌面版，对齐主仓库 `v0.11.3`（macOS 版）的全部核心功能、轻量 AI 后端润色与界面设计——**零 Node.js、零 Electron、零 WebView2**。
 
 ## 为什么选纯 Rust + `egui`
 
 - **单一原生可执行文件**：无需打包 Chromium / WebView2 运行时，启动快、常驻内存占用低。
-- **跨平台数据互通**：与 macOS 版共用 `v0.11.2` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1390 条 `en` / `ja` 本地化词条。
+- **跨平台数据互通**：与 macOS 版共用 `v0.11.3` JSON 配置格式（`settings.json`、`lexicon.json`、`associations.json`、`history.json`、`learned.json`），以及同一份图标资源、11 个 AI 润色预设与 1389 条 `en` / `ja` 本地化词条。
 - **本机优先 + 按需 AI 润色**：默认本机离线识别与规则整理，可按需一键开启轻量 AI 后端润色（3 档整理程度 + 7 种可选语气风格（含心理咨询） + 3 档标点风格），隐私应用强制退回本机。
 
 在「识别与润色 → 本机识别」选择 X-ASR 后可开启「在输入框实时预览」。默认关闭。直接上屏模式下会将草稿写入支持的输入框，定稿原位替换。输入框不支持时仍在结束后上屏。旧版服务更新 [X-ASR 脚本](../docs/LOCAL_ASR.md#x-asr) 并重启后即可预览，无需重新下载模型。
 
-## 功能对齐清单（对照 macOS `v0.11.2`）
+## 功能对齐清单（对照 macOS `v0.11.3`）
 
 | 能力模块 | Windows 实现 |
 | --- | --- |
@@ -67,13 +67,13 @@ windows/
 python windows/scripts/sync-assets.py --check
 
 # 2. 运行全部测试并打 Release 包（生成 ZIP、setup.exe 与 SHA256SUMS.txt）
-./windows/scripts/build-windows.ps1 -Version "0.11.2"
+./windows/scripts/build-windows.ps1 -Version "0.11.3"
 ```
 
 产物输出到 `windows/dist/`：
 
-- `QingYu-v0.11.2-win-x64.zip`（免安装便携版）
-- `QingYu-v0.11.2-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
+- `QingYu-v0.11.3-win-x64.zip`（免安装便携版）
+- `QingYu-v0.11.3-win-x64-setup.exe`（每用户 NSIS 安装包，不要求管理员权限）
 - `SHA256SUMS.txt`
 
 ### 从源码直接运行

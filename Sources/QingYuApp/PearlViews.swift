@@ -75,24 +75,21 @@ struct PearlStage: View {
             if compact, viewModel.hudMode.isTranscribing { viewModel.cancelTranscription() } else { viewModel.toggleRecording(inSandbox: !compact) }
         } label: {
             ZStack(alignment: .bottom) {
-                PearlView(radius: compact ? 40 : 58, y: (compact ? 50 : 84) + air, voice: viewModel.pearlVoice, reach: compact ? 1.15 : 2.1, loudness: viewModel.pearlLoudness)
+                PearlView(radius: compact ? 40 : 74, y: (compact ? 50 : 100) + air, voice: viewModel.pearlVoice, reach: compact ? 1.15 : 2.1, loudness: viewModel.pearlLoudness)
                     .padding(.top, -air)
                 VStack(spacing: compact ? 5 : 8) {
                     Text(caption)
                         .font(.qingYu(compact ? .action : .body)).tracking(InterfaceLanguage.active.resolved() == .chinese ? (compact ? 2 : 4) : 0)
                         .foregroundStyle(QingYuTheme.inkSecondary)
-                    HStack(spacing: 7) {
+                    if compact {
                         PearlKeycap(viewModel.settings.hotkeyTitle)
-                        if viewModel.hotkeyRegistrationFailed {
-                            if !compact { Text(uiText("快捷键不可用")).font(.qingYu(.caption)).foregroundStyle(QingYuTheme.warning) }
-                        } else if !compact {
-                            Text(uiText("在别的应用里按这个键")).font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary)
-                        }
+                    } else {
+                        Text(uiText("说完留在这一页")).font(.qingYu(.caption)).foregroundStyle(QingYuTheme.inkTertiary)
                     }
                 }
                 .padding(.bottom, compact ? 6 : 10)
             }
-            .frame(height: compact ? 156 : 236)
+            .frame(height: compact ? 156 : 270)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -368,15 +365,18 @@ struct PearlButtons: ViewModifier {
 }
 
 struct PearlKeyButton: ButtonStyle {
+    /// The one key of a row to press next, in the pearl's own light.
+    var lit = false
     @Environment(\.controlSize) private var size
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8.5, style: .continuous)
         configuration.label
-            .font(.qingYu(.action, weight: .medium)).lineLimit(1)
-            .foregroundStyle(QingYuTheme.ink)
+            .font(.qingYu(.action, weight: lit ? .semibold : .medium)).lineLimit(1)
+            .foregroundStyle(lit ? QingYuTheme.primaryInk : QingYuTheme.ink)
             .padding(.horizontal, 12).frame(minHeight: size == .large || size == .extraLarge ? 30 : 25)
-            .background(PorcelainGround(shape: RoundedRectangle(cornerRadius: 8.5, style: .continuous)))
+            .background { if lit { shape.fill(QingYuTheme.primaryFill) } else { PorcelainGround(shape: shape) } }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(enabled ? 1 : 0.45)
             .contentShape(Rectangle())

@@ -1,6 +1,5 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Image, Layout, Margin,
@@ -259,29 +258,6 @@ pub fn engine_location_badge(ui: &mut Ui, theme: &Theme, loc: EngineLocation, co
     pill_tag(ui, theme, &text, fg, bg, Color32::TRANSPARENT, Some(icon_for_location(loc)))
 }
 
-pub fn keycap_badge(ui: &mut Ui, theme: &Theme, text: &str, highlighted: bool) -> Response {
-    let fg = if highlighted { theme.accent_button_fg } else { theme.ink_secondary };
-    let bg = if highlighted { theme.accent_button_bg } else { theme.surface_subtle };
-    let border = if highlighted { theme.accent_button_bg } else { theme.border };
-    let font = theme.font_bold(TypeScale::Caption);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font, fg);
-    let w = (galley.size().x + 12.0).max(26.0);
-    let h = (galley.size().y + 8.0).max(26.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        if theme.is_pearl() && !highlighted {
-            p.add(porcelain(p, theme, rect, CornerRadius::same(6)));
-        } else {
-            p.rect_filled(rect, CornerRadius::same(6), bg);
-            p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), StrokeKind::Inside);
-        }
-        p.galley(rect.center() - galley.size() * 0.5, galley, fg);
-    }
-    resp
-}
-
-/// Thin chevron for `ComboBox::icon`, instead of egui's solid triangle.
 pub fn combo_chevron(ui: &Ui, rect: Rect, visuals: &egui::style::WidgetVisuals, open: bool, _: egui::AboveOrBelow) {
     let icon = if open { Icon::ChevronUp } else { Icon::ChevronDown };
     let rect = Rect::from_center_size(rect.center(), vec2(12.0, 12.0));
@@ -1071,44 +1047,6 @@ pub fn logo_mark(
     resp
 }
 
-/// Balanced vertical rounded waveform ribbon matching `SandboxView.swift`.
-pub fn sound_ribbon(ui: &mut Ui, theme: &Theme, width: f32, height: f32, levels: &[f32]) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width.max(40.0), height), Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
-    let p = ui.painter();
-    let count = ((rect.width() / 7.0) as usize).max(1);
-    let total_span = (count.saturating_sub(1)) as f32 * 7.0 + 3.6;
-    let start_x = rect.center().x - total_span * 0.5;
-    let c0 = with_alpha(theme.accent, 0.28);
-    let c1 = theme.accent;
-    let c2 = theme.bird_flame;
-    let c3 = with_alpha(theme.accent, 0.38);
-
-    for i in 0..count {
-        let t = i as f32 / (count.saturating_sub(1).max(1) as f32);
-        let color = if t < 0.33 {
-            lerp_color(c0, c1, t / 0.33)
-        } else if t < 0.66 {
-            lerp_color(c1, c2, (t - 0.33) / 0.33)
-        } else {
-            lerp_color(c2, c3, (t - 0.66) / 0.34)
-        };
-        let mag = if levels.is_empty() {
-            let env = (PI * t).sin() * (0.62 + 0.34 * (5.0 * PI * t).cos());
-            env * (0.28 + 0.68 * (t * 43.0).sin().abs())
-        } else {
-            let idx = ((t * levels.len() as f32) as usize).min(levels.len() - 1);
-            levels[idx]
-        };
-        let h = (mag.clamp(0.0, 1.0) * rect.height()).max(4.0);
-        let x = start_x + i as f32 * 7.0;
-        let bar = Rect::from_min_size(pos2(x, rect.center().y - h * 0.5), vec2(3.6, h));
-        p.rect_filled(bar, CornerRadius::same(2), color);
-    }
-}
-
 /// Concentric soft warm rings flanked by mirrored sound bars matching `LocalSetupView.swift`.
 pub fn voice_illustration(ui: &mut Ui, theme: &Theme, icon: Icon, width: f32) {
     let height = 118.0;
@@ -1187,53 +1125,6 @@ pub fn inline_diff_view(ui: &mut Ui, theme: &Theme, segments: &[DiffSegment]) {
     }
 
     ui.add(egui::Label::new(job).selectable(true).wrap());
-}
-
-/// Paints a smooth horizontal linear-gradient rounded rectangle using a triangle fan mesh.
-pub fn paint_horizontal_gradient_rect(
-    painter: &Painter,
-    rect: Rect,
-    radius: f32,
-    left_color: Color32,
-    right_color: Color32,
-) {
-    let r = radius.min(rect.width() * 0.5).min(rect.height() * 0.5).max(0.0);
-    let mut ring: Vec<Pos2> = Vec::with_capacity(40);
-    let corners = [
-        (pos2(rect.right() - r, rect.top() + r), -FRAC_PI_2, 0.0),
-        (pos2(rect.right() - r, rect.bottom() - r), 0.0, FRAC_PI_2),
-        (pos2(rect.left() + r, rect.bottom() - r), FRAC_PI_2, PI),
-        (pos2(rect.left() + r, rect.top() + r), PI, PI + FRAC_PI_2),
-    ];
-    let segs = 8usize;
-    for (c, a0, a1) in corners {
-        for i in 0..=segs {
-            let a = a0 + (a1 - a0) * (i as f32 / segs as f32);
-            ring.push(pos2(c.x + r * a.cos(), c.y + r * a.sin()));
-        }
-    }
-    let w = rect.width().max(1.0);
-    let color_at = |x: f32| lerp_color(left_color, right_color, ((x - rect.left()) / w).clamp(0.0, 1.0));
-    let mut mesh = Mesh::default();
-    let center = rect.center();
-    mesh.vertices.push(Vertex {
-        pos: center,
-        uv: WHITE_UV,
-        color: color_at(center.x),
-    });
-    for pt in &ring {
-        mesh.vertices.push(Vertex {
-            pos: *pt,
-            uv: WHITE_UV,
-            color: color_at(pt.x),
-        });
-    }
-    let n = ring.len() as u32;
-    for i in 0..n {
-        let next = if i + 1 == n { 1 } else { i + 2 };
-        mesh.indices.extend_from_slice(&[0, i + 1, next]);
-    }
-    painter.add(egui::Shape::mesh(mesh));
 }
 
 #[allow(dead_code)]
@@ -1940,25 +1831,38 @@ pub fn menu_width<'a>(ui: &Ui, theme: &Theme, titles: impl IntoIterator<Item = &
 
 /// A key, and behind it everything that can be done with it. Returns the index of what was picked.
 pub fn key_menu(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, items: &[MenuItem]) -> Option<usize> {
-    let width = menu_width(ui, theme, [title], 0.0);
-    menu_button(ui, theme, id, title, tip, width, true, items)
+    menu_button(ui, theme, id, title, tip, menu_width(ui, theme, [title], 0.0), MenuLook::Key, items)
+}
+
+/// The one key that is lit.
+pub fn lit_key_menu(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, items: &[MenuItem]) -> Option<usize> {
+    menu_button(ui, theme, id, title, tip, menu_width(ui, theme, [title], 0.0), MenuLook::LitKey, items)
 }
 
 /// One of several, with the others behind it. Returns the newly picked one.
 pub fn choice_menu<T: Copy>(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, width: f32, choices: &[(T, String, bool)]) -> Option<T> {
     let items: Vec<MenuItem> = choices.iter().map(|(_, name, on)| Some((name.clone(), *on))).collect();
-    menu_button(ui, theme, id, title, "", width, false, &items).map(|i| choices[i].0)
+    menu_button(ui, theme, id, title, "", width, MenuLook::Choice, &items).map(|i| choices[i].0)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum MenuLook { Choice, Key, LitKey }
+
 #[allow(clippy::too_many_arguments)]
-fn menu_button(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, width: f32, is_key: bool, items: &[MenuItem]) -> Option<usize> {
+fn menu_button(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str, tip: &str, width: f32, look: MenuLook, items: &[MenuItem]) -> Option<usize> {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, MENU_H), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, ui.is_enabled(), format!("{tip} {title}")));
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
-        let (font, ink) = if is_key { (theme.font_bold(TypeScale::Action), theme.accent) } else { (theme.font(TypeScale::Action), theme.ink) };
-        if theme.is_pearl() {
+        let (font, ink, chevron_ink) = match look {
+            MenuLook::Choice => (theme.font(TypeScale::Action), theme.ink, theme.ink_tertiary),
+            MenuLook::Key => (theme.font_bold(TypeScale::Action), theme.accent, theme.ink_tertiary),
+            MenuLook::LitKey => (theme.font_bold(TypeScale::Action), theme.primary_ink(), with_alpha(theme.primary_ink(), 0.6)),
+        };
+        if look == MenuLook::LitKey {
+            p.add(crate::porcelain::primary(p, theme, rect, CornerRadius::same(9)));
+        } else if theme.is_pearl() {
             p.add(porcelain(p, theme, rect, CornerRadius::same(9)));
         } else {
             p.rect(rect, CornerRadius::same(9), theme.surface, Stroke::new(1.0_f32, theme.border), StrokeKind::Inside);
@@ -1966,7 +1870,7 @@ fn menu_button(ui: &mut Ui, theme: &Theme, id: impl std::hash::Hash, title: &str
         let words = elided_galley(p, title, font, ink, width - 40.0);
         p.galley(pos2(rect.left() + 12.0, rect.center().y - words.size().y * 0.5), words, ink);
         let chevron = Rect::from_center_size(pos2(rect.right() - 17.0, rect.center().y), vec2(10.0, 10.0));
-        paint_icon(p, chevron, Icon::ChevronDown, theme.ink_tertiary);
+        paint_icon(p, chevron, Icon::ChevronDown, chevron_ink);
     }
     menu_below(ui, theme, ui.make_persistent_id(("menu", id)), &resp, items)
 }
