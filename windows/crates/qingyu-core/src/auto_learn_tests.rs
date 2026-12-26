@@ -756,6 +756,21 @@ fn window_context_shared_cases() {
 }
 
 #[test]
+fn window_context_defaults_on_and_respects_saved_preference() {
+    assert!(AppSettings::default().use_window_context);
+    let older: AppSettings = serde_json::from_str(r#"{"fixSoundAlikes":false}"#).unwrap();
+    assert!(older.use_window_context);
+    assert!(!older.fix_sound_alikes);
+    for enabled in [false, true] {
+        let data = serde_json::json!({ "useWindowContext": enabled });
+        let saved: AppSettings = serde_json::from_value(data).unwrap();
+        assert_eq!(saved.use_window_context, enabled);
+        let reloaded: AppSettings = serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap();
+        assert_eq!(reloaded.use_window_context, enabled);
+    }
+}
+
+#[test]
 fn window_context_is_optional_and_never_enters_model_input() {
     let entries = [entry("林辰宇<林陈宇"), entry("林晨雨<林臣雨")];
     let raw = "给林晨宇。";
@@ -767,11 +782,10 @@ fn window_context_is_optional_and_never_enters_model_input() {
     let model = |cfg: &AppSettings| {
         ChineseFormatter::prepare_with_words(raw, &entries, cfg, SceneMode::General, 10, true, Some(words()))
     };
+    cfg.use_window_context = false;
     let before = model(&cfg);
-    assert!(!cfg.use_window_context);
     assert_eq!(format(&cfg, SceneMode::General, None).primary_text, raw);
     cfg.use_window_context = true;
-    assert!(serde_json::from_value::<AppSettings>(serde_json::to_value(&cfg).unwrap()).unwrap().use_window_context);
     let mut out = format(&cfg, SceneMode::General, None);
     assert_eq!(out.primary_text, "给林晨雨。");
     out.edits.iter_mut().find(|e| e.kind == EditKind::AliasCorrection).unwrap().applied = false;

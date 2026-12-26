@@ -8,19 +8,19 @@
 
 返信もメモも、ショートカットを押して話すだけ。**清語**がカーソルの位置に文章を入力します。よく使う人名や用語を覚えさせて、音声認識から文章の整形までパソコンの中で完結できます。
 
-**v0.11.1 の更新** · [ホームの珠をモチーフにした新しいアイコン](#最近の更新)。
+**v0.11.2 の更新** · [初期設定で「現在のウインドウを参照」がオンに](#最近の更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg"><img src="docs/assets/badges/download-ja.svg" width="244" height="56" alt="Mac 版 · Apple シリコン" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe"><img src="docs/assets/badges/download-win-ja.svg" width="244" height="56" alt="Windows x64 版" /></a>
 
-[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-CLI-v0.11.1-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.11.1)
+[Windows ポータブル版](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-CLI-v0.11.2-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/SHA256SUMS.txt) &nbsp; · &nbsp; [リリースノート](https://github.com/cloveric/tarovoice/releases/tag/v0.11.2)
 
 Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.1" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.2" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/verified-ja.svg" height="22" alt="Apple 公証済み" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,11 +30,11 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 ## 最近の更新
 
-ホームの珠の色合いに、小さな鳳凰の羽と三本の音声波形を合わせました。Mac の Dock では淡い背景を、Windows のタスクバーと通知領域では透明な背景を使っています。
+**同じ読みの名前を使い分けます。** 話している間に、現在のウインドウの文字を端末内で辞書と照合します。Mac と Windows では「現在のウインドウを参照」が初期設定でオンになりました。更新時には保存済みの設定を引き継ぎます。「学習・予測と辞書」でオフにできます。
 
 **ホームの珠をクリックして話すと、その場でコピーできます。** ほかのアプリに直接入力するには、入力欄にカーソルを置いて音声入力のショートカットを使います。設定は一項目ずつ、履歴は日ごとにまとめました。項目を開くと認識結果と入力した文章を比べられます。
 
-**同じ読みの名前を使い分けるには** 「学習・予測と辞書」で「現在のウインドウを参照」をオンにします。発話中に端末上で辞書と照合します。初期設定はオフです。以前二つに分かれて登録された名前の修復にも対応し、AI 整形の変更量が多くても結果を採用するようになりました。
+以前二つに分かれて登録された名前の修復にも対応し、AI 整形の変更量が多くても結果を採用するようになりました。
 
 <p align="center"><a href="docs/assets/learning-ja.png"><img src="docs/assets/learning-ja.png" width="736" alt="「学習・予測と辞書」の自動学習スイッチ、最近覚えた語、任意の訂正候補"></a></p>
 
@@ -105,7 +105,7 @@ Mac 版は署名・公証済みです。Windows 版は未署名です。
 
 旧バージョンで名前が二つに分かれて登録された場合は、履歴からその修正を開き、フルネームにチェックを入れたまま「辞書に登録」を押します。フルネームが登録済みでも、元の修正と一致する二つの項目をまとめられます。「学習を取り消す」を押すと、修正した文章を残して辞書を元に戻せます。
 
-**同じ読みの名前を使い分けるには** 「学習・予測と辞書」で「発音の近い語を直す」と「現在のウインドウを参照」をオンにします。たとえば中国語の人名「林辰宇」と「林晨雨」が辞書にある場合、直前の文に出てきた表記を優先できます。録音が終わった時点で得られた情報だけを使います。
+**同じ読みの名前を使い分けるには** 「学習・予測と辞書」で「発音の近い語を直す」と「現在のウインドウを参照」が両方ともオンか確認します。たとえば中国語の人名「林辰宇」と「林晨雨」が辞書にある場合、直前の文に出てきた表記を優先できます。録音が終わった時点で得られた情報だけを使います。
 
 ## AI 整形
 
@@ -146,7 +146,7 @@ Mac では右 Option、Windows では右 Alt の長押しも選べます。右 C
 
 - ローカル認識では音声は端末内に留まります。クラウド認識には接続先ごとの許可が必要です。認識リクエストに個人辞書は添付されません。
 - オンラインの AI 整形を有効にすると、端末で修正した本文が送信されます。表記のヒントには、本文に登場する語を最大 10 件と、本文の語に発音が近い辞書の語を最大 8 件使用します。オフラインで使う場合はローカルモデルを選んでください。
-- **現在のウインドウを参照**は初期設定ではオフです。録音中にカーソル直前の文、ウインドウのタイトル、入力欄の上に見えている文字を端末内で辞書と照合します。ウインドウの内容は音声認識や AI 整形のリクエストに追加しません。文字を取得できない場合も通常どおり入力できます。
+- **現在のウインドウを参照**は初期設定でオンです。更新時には保存済みの設定を引き継ぎます。録音中にカーソル直前の文、ウインドウのタイトル、入力欄の上に見えている文字を端末内で辞書と照合します。ウインドウの内容は音声認識や AI 整形のリクエストに追加しません。文字を取得できない場合も通常どおり入力できます。
 - **修正の学習**：どの語を直したかを知るため、入力後の約 1 分間（編集が続く間は最長 3 分）、その入力欄を読み取ります。比較は端末のメモリ内だけで行い、保存するのは「聞き間違えた語 → 正しい語」だけです。AI 整形がオンのときは、直した語だけを選んだ整形サービスに送り、覚えるべき語かどうかを判断します。パスワード欄とプライベートアプリは読み取りません。「学習・予測と辞書」でオフにできます。
 - プライベートアプリでは端末内で認識と整形を行い、履歴を残さず、入力前に確認します。キーは OS の資格情報ストア、セッションのみ、環境変数のいずれかで管理できます。[詳細](SECURITY.md)
 

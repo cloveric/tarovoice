@@ -8,19 +8,19 @@
 
 回消息、记想法、写代码，按下快捷键就能说。**清语**把文字写到光标处，还能记住你教过的人名和术语。识别与整理都可以留在本机。
 
-**v0.11.1 更新** · [小凤凰换上了首页光珠的颜色](#最近更新)。
+**v0.11.2 更新** · [「参考当前窗口」默认开启](#最近更新)。
 
-<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
+<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-arm64.dmg"><img src="docs/assets/badges/download-zh.svg" width="244" height="56" alt="下载 Mac 版 · Apple 芯片" /></a> &nbsp; <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64-setup.exe"><img src="docs/assets/badges/download-win-zh.svg" width="244" height="56" alt="下载 Windows x64 安装包" /></a>
 
-[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-v0.11.1-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/QingYu-CLI-v0.11.1-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.1/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.11.1)
+[Windows 免安装版](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-v0.11.2-win-x64.zip) &nbsp; · &nbsp; [Mac CLI ZIP](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/QingYu-CLI-v0.11.2-macos-arm64.zip) &nbsp; · &nbsp; [SHA-256](https://github.com/cloveric/tarovoice/releases/download/v0.11.2/SHA256SUMS.txt) &nbsp; · &nbsp; [版本说明](https://github.com/cloveric/tarovoice/releases/tag/v0.11.2)
 
 Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签名。
 
 <p>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.1" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/tag.svg" height="22" alt="QingYu v0.11.2" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/mac.svg" height="22" alt="macOS 14+" /></a>
   <a href="https://github.com/cloveric/tarovoice/releases/latest"><img src="docs/assets/badges/windows.svg" height="22" alt="Windows 10 / 11" /></a>
-  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.1"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
+  <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.2"><img src="docs/assets/badges/verified-zh.svg" height="22" alt="Apple 已公证" /></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" height="22" alt="Apache 2.0" /></a>
 </p>
 
@@ -30,11 +30,11 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 ## 最近更新
 
-小凤凰保留了羽冠和三道声纹。Mac 程序坞用浅色圆角底，Windows 任务栏和托盘保留透明轮廓。
+**同音人名，参考前文来区分。** 清语在你说话时将当前窗口的文字与本机词库比对。Mac 和 Windows 新装默认开启「参考当前窗口」，升级保留已保存的选择。可在「行为联想及词库」中关闭。
 
 **点首页的珠，说完就能复制。** 想直接输入其他应用，先把光标放在输入框，再按听写快捷键。新版设置一项一行，历史按天分组，点开就能对照识别原文和上屏文字。
 
-**同音人名，参考前文来区分。** 在「行为联想及词库」打开「参考当前窗口」，说话时就在本机对照词库。这个选项默认关闭。新版还可以修复以前拆成两段的姓名，AI 润色也不会再因为改动幅度大而被退回。
+以前拆成两段的姓名也可以修复了。AI 润色不会再因为改动幅度大而被退回。
 
 <p align="center"><a href="docs/assets/learning.png"><img src="docs/assets/learning.png" width="736" alt="行为联想及词库页的自动记词开关、最近记住的词和可选纠错建议"></a></p>
 
@@ -105,7 +105,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 旧版把一个姓名拆成两段学错了？在历史记录里重新打开那条修订，保留勾选的完整姓名，点「记入词库」。即使词库里已有全名，清语也会合并能核实的两段旧记录。点「撤销学习」可以恢复词库，修订过的文字会保留。
 
-**有两个读音相同的人名？** 在「行为联想及词库」开启「读音很像的词直接改对」和「参考当前窗口」。比如词库里有「林辰宇」和「林晨雨」，刚才的消息提到了「林晨雨」，清语就多了一条选对写法的线索。松键时只用已经找到的线索，不等窗口响应。
+**有两个读音相同的人名？** 在「行为联想及词库」确认「读音很像的词直接改对」和「参考当前窗口」均已开启。比如词库里有「林辰宇」和「林晨雨」，刚才的消息提到了「林晨雨」，清语就多了一条选对写法的线索。松键时只用已经找到的线索，不等窗口响应。
 
 ## AI 润色
 
@@ -146,7 +146,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 - 选择本机识别时，**声音留在设备上**。云端识别要逐家授权，识别请求不附个人词库。
 - 启用在线润色后会发送本机纠正过的正文，拼写提示最多重复正文中已经出现的 10 个词条，另附最多 8 个和正文读音相近的词条。如需全程离线，可选本机润色。
-- **参考当前窗口**默认关闭。开启后，桌面端在录音时尝试读取光标前文、窗口标题和输入框上方的可见文字，只在本机与词库比对。窗口内容不会追加到识别或润色请求中。应用没有提供文字时，照常听写。
+- **参考当前窗口**默认开启，升级时保留已保存的选择。开启后，桌面端在录音时尝试读取光标前文、窗口标题和输入框上方的可见文字，只在本机与词库比对。窗口内容不会追加到识别或润色请求中。应用没有提供文字时，照常听写。
 - **自动记住你的修改**：为了看出你改了哪个词，清语在上屏后约一分钟内读取当前输入框，你还在改时最长三分钟。内容只在本机内存里比对，存下来的只有「听错的词 → 正确的词」。开着 AI 润色时，只把改动的那几个词发给你选的润色服务，由它判断要不要记。密码框和隐私应用不读，可在「行为联想及词库」关闭。
 - 隐私应用使用本机识别与规则整理，不记录历史，上屏前先确认。密钥可存系统凭据库、仅在本次会话使用，或通过环境变量读取。详见[数据处理说明](SECURITY.md)。
 
