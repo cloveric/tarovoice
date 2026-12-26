@@ -1950,7 +1950,14 @@ pub(crate) fn find_alias_matches(text: &str, alias: &str, blocked: &[(usize, usi
     let ends_ascii = is_ascii_word_byte(*alias_bytes.last().unwrap());
     let has_ascii_word = alias_bytes.iter().any(|&b| is_ascii_word_byte(b));
 
-    let raw_matches: Vec<(usize, usize)> = if has_ascii_word {
+    let raw_matches: Vec<(usize, usize)> = if has_ascii_word && alias.is_ascii() && text.is_ascii() {
+        // Matching the same spelling in the draft and the AI reply used to compile
+        // a regex for every lookup. For ASCII, folding preserves all byte offsets.
+        let needle = alias.to_ascii_lowercase();
+        text.to_ascii_lowercase().match_indices(&needle)
+            .map(|(s, m)| (s, s + m.len()))
+            .collect()
+    } else if has_ascii_word {
         let pat = format!("(?i){}", regex::escape(alias));
         let Ok(re) = Regex::new(&pat) else {
             return Vec::new();

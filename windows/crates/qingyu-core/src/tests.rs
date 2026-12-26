@@ -759,6 +759,18 @@ fn test_formatter_fillers_enumeration_spoken_numbers_and_reapply() {
 }
 
 #[test]
+fn alias_ranges_keep_case_boundaries_and_unicode_folding() {
+    use crate::formatter::find_alias_matches;
+    let text = "Rivnax, RIVNAX. rivnax.dev @rivnax /rivnax a-rivnax rivnax9 rivnax_";
+    assert_eq!(find_alias_matches(text, "rivNax", &[]), [(0, 6), (8, 14)]);
+    assert_eq!(find_alias_matches(text, "rivNax", &[(1, 2)]), [(8, 14)]);
+    assert_eq!(find_alias_matches("C++ c++ C+ Cpp", "c++", &[]), [(0, 3), (4, 7)]);
+    assert_eq!(find_alias_matches("A G Y, a g y", "a G y", &[]), [(0, 5), (7, 12)]);
+    // The Kelvin sign folds to ASCII k but takes three UTF-8 bytes.
+    assert_eq!(find_alias_matches("给Kite。", "kite", &[]), [(3, 9)]);
+}
+
+#[test]
 fn test_formatter_homophone_and_high_risk_alias() {
     let entries = LexiconStore::default_entries();
     let settings = AppSettings::default();
