@@ -71,7 +71,7 @@ Mac 版已签名并公证，适用于 macOS 14 及以上。Windows 版暂未签�
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/pearls-dark.webp"><img src="docs/assets/home/pearls.webp" width="100%" alt="八颗玻璃珠：霞、海、玉、桃、紫、琥珀、月白、墨晶"></picture>
 
-首页中间的珠，点一下就能说话，说完留在首页，可以复制。在别的应用里按快捷键，桌面上会浮起一颗大珠，跟着你的声音发光。在「主题」里选颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
+首页的珠，点一下就能说话，说完留在首页，可以复制。在别的应用里按快捷键，桌面上会浮起一颗大珠，跟着你的声音发光。在「主题」里选颜色，窗口的底色跟着变。喜欢细一点的，选「长条小球」。
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/home/platforms-dark.webp"><img src="docs/assets/home/platforms.webp" width="100%" alt="Mac 上的快捷键与翻译页，和 Windows 上的主题页"></picture>
 

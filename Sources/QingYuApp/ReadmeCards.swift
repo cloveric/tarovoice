@@ -240,11 +240,11 @@ struct ReadmeToneCard: View {
                    note: readmeText("风格、翻译、翻译＋风格，各配一个键。\n七种风格，中英日韩四种语言。",
                                     "Give tone, translation or both a key each.\nSeven tones. English, Chinese, Japanese, Korean.",
                                     "口調、翻訳、翻訳＋口調に、それぞれキーを。\n7 種類の口調と、日英中韓の 4 言語。")) {
-            let main = viewModel.settings.mainShortcuts.map(\.action) // a translation, a tone, and both
+            let main = viewModel.settings.mainShortcuts.map(\.action) // a tone, a translation, and both
             VStack(spacing: 14) {
                 VStack(spacing: 0) {
-                    ForEach([main[1], main[0], main[2]], id: \.self) { action in
-                        if action != main[1] { SettingRowDivider() }
+                    ForEach(main, id: \.self) { action in
+                        if action != main.first { SettingRowDivider() }
                         ActionShortcutRow(viewModel: viewModel, action: action, main: true).padding(.horizontal, 16).padding(.vertical, 6)
                     }
                 }
@@ -254,8 +254,8 @@ struct ReadmeToneCard: View {
                 .frame(width: 424, height: 164 * 424.0 / 640, alignment: .top)
                 VStack(alignment: .leading, spacing: 9) {
                     sample(uiText("原话"), readmeText("这周五前能改好吗", "can you fix it by Friday", "金曜までに直せる？"))
-                    sample(main[1].tone?.shortTitle ?? "", readmeText("辛苦啦，方便的话这周五前改好就行～", "Thanks for this! Could you fix it by Friday?", "お疲れさま！金曜までに直せそう？"))
-                    sample(main[0].language?.title ?? "", readmeText("Can you have it fixed by Friday?", "金曜までに直せますか？", "Can you fix it by Friday?"))
+                    sample(main[0].tone?.shortTitle ?? "", readmeText("辛苦啦，方便的话这周五前改好就行～", "Thanks for this! Could you fix it by Friday?", "お疲れさま！金曜までに直せそう？"))
+                    sample(main[1].language?.title ?? "", readmeText("Can you have it fixed by Friday?", "金曜までに直せますか？", "Can you fix it by Friday?"))
                 }
                 .padding(.horizontal, 20).padding(.vertical, 14)
                 .frame(width: 424, alignment: .leading)

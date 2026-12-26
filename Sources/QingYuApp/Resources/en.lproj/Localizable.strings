@@ -469,7 +469,6 @@
 "浮窗确认" = "Review";
 "正在听写" = "Listening";
 "正在识别" = "Transcribing";
-"快捷键不可用" = "Shortcut unavailable";
 "按住说话，松开结束" = "Hold to talk, release to stop";
 "按一下开始，再按一下结束" = "Press to start, again to stop";
 "场景" = "Mode";
@@ -1307,8 +1306,6 @@
 "保留" = "Keep";
 "听写" = "Dictation";
 "翻译与风格" = "Translation & tone";
-"翻译成" = "Translate into";
-"更多" = "More";
 "翻译＋风格" = "Translate + tone";
 "翻译成 {0} · {1}" = "Translate into {0} · {1}";
 "不翻译" = "No translation";
@@ -1326,7 +1323,6 @@
 "点一下说话" = "Tap to talk";
 "正在听，点一下结束" = "Listening. Tap to finish";
 "正在听" = "Listening";
-"在别的应用里按这个键" = "Press this key in any other app";
 "说话时桌面上显示" = "On the desktop while you talk";
 "导入 / 导出" = "Import / Export";
 "行为联想及词库" = "Learning & Words";
@@ -1390,6 +1386,9 @@
 "选一段录音，转出来的文字会出现在这一页" = "Pick a recording. Its text appears on this page.";
 "刚才说的" = "What You Said";
 "说完的文字会出现在下面，不会打进别的应用" = "Your words appear below. They are not typed into other apps.";
+"说完留在这一页" = "Your words stay on this page";
+"说话" = "Talk";
+"说什么写什么，口水词去掉" = "What you say, without the ums";
 "已放到首页" = "Added to Home";
 "首页的文字已经变了，没有改动它" = "The text on Home has changed, so it was left alone.";
 "首页的文字已经变了，没有改动它（已复制到剪贴板）" = "The text on Home has changed, so it was left alone (copied to clipboard).";

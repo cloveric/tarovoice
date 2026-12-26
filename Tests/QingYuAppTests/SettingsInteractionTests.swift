@@ -82,11 +82,19 @@ final class SettingsInteractionTests: XCTestCase {
             return try XCTUnwrap(matches(label).first?.frame)
         }
 
-        func click(_ label: String, inSidebar: Bool = false,
+        /// Where a line of text is, counted from the top of the screen downwards.
+        func lineOfText(_ text: String) throws -> CGFloat {
+            -(try XCTUnwrap(elements().first { $0.role == "AXStaticText" && $0.label == text && !$0.frame.isEmpty }, text).frame.midY)
+        }
+
+        /// Of several controls with this label, `beside` picks the one closest to the line with that text.
+        func click(_ label: String, beside text: String? = nil, inSidebar: Bool = false,
                    file: StaticString = #filePath, line: UInt = #line) async throws {
             let deadline = ContinuousClock.now + .seconds(5)
             while matches(label, inSidebar: inSidebar).isEmpty, ContinuousClock.now < deadline { try await settle() }
-            guard let target = matches(label, inSidebar: inSidebar).first else {
+            let height = try text.map { -(try lineOfText($0)) }
+            let found = matches(label, inSidebar: inSidebar)
+            guard let target = height.map({ y in found.min { abs($0.frame.midY - y) < abs($1.frame.midY - y) } }) ?? found.first else {
                 let shown = elements().filter { Self.controls.contains($0.role) }.map { "\($0.role) \($0.label)" }
                 XCTFail("No control “\(label)”. Shown: \(shown)", file: file, line: line)
                 return
@@ -207,19 +215,45 @@ final class SettingsInteractionTests: XCTestCase {
     }
 
     @MainActor
-    func testTranslationKeyCanBeRecordedOnTheFirstPage() async throws {
+    func testEveryKeyCanBeSetOnTheFirstPage() async throws {
         try await withPage(.home) { page in
-            try await page.click(uiText("录制快捷键"))
+            @MainActor func press(_ letter: String, _ code: UInt16) throws {
+                page.vm.recordShortcut(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                    modifierFlags: [.control, .shift], timestamp: 1, windowNumber: page.window.windowNumber,
+                    context: nil, characters: letter, charactersIgnoringModifiers: letter.lowercased(), isARepeat: false, keyCode: code)))
+            }
+            let lines = try ["说话", "风格", "翻译", "翻译＋风格"].map { try page.lineOfText(uiText($0)) }
+            XCTAssertEqual(lines, lines.sorted(), "talking first, and what leaves the language alone before what does not")
+            XCTAssertTrue(page.showsText(uiText("说什么写什么，口水词去掉")))
+
+            try await page.click(uiText("录制快捷键"), beside: uiText("翻译"))
             XCTAssertEqual(page.vm.capturingAction, .translate(.english))
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-                modifierFlags: [.control, .shift], timestamp: 1, windowNumber: page.window.windowNumber,
-                context: nil, characters: "K", charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40))
-            page.vm.recordShortcut(event)
+            try press("K", 40)
+            try await page.click(uiText("保存"))
+            try await page.click(uiText("录制快捷键"), beside: uiText("风格"))
+            XCTAssertEqual(page.vm.capturingAction, .style(.warm))
+            try await page.click(uiText("取消"))
+            XCTAssertFalse(page.vm.capturingHotkey)
+            try await page.click(uiText("录制快捷键"), beside: uiText("翻译＋风格"))
+            try press("L", 37)
+            try await page.click(uiText("按住说话"))
             try await page.click(uiText("保存"))
             XCTAssertEqual(saved(page).activeDictationShortcuts,
-                           [.init(action: .translate(.english), hotkey: .init(key: 75, modifiers: 5, hold: false))])
-            try await page.click(uiText("更多"))
-            XCTAssertEqual(page.vm.selectedSection, .shortcuts)
+                           [.init(action: .translate(.english), hotkey: .init(key: 75, modifiers: 5, hold: false)),
+                            .init(action: .translateInStyle(.english, .warm), hotkey: .init(key: 76, modifiers: 5, hold: true))])
+
+            // The menu of the key to talk with is native, so its command is given directly.
+            page.vm.beginHotkeyCapture()
+            try press("J", 38)
+            try await page.click(uiText("保存"))
+            XCTAssertEqual(saved(page).activeHotkey, CustomHotkey(key: 74, modifiers: 5, hold: false))
+
+            page.vm.settings.dictationTranslation = .japanese
+            try await page.settle()
+            XCTAssertTrue(page.showsText(DictationAction.translate(.japanese).title), "says so when talking translates as well")
+
+            try await page.click(uiText("去设置"))
+            XCTAssertEqual(page.vm.selectedSection, .engines)
         }
     }
 

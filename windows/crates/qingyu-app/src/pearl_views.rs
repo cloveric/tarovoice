@@ -49,7 +49,7 @@ fn caption(state: &AppState, compact: bool) -> String {
 /// `bleed`: how far the waves may run beyond the space this takes.
 pub fn stage(ui: &mut Ui, theme: &Theme, state: &AppState, compact: bool, bleed: f32) -> Response {
     let (radius, y, reach, height, gap, bottom) =
-        if compact { (40.0, 48.0, 1.15, 164.0, 5.0, 6.0) } else { (58.0, 72.0, 2.1, 226.0, 8.0, 8.0) };
+        if compact { (40.0, 48.0, 1.15, 164.0, 5.0, 6.0) } else { (74.0, 88.0, 2.1, 260.0, 8.0, 8.0) };
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let around = rect.expand2(vec2(bleed, 0.0));
     // The ball and its words, not the empty space at their sides.
@@ -74,22 +74,17 @@ pub fn stage(ui: &mut Ui, theme: &Theme, state: &AppState, compact: bool, bleed:
         caption(state, compact),
         TextFormat { extra_letter_spacing: spread, ..TextFormat::simple(theme.font(if compact { TypeScale::Action } else { TypeScale::Body }), theme.ink_secondary) },
     ));
-    let key = p.layout_no_wrap(state.settings.hotkey_title(), theme.font(TypeScale::Caption), theme.ink_secondary);
-    let (note, note_ink) = if state.hotkey_registration_failed { ("快捷键不可用", theme.warning) } else { ("在别的应用里按这个键", theme.ink_tertiary) };
-    // The panel has a line of its own for a key that does not work.
-    let note = (!compact).then(|| p.layout_no_wrap(ui_text(note), theme.font(TypeScale::Caption), note_ink));
-
-    let key_size = vec2(key.size().x + 16.0, (key.size().y + 5.0).max(22.0));
-    let line_w = key_size.x + note.as_ref().map_or(0.0, |n| 7.0 + n.size().x);
-    let line = rect.bottom() - bottom - key_size.y * 0.5;
+    // Below them the panel shows the key. The first page has a card for the keys.
+    let (below, ink) = if compact { (state.settings.hotkey_title(), theme.ink_secondary) } else { (ui_text("说完留在这一页"), theme.ink_tertiary) };
+    let below = p.layout_no_wrap(below, theme.font(TypeScale::Caption), ink);
+    let size = vec2(below.size().x + 16.0, (below.size().y + 5.0).max(22.0));
+    let place = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - bottom - size.y * 0.5), size);
     // The space after the last character is not part of the word.
-    p.galley(pos2(rect.center().x - (words.size().x - spread) * 0.5, line - key_size.y * 0.5 - gap - words.size().y), words, theme.ink_secondary);
-    let key_rect = Rect::from_min_size(pos2(rect.center().x - line_w * 0.5, line - key_size.y * 0.5), key_size);
-    p.add(porcelain(p, theme, key_rect, CornerRadius::same(6)));
-    p.galley(key_rect.center() - key.size() * 0.5, key, theme.ink_secondary);
-    if let Some(note) = note {
-        p.galley(pos2(key_rect.right() + 7.0, line - note.size().y * 0.5), note, note_ink);
+    p.galley(pos2(rect.center().x - (words.size().x - spread) * 0.5, place.top() - gap - words.size().y), words, theme.ink_secondary);
+    if compact {
+        p.add(porcelain(p, theme, place, CornerRadius::same(6)));
     }
+    p.galley(place.center() - below.size() * 0.5, below, ink);
     resp
 }
 

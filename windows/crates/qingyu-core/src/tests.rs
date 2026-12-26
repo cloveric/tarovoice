@@ -198,8 +198,8 @@ async fn unused_loopback_url() -> String {
 
 #[test]
 fn test_i18n_counts_and_lookups() {
-    assert_eq!(translation_count(InterfaceLanguage::En), 1381);
-    assert_eq!(translation_count(InterfaceLanguage::Ja), 1381);
+    assert_eq!(translation_count(InterfaceLanguage::En), 1380);
+    assert_eq!(translation_count(InterfaceLanguage::Ja), 1380);
     assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::En, false), "Use window context");
     assert_eq!(ui_text_for("参考当前窗口", InterfaceLanguage::Ja, false), "現在のウインドウを参照");
     assert_eq!(ui_text_for("服务与安装", InterfaceLanguage::En, false), "Service & setup");
@@ -3251,7 +3251,7 @@ fn feature_shortcuts_round_trip_and_never_share_a_key() {
     assert!(s.shortcut_problem(CustomHotkey::ESCAPE, english).is_some());
 
     s.change_shortcut(english, japanese);
-    assert_eq!(s.main_shortcuts()[0], DictationShortcut { action: japanese, hotkey: Some(key(49, false)) });
+    assert_eq!(s.main_shortcuts()[1], DictationShortcut { action: japanese, hotkey: Some(key(49, false)) });
     s.change_shortcut(japanese, korean);
     s.change_shortcut(japanese, cold);
     assert_eq!((s.hotkey_for(korean), s.hotkey_for(cold)), (Some(key(51, false)), None));
@@ -3309,7 +3309,7 @@ fn one_key_for_a_translation_in_a_style() {
     assert_eq!(s.hotkey_for(changed), key, "language and style change on their own");
     s.change_shortcut(changed, Translate(Korean));
     let actions = |s: &AppSettings| s.main_shortcuts().iter().map(|x| x.action).collect::<Vec<_>>();
-    assert_eq!(actions(&s), [Translate(English), Style(Warm), changed], "it stays a key that does both");
+    assert_eq!(actions(&s), [Style(Warm), Translate(English), changed], "it stays a key that does both");
     assert_eq!(s.next_styled_translation(), Some(TranslateInStyle(English, Warm)));
 
     assert_eq!(serde_json::to_value(changed).unwrap(), serde_json::json!({ "translate": "japanese", "style": "strict" }));
@@ -3317,7 +3317,7 @@ fn one_key_for_a_translation_in_a_style() {
     assert_eq!(s.active_dictation_shortcuts(), [(changed, key.unwrap())]);
     // Saved by a version that had only the first two kinds.
     let old = r#"{"dictationShortcuts":[{"action":{"translate":"korean"}},{"action":{"style":"cold"}}]}"#;
-    assert_eq!(actions(&serde_json::from_str(old).unwrap()), [Translate(Korean), Style(Cold), TranslateInStyle(English, Warm)]);
+    assert_eq!(actions(&serde_json::from_str(old).unwrap()), [Style(Cold), Translate(Korean), TranslateInStyle(English, Warm)]);
 }
 
 #[test]

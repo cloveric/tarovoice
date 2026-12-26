@@ -291,28 +291,6 @@ extension Font {
     }
 }
 
-struct KeycapBadge: View {
-    let text: String
-    var highlighted: Bool = false
-
-    var body: some View {
-        Text(text)
-            .font(.qingYu(.caption, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(highlighted ? QingYuTheme.accentButtonFg : QingYuTheme.inkSecondary)
-            .frame(minWidth: 26, minHeight: 26)
-            .padding(.horizontal, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(highlighted ? QingYuTheme.accentButtonBg : QingYuTheme.surfaceSubtle)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(highlighted ? QingYuTheme.accentButtonBg : QingYuTheme.border, lineWidth: 1)
-            )
-    }
-}
-
 struct SectionCard<Content: View>: View {
     let padding: CGFloat
     @ViewBuilder var content: () -> Content

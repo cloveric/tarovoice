@@ -1,18 +1,18 @@
-use egui::{vec2, Align, Frame, Layout, Margin, RichText, ScrollArea, Sense, Ui};
+use egui::{pos2, vec2, Align, Align2, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense, Ui, Vec2};
 use qingyu_core::{ui_text, ui_text_fmt, AppSettings, CustomHotkey, DictationAction, HotkeyPreset, TerminalPaste};
 
 use crate::hud::action_icon;
 use crate::icons::{draw_icon, paint_icon, Icon};
-use crate::state::{AppState, AppTab};
+use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
-    centered_row, choice_menu, icon_button, key_menu, line_row, menu_width, page_title_bar, part_title, primary_button, row_divider,
+    centered_row, choice_menu, elided_line, icon_button, key_menu, line_row, lit_key_menu, menu_width, page_title_bar, part_title, primary_button, row_divider,
     secondary_button, secondary_button_width, section_card, segmented_control, segmented_width, segments_row, set_button_row_height,
     switch_row, text_width, MenuItem, MENU_H, PAGE_MARGIN, ROW_INSET,
 };
 
 /// How to use the dictation key.
-pub fn hotkey_hint(settings: &AppSettings) -> String {
+fn hotkey_hint(settings: &AppSettings) -> String {
     match (settings.active_hotkey(), settings.hotkey_preset) {
         (Some(key), _) if key.hold => ui_text("按住说话，松开结束"),
         (None, preset @ (HotkeyPreset::RightOptionHold | HotkeyPreset::RightControlDoubleTap)) => preset.note(),
@@ -61,8 +61,8 @@ pub fn shortcut_editor(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
             state.begin_hotkey_capture();
         }
     });
-    if recording && draft.is_some_and(|k| k.is_valid() && k.modifiers == 0 && !k.is_modifier() && !(112..=131).contains(&k.key)) {
-        ui.label(RichText::new(ui_text("单独用这个键会影响正常打字，建议加修饰键。")).font(theme.font(TypeScale::Note)).color(theme.warning));
+    if let Some(warning) = draft.filter(|k| recording && k.is_valid()).and_then(typing_key_warning) {
+        ui.label(RichText::new(warning).font(theme.font(TypeScale::Note)).color(theme.warning));
     }
 }
 
@@ -92,6 +92,17 @@ fn dictation_key_row(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         });
         return;
     }
+    ui.add_enabled_ui(!state.capturing_hotkey, |ui| {
+        let size = vec2(menu_width(ui, theme, [state.settings.hotkey_title().as_str()], 0.0), MENU_H);
+        line_row(ui, theme, Icon::Mic, &ui_text("说话键"), &hotkey_hint(&state.settings), size, |ui| dictation_key_menu(ui, theme, state, false));
+    });
+    if state.hotkey_registration_failed {
+        warning_line(ui, theme, &ui_text("快捷键注册失败，请检查按键冲突或切换组合后重试"));
+    }
+}
+
+/// Everything that can be done with the dictation key. On the first page it is lit.
+fn dictation_key_menu(ui: &mut Ui, theme: &Theme, state: &mut AppState, lit: bool) {
     let settings = &state.settings;
     let (custom, active, title) = (settings.custom_hotkey, settings.active_hotkey(), settings.hotkey_title());
     let mut items: Vec<MenuItem> =
@@ -106,23 +117,13 @@ fn dictation_key_row(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
         items.extend(hold_items(key.hold));
     }
     let record = HotkeyPreset::ALL.len() + 1 + usize::from(custom.is_some());
-    let mut picked = None;
-    ui.add_enabled_ui(!state.capturing_hotkey, |ui| {
-        let size = vec2(menu_width(ui, theme, [title.as_str()], 0.0), MENU_H);
-        let name = ui_text("说话键");
-        line_row(ui, theme, Icon::Mic, &name, &hotkey_hint(&state.settings), size, |ui| {
-            picked = key_menu(ui, theme, "dictation", &title, &name, &items);
-        });
-    });
-    match picked {
+    let menu = if lit { lit_key_menu } else { key_menu };
+    match menu(ui, theme, "dictation", &title, &ui_text("说话键"), &items) {
         Some(i) if i < HotkeyPreset::ALL.len() => state.select_hotkey_preset(HotkeyPreset::ALL[i]),
         Some(i) if i == record => state.begin_hotkey_capture(),
         Some(i) if i < record => if let Some(key) = custom { state.select_custom_hotkey(key) },
         Some(i) => if let Some(key) = active { state.select_custom_hotkey(CustomHotkey { hold: i == record + 2, ..key }) },
         None => {}
-    }
-    if state.hotkey_registration_failed {
-        warning_line(ui, theme, &ui_text("快捷键注册失败，请检查按键冲突或切换组合后重试"));
     }
 }
 
@@ -170,15 +171,122 @@ fn needs_polish(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     });
 }
 
-/// The translation key on the first page, so that people find it without looking for it.
-pub fn home_translation_row(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
-    let translations: Vec<_> = state.settings.main_shortcuts().into_iter().filter(|s| s.action.language().is_some()).collect();
-    // The one in use, when only the key that does both has been recorded.
-    let Some(action) = translations.iter().find(|s| s.hotkey.is_some()).or(translations.first()).map(|s| s.action) else { return };
-    action_row(ui, theme, state, action, RowPlace::Home);
-    if state.settings.hotkey_for(action).is_some() && !state.capturing_hotkey && !state.is_rewrite_configured_cached(None, None) {
-        Frame::new().inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 10 }).show(ui, |ui| needs_polish(ui, theme, state));
+/// The keys, on the first page: the one to talk with, and what the others do with the words on the way.
+pub fn home_keys(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.add_space(6.0);
+    home_line(ui, theme, state, None);
+    let main = state.settings.main_shortcuts();
+    for shortcut in &main {
+        row_divider(ui, theme);
+        home_line(ui, theme, state, Some(shortcut.action));
     }
+    if main.iter().any(|s| s.hotkey.is_some()) && !state.capturing_hotkey && !state.is_rewrite_configured_cached(None, None) {
+        row_divider(ui, theme);
+        Frame::new().inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| needs_polish(ui, theme, state));
+    }
+    ui.add_space(6.0);
+}
+
+/// What a key does, below that what can be chosen about it, and the key. Without an action, the key to talk with.
+fn home_line(ui: &mut Ui, theme: &Theme, state: &mut AppState, action: Option<DictationAction>) {
+    let recording = state.capturing_hotkey && !state.capturing_cancel_key && state.capturing_action == action;
+    let key = if recording { state.hotkey_draft } else { action.and_then(|a| state.settings.hotkey_for(a)) };
+    let problem = action.zip(key).and_then(|(a, k)| state.settings.shortcut_problem(k, a));
+    let (icon, name, ink) = match action {
+        Some(action) => (action_icon(action), ui_text(kind_of(action)), theme.ink_tertiary),
+        None => (Icon::Mic, ui_text("说话"), theme.accent),
+    };
+    ui.push_id(("home", &name), |ui| {
+        if state.capturing_hotkey && !recording { ui.disable(); }
+        let place = |ui: &mut Ui, below: Vec2, key: Vec2| home_places(ui, theme, (icon, ink), &name, below, key);
+        let warning = if recording {
+            let key = key.filter(|k| k.is_valid());
+            let can_save = key.is_some() && problem.is_none();
+            let button = |text: &str| secondary_button_width(ui, theme, &ui_text(text));
+            let width = button("取消") + if can_save { 10.0 + button("保存") } else { 0.0 };
+            let height = theme.control_height();
+            let (mut below, mut keys) = place(ui, vec2(f32::INFINITY, height), vec2(width, height));
+            recorded_key(&mut below, theme, state, key);
+            set_button_row_height(&mut keys, theme, TypeScale::Action, height);
+            if let Some(key) = key.filter(|_| can_save) {
+                if primary_button(&mut keys, theme, &ui_text("保存"), None).clicked() {
+                    match action {
+                        Some(action) => state.select_action_key(action, key),
+                        None => state.select_custom_hotkey(key),
+                    }
+                }
+            }
+            if secondary_button(&mut keys, theme, &ui_text("取消"), None).clicked() { state.end_hotkey_capture(); }
+            let unknown = state.hotkey_draft.is_some() && key.is_none();
+            problem.or_else(|| unknown.then(|| ui_text("未识别这个按键，请换一个"))).or_else(|| key.and_then(typing_key_warning))
+        } else if let Some(action) = action {
+            let row = KeyRow { action, place: RowPlace::Main, recording, key: key.filter(|k| k.is_valid()), can_save: true };
+            let lists = row.lists(ui, theme);
+            let width = lists.iter().map(|l| l.width).sum::<f32>() + 6.0 * (lists.len() - 1) as f32;
+            let (mut below, mut keys) = place(ui, vec2(width, MENU_H), vec2(row.key_width(ui, theme) - 10.0, MENU_H));
+            below.spacing_mut().item_spacing.x = 6.0;
+            let changed = row.choices(&mut below, theme, state, &lists);
+            row.keys(&mut keys, theme, state);
+            if let Some(next) = changed { state.change_shortcut(action, next); }
+            problem
+        } else {
+            let settings = &state.settings;
+            let everyday = DictationAction::new(settings.dictation_translation, Some(settings.everyday_tone()));
+            let note = everyday.map_or_else(|| ui_text("说什么写什么，口水词去掉"), DictationAction::title);
+            let font = theme.font(TypeScale::Action);
+            let size = vec2(text_width(ui, &note, font.clone()).ceil(), 18.0);
+            let key = vec2(menu_width(ui, theme, [settings.hotkey_title().as_str()], 0.0), MENU_H);
+            let (mut below, mut keys) = place(ui, size, key);
+            let room = below.available_width();
+            elided_line(&mut below, &note, font, theme.ink_secondary, room);
+            dictation_key_menu(&mut keys, theme, state, true);
+            state.hotkey_registration_failed.then(|| ui_text("快捷键注册失败，请检查按键冲突或切换组合后重试"))
+        };
+        if let Some(warning) = warning {
+            Frame::new().inner_margin(Margin { left: 58, right: 18, top: 0, bottom: 11 }).show(ui, |ui| {
+                ui.add_space(-6.0);
+                ui.add(egui::Label::new(RichText::new(warning).font(theme.font(TypeScale::Note)).color(theme.warning)).wrap());
+            });
+        }
+    });
+}
+
+/// The places for what is below the name and for the key. The key stands beside both lines, or beside the name where
+/// there is no room for that.
+fn home_places(ui: &mut Ui, theme: &Theme, (icon, ink): (Icon, egui::Color32), name: &str, below: Vec2, key: Vec2) -> (Ui, Ui) {
+    const LEFT: f32 = 58.0;
+    const PAD: f32 = 11.0;
+    const NAME_H: f32 = 20.0;
+    let width = ui.available_width();
+    let room = width - LEFT - 18.0;
+    let beside = below.x + 8.0 + key.x <= room;
+    let name_h = if beside { NAME_H } else { key.y };
+    let (rect, _) = ui.allocate_exact_size(vec2(width, PAD + name_h + 5.0 + below.y + PAD), Sense::hover());
+    let name_y = rect.top() + PAD + name_h * 0.5;
+    paint_icon(ui.painter(), Rect::from_center_size(pos2(rect.left() + 31.0, rect.center().y), vec2(18.0, 18.0)), icon, ink);
+    ui.painter().text(pos2(rect.left() + LEFT, name_y), Align2::LEFT_CENTER, name, theme.font_bold(TypeScale::Body), theme.ink);
+    let below = Rect::from_min_size(pos2(rect.left() + LEFT, rect.bottom() - PAD - below.y), vec2(below.x.min(room), below.y));
+    let key = Rect::from_center_size(pos2(rect.right() - 18.0 - key.x * 0.5, if beside { rect.center().y } else { name_y }), key);
+    let mut child = |id: &str, rect: Rect, layout: Layout| ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect).layout(layout));
+    (child("below", below, Layout::left_to_right(Align::Center)), child("key", key, Layout::right_to_left(Align::Center)))
+}
+
+/// The key that was pressed, and how it is to work.
+fn recorded_key(ui: &mut Ui, theme: &Theme, state: &mut AppState, key: Option<CustomHotkey>) {
+    ui.spacing_mut().item_spacing.x = 10.0;
+    let Some(mut key) = key else {
+        ui.label(RichText::new(KeyRow::waiting()).font(theme.font(TypeScale::Action)).color(theme.accent));
+        return;
+    };
+    ui.label(RichText::new(key.title()).font(theme.font_bold(TypeScale::Action)).color(theme.accent));
+    let modes = hold_modes();
+    let width = segmented_width(ui, theme, &modes, 70.0);
+    if segmented_control(ui, theme, &mut key.hold, &modes, width, theme.control_height()) { state.hotkey_draft = Some(key); }
+}
+
+fn typing_key_warning(key: CustomHotkey) -> Option<String> {
+    (key.modifiers == 0 && !key.is_modifier() && !(112..=131).contains(&key.key)).then(|| ui_text("单独用这个键会影响正常打字，建议加修饰键。"))
 }
 
 /// A translation or a style, not both.
@@ -193,7 +301,7 @@ fn kind_of(action: DictationAction) -> &'static str {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum RowPlace { Main, Added, Home }
+enum RowPlace { Main, Added }
 
 /// What the key does on the left, the key on the right. The key goes below where one line is too short for both.
 fn action_row(ui: &mut Ui, theme: &Theme, state: &mut AppState, action: DictationAction, place: RowPlace) {
@@ -224,8 +332,8 @@ fn action_row(ui: &mut Ui, theme: &Theme, state: &mut AppState, action: Dictatio
         let note = |ui: &mut Ui, text: String| ui.label(RichText::new(text).font(theme.font(TypeScale::Note)).color(theme.warning));
         if let Some(problem) = problem {
             note(ui, problem);
-        } else if recording && row.key.is_some_and(|k| k.modifiers == 0 && !k.is_modifier() && !(112..=131).contains(&k.key)) {
-            note(ui, ui_text("单独用这个键会影响正常打字，建议加修饰键。"));
+        } else if let Some(warning) = row.key.filter(|_| recording).and_then(typing_key_warning) {
+            note(ui, warning);
         }
     }));
 }
@@ -239,41 +347,60 @@ struct KeyRow {
     can_save: bool,
 }
 
+/// Names to choose from, and as wide as the longest of them.
+struct ChoiceList {
+    id: &'static str,
+    name: fn(DictationAction) -> String,
+    /// Whether the action of the row, given first, can become the other.
+    offers: fn(DictationAction, DictationAction) -> bool,
+    width: f32,
+}
+
 impl KeyRow {
     /// What to do with the words, and what to choose about it. Returns the new choice.
     fn purpose(&self, ui: &mut Ui, theme: &Theme, state: &AppState) -> Option<DictationAction> {
-        let (action, shortcuts) = (self.action, &state.settings.dictation_shortcuts);
-        let home = self.place == RowPlace::Home;
         let (icon, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-        paint_icon(ui.painter(), icon.shrink(2.0), action_icon(action), theme.ink_tertiary);
+        paint_icon(ui.painter(), icon.shrink(2.0), action_icon(self.action), theme.ink_tertiary);
         let font = theme.font_bold(TypeScale::Body);
         // The same width in every row, so that the choices line up.
-        let kinds = if home { vec!["翻译成"] } else { vec!["翻译", "风格", "翻译＋风格"] };
+        let kinds = ["翻译", "风格", "翻译＋风格"];
         let kind_w = kinds.iter().map(|k| text_width(ui, &ui_text(k), font.clone())).fold(0.0, f32::max).ceil();
         let (rect, _) = ui.allocate_exact_size(vec2(kind_w, 20.0), Sense::hover());
-        let name = ui_text(if home { "翻译成" } else { kind_of(action) });
-        ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, name, font, theme.ink);
+        ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, ui_text(kind_of(self.action)), font, theme.ink);
+        let lists = self.lists(ui, theme);
+        self.choices(ui, theme, state, &lists)
+    }
 
-        let adding = self.recording && !shortcuts.iter().any(|s| s.action == action);
-        let mut picked = None;
-        let mut choose = |ui: &mut Ui, id: &str, min: f32, name: fn(DictationAction) -> String, offered: &dyn Fn(DictationAction) -> bool| {
-            let names: Vec<_> = DictationAction::all().filter(|a| offered(*a) || one_kind(action) && one_kind(*a)).map(name).collect();
-            let width = menu_width(ui, theme, names.iter().map(String::as_str), min);
-            // Leaves out what other rows already do.
-            let choices: Vec<_> = DictationAction::all()
-                .filter(|a| *a == action || offered(*a) && !shortcuts.iter().any(|s| s.action == *a))
-                .map(|a| (a, name(a), a == action)).collect();
-            ui.add_enabled_ui(!self.recording || adding, |ui| {
-                picked = choice_menu(ui, theme, id, &name(action), width, &choices).or(picked);
-            });
+    /// The language and the tone, whichever the key has.
+    fn lists(&self, ui: &Ui, theme: &Theme) -> Vec<ChoiceList> {
+        let action = self.action;
+        let list = |id, min, name: fn(DictationAction) -> String, offers: fn(DictationAction, DictationAction) -> bool| {
+            let names: Vec<_> = DictationAction::all().filter(|a| offers(action, *a) || one_kind(action) && one_kind(*a)).map(name).collect();
+            ChoiceList { id, name, offers, width: menu_width(ui, theme, names.iter().map(String::as_str), min) }
         };
         if one_kind(action) {
-            choose(ui, "choice", 60.0, DictationAction::choice, &|a| a.is_same_kind(action));
-        } else {
-            choose(ui, "language", 40.0, |a| a.language().map(|l| l.title().to_owned()).unwrap_or_default(),
-                   &|a| a.language().is_some() && a.tone() == action.tone());
-            choose(ui, "tone", 40.0, |a| a.tone().map(|t| t.title()).unwrap_or_default(),
-                   &|a| a.language() == action.language() && a.tone().is_some());
+            return vec![list("choice", 60.0, DictationAction::choice, |own, a| a.is_same_kind(own))];
+        }
+        vec![
+            list("language", 40.0, |a| a.language().map(|l| l.title().to_owned()).unwrap_or_default(),
+                 |own, a| a.language().is_some() && a.tone() == own.tone()),
+            list("tone", 40.0, |a| a.tone().map(|t| t.title()).unwrap_or_default(),
+                 |own, a| a.language() == own.language() && a.tone().is_some()),
+        ]
+    }
+
+    fn choices(&self, ui: &mut Ui, theme: &Theme, state: &AppState, lists: &[ChoiceList]) -> Option<DictationAction> {
+        let (action, shortcuts) = (self.action, &state.settings.dictation_shortcuts);
+        let adding = self.recording && !shortcuts.iter().any(|s| s.action == action);
+        let mut picked = None;
+        for list in lists {
+            // Leaves out what other rows already do.
+            let choices: Vec<_> = DictationAction::all()
+                .filter(|a| *a == action || (list.offers)(action, *a) && !shortcuts.iter().any(|s| s.action == *a))
+                .map(|a| (a, (list.name)(a), a == action)).collect();
+            ui.add_enabled_ui(!self.recording || adding, |ui| {
+                picked = choice_menu(ui, theme, list.id, &(list.name)(action), list.width, &choices).or(picked);
+            });
         }
         picked
     }
@@ -282,8 +409,7 @@ impl KeyRow {
 
     fn key_width(&self, ui: &Ui, theme: &Theme) -> f32 {
         let button = |text: &str| secondary_button_width(ui, theme, &ui_text(text));
-        let more = if self.place == RowPlace::Home { 30.0 } else { 0.0 };
-        more + match self.key {
+        (match self.key {
             Some(key) if self.recording => {
                 text_width(ui, &key.title(), theme.font_bold(TypeScale::Action)) + 10.0 + segmented_width(ui, theme, &hold_modes(), 70.0)
                     + 10.0 + button("取消") + 10.0 + if self.can_save { button("保存") } else { 0.0 }
@@ -291,7 +417,7 @@ impl KeyRow {
             None if self.recording => text_width(ui, &Self::waiting(), theme.font(TypeScale::Action)) + 10.0 + button("取消"),
             Some(key) => menu_width(ui, theme, [key.title().as_str()], 0.0),
             None => button("录制快捷键") + if self.place == RowPlace::Added { 42.0 } else { 0.0 },
-        } + 10.0
+        }) + 10.0
     }
 
     /// From the right end of the line.
@@ -301,10 +427,6 @@ impl KeyRow {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let clear = egui::Color32::TRANSPARENT;
-            if self.place == RowPlace::Home
-                && icon_button(ui, theme, Icon::ChevronRight, 20.0, 11.0, theme.ink_tertiary, clear, false, &ui_text("更多")).clicked() {
-                state.selected_tab = AppTab::Shortcuts;
-            }
             if self.recording {
                 if let Some(key) = self.key.filter(|_| self.can_save) {
                     if primary_button(ui, theme, &ui_text("保存"), None).clicked() { state.select_action_key(action, key); }

@@ -215,11 +215,13 @@ impl AppSettings {
         self.dictation_translation.and_then(|language| DictationAction::new(Some(language), Some(self.everyday_tone())))
     }
 
-    /// The one of each kind that is always listed.
+    /// The one of each kind that is always listed. The tone comes first, since it leaves the words in their own language.
     pub fn main_shortcuts(&self) -> Vec<DictationShortcut> {
-        DictationShortcut::STANDARD.iter()
+        let mut main: Vec<_> = DictationShortcut::STANDARD.iter()
             .filter_map(|kind| self.dictation_shortcuts.iter().find(|s| s.action.is_same_kind(kind.action)).copied())
-            .collect()
+            .collect();
+        main.sort_by_key(|s| s.action.language().is_some());
+        main
     }
 
     pub fn added_shortcuts(&self) -> Vec<DictationShortcut> {
