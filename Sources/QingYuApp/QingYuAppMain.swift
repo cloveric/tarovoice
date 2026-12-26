@@ -610,7 +610,9 @@ private enum PreviewSnapshotRenderer {
     /// two-platform one. `live` and `live-dark` get the frames of the moving banner.
     static func renderHomepage(to directory: String) -> Bool {
         let dirURL = URL(fileURLWithPath: directory, isDirectory: true)
-        try? FileManager.default.createDirectory(at: dirURL.appendingPathComponent("pages"), withIntermediateDirectories: true)
+        for folder in ["pages", "tints"] {
+            try? FileManager.default.createDirectory(at: dirURL.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
         let tempData = FileManager.default.temporaryDirectory
             .appendingPathComponent("qingyu-readme-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempData) }
@@ -728,6 +730,17 @@ private enum PreviewSnapshotRenderer {
                 guard saveMainWindow(vm, width: 1080, height: 720, dark: dark,
                                      to: dirURL.appendingPathComponent("pages/\(name)\(suffix).png")) else { return false }
             }
+
+            // The website lets people try the colours on the window itself.
+            for pearl in PearlColour.allCases {
+                keys.settings.pearl = pearl
+                QingYuTheme.pearl = pearl
+                keys.selectedSection = .home
+                guard saveMainWindow(keys, width: 1080, height: 720, dark: dark,
+                                     to: dirURL.appendingPathComponent("tints/\(pearl.rawValue)\(suffix).png")) else { return false }
+            }
+            keys.settings.pearl = .dawn
+            QingYuTheme.pearl = .dawn
 
             if let windows = NSImage(contentsOf: dirURL.appendingPathComponent("windows\(suffix).png")) {
                 let macSize = NSSize(width: 1180, height: 760)

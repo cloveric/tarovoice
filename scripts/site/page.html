@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="{{lang}}" data-pearl="dawn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{site}}{{path}}">
+  <link rel="alternate" hreflang="en" href="{{site}}">
+  <link rel="alternate" hreflang="zh-CN" href="{{site}}zh-CN/">
+  <link rel="alternate" hreflang="ja" href="{{site}}ja/">
+  <link rel="alternate" hreflang="x-default" href="{{site}}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{site}}{{path}}">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{site}}assets/hero-banner{{-lang}}.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fdfbfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#231a20" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="{{up}}assets/app-icon-macos-small.png">
+  <link rel="preload" href="{{up}}assets/site/spoken-{{short}}.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{up}}assets/site/written-{{short}}.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{up}}assets/site/site.css">
+  <script>
+    { const root = document.documentElement
+      root.classList.add('js')
+      if (/Win/.test(navigator.platform)) root.dataset.os = 'win'
+      try { root.dataset.pearl = localStorage.getItem('pearl') || 'dawn' } catch {} }
+  </script>
+  <script type="module" src="{{up}}assets/site/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#keys">{{skip}}</a>
+
+<header>
+  <nav aria-label="{{nav.label}}">
+    <a class="brand" href="{{up}}{{path}}"><img src="{{up}}assets/app-icon-macos-small.png" width="34" height="34" alt="">{{brand}}<small>{{brand.also}}</small></a>
+    {{languages}}
+    <a class="wide" href="https://github.com/cloveric/tarovoice">GitHub</a>
+    <a class="wide" href="#download">{{nav.download}}</a>
+  </nav>
+
+  <div class="stage">
+    <canvas class="pearl" aria-hidden="true"></canvas>
+    <h1><span class="spoken">{{spoken.hero}}</span> <span class="written">{{written.hero}}</span></h1>
+    <div class="seat" aria-hidden="true"></div>
+    <ol class="takes" aria-label="{{takes.label}}">
+      <li><p class="spoken">{{spoken.take1}}</p><p class="written">{{written.take1}}</p></li>
+      <li hidden><p class="spoken">{{spoken.take2}}</p><p class="written">{{written.take2}}</p></li>
+      <li hidden><p class="spoken">{{spoken.take3}}</p><p class="written">{{written.take3}}</p></li>
+    </ol>
+    <div class="try">
+      <button class="key" type="button"><span class="idle">{{try.idle}}</span><span class="held">{{try.held}}</span></button>
+      <small>{{try.note}}</small>
+    </div>
+  </div>
+
+  <div class="lead">
+    <p>{{hero.lead}}</p>
+    <div class="get">
+      <a class="key mac" href="{{dmg}}">{{get.mac}}</a>
+      <a class="key win" href="{{exe}}">{{get.win}}</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="keys">
+    <h2>{{written.keys.title}}</h2>
+    <p class="body">{{keys.body}}</p>
+    <div class="said"><span>{{keys.said.label}}</span><p class="spoken">{{spoken.keys.said}}</p></div>
+    <dl class="rows">
+      <div><dt><kbd class="key lit">{{alt}} {{key.space}}</kbd><b>{{keys.talk}}</b><small>{{keys.talk.note}}</small></dt><dd>{{written.keys.talk}}</dd></div>
+      <div><dt><kbd class="key">{{alt}} 1</kbd><b>{{keys.tone}}</b><small>{{keys.tone.note}}</small></dt><dd>{{written.keys.tone}}</dd></div>
+      <div><dt><kbd class="key">{{alt}} 2</kbd><b>{{keys.translate}}</b><small>{{keys.translate.note}}</small></dt><dd lang="{{keys.translate.lang}}">{{written.keys.translate}}</dd></div>
+      <div><dt><kbd class="key">{{alt}} 3</kbd><b>{{keys.both}}</b><small>{{keys.both.note}}</small></dt><dd lang="{{keys.translate.lang}}">{{written.keys.both}}</dd></div>
+    </dl>
+  </section>
+
+  <section id="learn">
+    <h2>{{written.learn.title}}</h2>
+    <div class="proof">
+      <span>{{learn.first}}</span>
+      <p>{{written.learn.before}}<del>{{written.learn.wrong}}</del><ins>{{written.learn.right}}</ins>{{written.learn.after}}</p>
+      <span>{{learn.next}}</span>
+      <p><mark>{{written.learn.right}}</mark>{{written.learn.again}}</p>
+      <p class="body">{{learn.body}}</p>
+    </div>
+  </section>
+
+  <section id="pearls">
+    <h2>{{written.pearls.title}}</h2>
+    <p class="body">{{pearls.body}}</p>
+    <div class="choice" role="group" aria-label="{{written.pearls.title}}">
+      {{pearls}}
+    </div>
+    <div class="window"><picture><source media="(prefers-color-scheme: dark)" srcset="{{up}}assets/site/window/dawn-dark{{-lang}}.webp"><img loading="lazy" src="{{up}}assets/site/window/dawn{{-lang}}.webp" width="1600" height="1067" alt="{{pearls.window}}"></picture></div>
+  </section>
+
+  <section id="local">
+    <h2>{{written.local.title}}</h2>
+    <p class="body">{{local.body}}</p>
+    <dl class="rows engines">
+      <div><dt>SenseVoice</dt><dd>{{local.sense}}</dd></div>
+      <div><dt>Paraformer</dt><dd>{{local.para}}</dd></div>
+      <div><dt>X-ASR</dt><dd>{{local.xasr}}</dd></div>
+      <div><dt>Qwen3-ASR</dt><dd>{{local.qwen}}</dd></div>
+    </dl>
+    <div class="three">
+      <div><h3>{{local.fact1}}</h3><p>{{local.fact1.body}}</p></div>
+      <div><h3>{{local.fact2}}</h3><p>{{local.fact2.body}}</p></div>
+      <div><h3>{{local.fact3}}</h3><p>{{local.fact3.body}}</p></div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="rest">
+      <canvas class="pearl" aria-hidden="true"></canvas>
+      <div class="seat" aria-hidden="true"></div>
+    </div>
+    <h2>{{written.download.title}}</h2>
+    <div class="get">
+      <div><a class="key mac" href="{{dmg}}">{{get.mac}}</a><p>{{download.mac.note}}</p></div>
+      <div><a class="key win" href="{{exe}}">{{get.win}}</a><p>{{download.win.note}}</p></div>
+    </div>
+    <p class="also">v{{version}} <a href="{{zip}}">{{download.zip}}</a> <a href="{{sums}}">{{download.sums}}</a> <a href="{{notes}}">{{download.notes}}</a></p>
+    <ol class="three">
+      <li><h3>{{step1}}</h3><p>{{step1.body}}</p></li>
+      <li><h3>{{step2}}</h3><p>{{step2.body}}</p></li>
+      <li><h3>{{step3}}</h3><p>{{step3.body}}</p></li>
+    </ol>
+  </section>
+
+  <section id="faq">
+    <h2>{{written.faq.title}}</h2>
+    <div>
+      <details><summary>{{faq1}}</summary><p>{{faq1.body}}</p></details>
+      <details><summary>{{faq2}}</summary><p>{{faq2.body}}</p></details>
+      <details><summary>{{faq3}}</summary><p>{{faq3.body}}</p></details>
+      <details><summary>{{faq4}}</summary><p>{{faq4.body}}</p></details>
+      <details><summary>{{faq5}}</summary><p>{{faq5.body}}</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p><a href="https://cloveric.github.io/tarobird-site/{{bird}}">{{foot.family}}</a> <a href="{{repo}}/blob/main/LICENSE">Apache 2.0</a></p>
+  <p><a href="{{repo}}/blob/main/SECURITY.md">{{foot.privacy}}</a> <a href="{{repo}}/blob/main/CHANGELOG.md">{{foot.changes}}</a> <a href="{{repo}}/issues">{{foot.issues}}</a></p>
+  <p>{{foot.thanks}}</p>
+</footer>
+</body>
+</html>

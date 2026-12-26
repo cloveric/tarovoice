@@ -1,140 +1,161 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-pearl="dawn">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QingYu · Multilingual dictation for Mac &amp; Windows | TaroVoice</title>
-  <meta name="description" content="Hold a key, talk, and tidy text lands at your cursor. Local voice typing for Mac and Windows that remembers the names you correct and can switch tone or language.">
-  <meta property="og:title" content="QingYu | TaroVoice">
-  <meta property="og:description" content="Hold a key, talk, and tidy text lands at your cursor. Local voice typing for Mac and Windows that remembers the names you correct and can switch tone or language.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/cloveric/tarovoice/main/docs/assets/hero-banner-en.png">
+  <title>TaroVoice (QingYu) · Say it. It’s written.</title>
+  <meta name="description" content="Hold a key, talk, let go. The finished sentence lands at your cursor. Voice typing for Mac and Windows that can run entirely on your computer.">
+  <link rel="canonical" href="https://cloveric.github.io/tarovoice/">
+  <link rel="alternate" hreflang="en" href="https://cloveric.github.io/tarovoice/">
+  <link rel="alternate" hreflang="zh-CN" href="https://cloveric.github.io/tarovoice/zh-CN/">
+  <link rel="alternate" hreflang="ja" href="https://cloveric.github.io/tarovoice/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://cloveric.github.io/tarovoice/">
   <meta property="og:type" content="website">
-  <link rel="alternate" hreflang="en" href="index.html">
-  <link rel="alternate" hreflang="zh-CN" href="zh-CN/index.html">
-  <link rel="alternate" hreflang="ja" href="ja/index.html">
-  <link rel="icon" href="assets/app-icon-macos.png">
-  <link rel="stylesheet" href="assets/site.css">
+  <meta property="og:url" content="https://cloveric.github.io/tarovoice/">
+  <meta property="og:title" content="TaroVoice (QingYu) · Say it. It’s written.">
+  <meta property="og:description" content="Hold a key, talk, let go. The finished sentence lands at your cursor. Voice typing for Mac and Windows that can run entirely on your computer.">
+  <meta property="og:image" content="https://cloveric.github.io/tarovoice/assets/hero-banner-en.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fdfbfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#231a20" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/app-icon-macos-small.png">
+  <link rel="preload" href="assets/site/spoken-en.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/site/written-en.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site/site.css">
+  <script>
+    { const root = document.documentElement
+      root.classList.add('js')
+      if (/Win/.test(navigator.platform)) root.dataset.os = 'win'
+      try { root.dataset.pearl = localStorage.getItem('pearl') || 'dawn' } catch {} }
+  </script>
+  <script type="module" src="assets/site/site.js"></script>
 </head>
 <body>
+<a class="skip" href="#keys">Skip to the page</a>
+
 <header>
-  <nav class="wrap">
-    <a class="brand" href="index.html"><img src="assets/app-icon-macos.png" width="39" height="39" alt="">QingYu <small>TaroVoice</small></a>
-    <a class="wide" href="#try">Examples</a>
-    <a class="wide" href="#providers">Engines</a>
-    <a class="wide" href="#install">Install</a>
-    <a href="zh-CN/index.html" lang="zh-CN">简体中文</a>
-    <a href="ja/index.html" lang="ja">日本語</a>
-    <a class="repo" href="https://github.com/cloveric/tarovoice">GitHub ↗</a>
+  <nav aria-label="Site">
+    <a class="brand" href=""><img src="assets/app-icon-macos-small.png" width="34" height="34" alt="">TaroVoice<small>QingYu</small></a>
+    <a href="./zh-CN/" lang="zh-CN" hreflang="zh-CN">中文</a>
+    <a href="./ja/" lang="ja" hreflang="ja">日本語</a>
+    <a class="wide" href="https://github.com/cloveric/tarovoice">GitHub</a>
+    <a class="wide" href="#download">Download</a>
   </nav>
-  <div class="wrap pair hero">
-    <div>
-      <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
-      <h1>Say it.<br><em>It’s written.</em></h1>
-      <p>Hold a key, talk, let go. Your words land at the cursor, tidied up. QingYu remembers the names you correct and can run entirely on your computer.</p>
-      <p class="keys">Out of the box, press <kbd>Option</kbd> <kbd>Space</kbd> on Mac or <kbd>Alt</kbd> <kbd>Space</kbd> on Windows to start and again to finish. You can switch to hold-to-talk.</p>
-      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Download for Mac <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">Setup guide →</a></div>
-      <small>v0.11.3 &nbsp; · &nbsp; macOS DMG (notarized) &nbsp; · &nbsp; Windows EXE (unsigned)<br>English, Simplified Chinese and Japanese · Native SwiftUI on Mac, pure Rust + egui on Windows.</small>
+
+  <div class="stage">
+    <canvas class="pearl" aria-hidden="true"></canvas>
+    <h1><span class="spoken">Say it.</span> <span class="written">It’s written.</span></h1>
+    <div class="seat" aria-hidden="true"></div>
+    <ol class="takes" aria-label="Examples: what was said, and what was written">
+      <li><p class="spoken">Um, let’s meet at three, no wait, four, at the coffee shop on Saturday.</p><p class="written">Let’s meet at four at the coffee shop on Saturday.</p></li>
+      <li hidden><p class="spoken">First, check the docs. Second, update the word list. Third, ship it.</p><p class="written">1. Check the docs.<br>2. Update the word list.<br>3. Ship it.</p></li>
+      <li hidden><p class="spoken">So, uh, I’ll send you the Git Hub link after lunch.</p><p class="written">I’ll send you the GitHub link after lunch.</p></li>
+    </ol>
+    <div class="try">
+      <button class="key" type="button"><span class="idle">Hold to try</span><span class="held">Let go when done</span></button>
+      <small>A demonstration. It never opens your microphone. Dropping ums and second thoughts needs AI polish.</small>
     </div>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/platforms-dark-en.webp"><img src="assets/home/platforms-en.webp" width="2000" height="1280" alt="Keys &amp; Translation on a Mac next to the Theme page on Windows"></picture>
+  </div>
+
+  <div class="lead">
+    <p>Hold a key, talk, let go. The finished sentence lands at your cursor.</p>
+    <div class="get">
+      <a class="key mac" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Download for Mac</a>
+      <a class="key win" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Download for Windows</a>
+    </div>
   </div>
 </header>
-<main class="wrap">
-  <section id="features">
-    <p class="eyebrow">What it does</p>
-    <h2>You talk. It handles the rest.</h2>
-    <div class="cards">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-dictate-dark-en.webp"><img loading="lazy" src="assets/home/card-dictate-en.webp" width="960" height="808" alt="Hold a key, talk, done. Words land at your cursor, and you choose the key and how it works."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-live-dark-en.webp"><img loading="lazy" src="assets/home/card-live-en.webp" width="960" height="808" alt="Read along as you speak. With X-ASR, Chinese and English appear as you talk."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-learn-dark-en.webp"><img loading="lazy" src="assets/home/card-learn-en.webp" width="960" height="808" alt="Fix it once and it sticks. Correct Prya to Priya where you type, and QingYu writes it your way next time."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-polish-dark-en.webp"><img loading="lazy" src="assets/home/card-polish-en.webp" width="960" height="808" alt="From spoken to ready to send. Fillers go, only your final word stays, and there are three levels."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-tone-dark-en.webp"><img loading="lazy" src="assets/home/card-tone-en.webp" width="960" height="808" alt="Another tone, another language. Give tone, translation or both a key each. Seven tones, four languages."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-local-dark-en.webp"><img loading="lazy" src="assets/home/card-local-en.webp" width="960" height="808" alt="Your voice stays on your computer. Four local models work offline, and there are eight API options."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-language-dark-en.webp"><img loading="lazy" src="assets/home/card-language-en.webp" width="960" height="808" alt="Written in the language you spoke. Mix English, Chinese and Japanese, and AI polish keeps each one as you said it."></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/card-history-dark-en.webp"><img loading="lazy" src="assets/home/card-history-en.webp" width="960" height="808" alt="Nothing you say gets lost. Retry a recording for 7 days after a lost microphone, sleep or a crash."></picture>
+
+<main>
+  <section id="keys">
+    <h2>One sentence, four keys, four ways to write it.</h2>
+    <p class="body">Talk is all you need most days. For another tone, or a reader who speaks another language, press one of the other three. All four are set on the app’s first page.</p>
+    <div class="said"><span>You say</span><p class="spoken">um so go to bed early tonight, we have a meeting at eight tomorrow morning</p></div>
+    <dl class="rows">
+      <div><dt><kbd class="key lit"><i class="on-mac">⌥</i><i class="on-win">Alt</i> Space</kbd><b>Talk</b><small>What you say, tidied</small></dt><dd>Go to bed early tonight, we have a meeting at eight tomorrow morning.</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 1</kbd><b>Tone</b><small>Warm & Friendly, and six more</small></dt><dd>Get to bed a little early tonight and have a good rest, okay? We’ve got a meeting at eight tomorrow morning.</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 2</kbd><b>Translate</b><small>Into Japanese, or three others</small></dt><dd lang="ja">今夜は早めに寝てください。明日は朝8時から会議があります。</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 3</kbd><b>Translate + tone</b><small>The translation, in that tone</small></dt><dd lang="ja">今夜は早めにゆっくり休んでくださいね。明日は朝8時から会議がありますから。</dd></div>
+    </dl>
+  </section>
+
+  <section id="learn">
+    <h2>Correct it once. It remembers.</h2>
+    <div class="proof">
+      <span>The first time</span>
+      <p><del>Prya</del><ins>Priya</ins> is coming by this afternoon.</p>
+      <span>From then on</span>
+      <p><mark>Priya</mark> says the plan looks good.</p>
+      <p class="body">When a name comes out wrong, fix it right in the text box, the way you would fix any typo. TaroVoice notes which word it was and writes it correctly from then on. Everything it learned is listed under Learning & Words, and you can remove any of it.</p>
     </div>
   </section>
-  <section id="pearl">
-    <p class="eyebrow">Theme</p>
-    <h2>A pearl that glows with your voice.</h2>
-    <p>It floats on your desktop while you speak and moves with what it hears. Eight colors, light or dark, and the window takes on the one you pick.</p>
-    <div class="strip"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/home/pearls-dark-en.webp"><img loading="lazy" src="assets/home/pearls-en.webp" width="2000" height="472" alt="Eight glass pearls in a row, from dawn to smoky crystal"></picture></div>
-  </section>
-  <section class="pair" id="try">
-    <div>
-      <p class="eyebrow">Local formatting examples</p>
-      <h2>See what changes.</h2>
-      <p>Pick an example to compare the original text with the output of QingYu’s local formatting rules.</p>
-      <div class="examples" role="group" aria-label="Select an example">
-        <button aria-pressed="false" aria-controls="example-0">Messages</button>
-        <button aria-pressed="true" aria-controls="example-1">Acronyms</button>
-        <button aria-pressed="false" aria-controls="example-2">Developer tools</button>
-      </div>
+
+  <section id="pearls">
+    <h2>Eight pearls. Pick one.</h2>
+    <p class="body">While you talk it floats on the desktop and glows with your voice. Pick another and the window takes on its colour. So does this page.</p>
+    <div class="choice" role="group" aria-label="Eight pearls. Pick one.">
+      <button type="button" value="dawn" aria-pressed="true"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/dawn-dark.webp"><img src="assets/site/pearl/dawn.webp" width="192" height="224" alt=""></picture>Dawn</button>
+      <button type="button" value="sea" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/sea-dark.webp"><img src="assets/site/pearl/sea.webp" width="192" height="224" alt=""></picture>Sea</button>
+      <button type="button" value="jade" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/jade-dark.webp"><img src="assets/site/pearl/jade.webp" width="192" height="224" alt=""></picture>Jade</button>
+      <button type="button" value="peach" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/peach-dark.webp"><img src="assets/site/pearl/peach.webp" width="192" height="224" alt=""></picture>Peach</button>
+      <button type="button" value="violet" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/violet-dark.webp"><img src="assets/site/pearl/violet.webp" width="192" height="224" alt=""></picture>Violet</button>
+      <button type="button" value="amber" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/amber-dark.webp"><img src="assets/site/pearl/amber.webp" width="192" height="224" alt=""></picture>Amber</button>
+      <button type="button" value="moon" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/moon-dark.webp"><img src="assets/site/pearl/moon.webp" width="192" height="224" alt=""></picture>Moon white</button>
+      <button type="button" value="smoke" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/pearl/smoke-dark.webp"><img src="assets/site/pearl/smoke.webp" width="192" height="224" alt=""></picture>Smoky</button>
     </div>
-    <div class="paper" aria-live="polite">
-      <div id="example-0" hidden>
-        <small>Original</small><p>I’ll send you the Git Hub link after lunch.</p>
-        <hr><small>Formatted</small><p>I’ll send you the <strong>GitHub</strong> link after lunch.</p>
-      </div>
-      <div id="example-1">
-        <small>Original</small><p>Please share the A P I docs by Friday.</p>
-        <hr><small>Formatted</small><p>Please share the <strong>API</strong> docs by Friday.</p>
-      </div>
-      <div id="example-2" hidden>
-        <small>Original</small><p>Open the Swift UI project in X code.</p>
-        <hr><small>Formatted</small><p>Open the <strong>SwiftUI</strong> project in <strong>Xcode</strong>.</p>
-      </div>
-    </div>
+    <div class="window"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/site/window/dawn-dark-en.webp"><img loading="lazy" src="assets/site/window/dawn-en.webp" width="1600" height="1067" alt="The first page of TaroVoice: a pearl on the left, four keys on the right"></picture></div>
   </section>
-  <section id="screenshots">
-    <p class="eyebrow">Every page</p>
-    <h2>One thing per row.</h2>
-    <p>The name on the left, the switch on the right. What you rarely need stays folded.</p>
-    <div class="cards pages">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/shortcuts-dark-en.webp"><img loading="lazy" src="assets/pages/shortcuts-en.webp" width="1600" height="1067" alt="Keys &amp; Translation"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/learning-dark-en.webp"><img loading="lazy" src="assets/pages/learning-en.webp" width="1600" height="1067" alt="Learning &amp; Words"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/theme-dark-en.webp"><img loading="lazy" src="assets/pages/theme-en.webp" width="1600" height="1067" alt="Theme"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/history-dark-en.webp"><img loading="lazy" src="assets/pages/history-en.webp" width="1600" height="1067" alt="History"></picture>
+
+  <section id="local">
+    <h2>Your voice stays on your computer.</h2>
+    <p class="body">Four models run on your own machine and work offline once installed. The first three are small, so keep AI polish on with them. If you already have a cloud key, eight online services can be connected too.</p>
+    <dl class="rows engines">
+      <div><dt>SenseVoice</dt><dd>Fast on short messages, and an ordinary CPU is enough. Handles Japanese too.</dd></div>
+      <div><dt>Paraformer</dt><dd>Needs the least memory, so older computers are fine. Mainly for Chinese.</dd></div>
+      <div><dt>X-ASR</dt><dd>For Chinese and English mixed together, with words appearing as you speak.</dd></div>
+      <div><dt>Qwen3-ASR</dt><dd>Knows many languages, Japanese included. Can share one service with TaroBird.</dd></div>
+    </dl>
+    <div class="three">
+      <div><h3>The cloud asks first</h3><p>Each online service needs your permission before it is used, and your word list is never sent along for recognition.</p></div>
+      <div><h3>Passwords are off limits</h3><p>Password fields are never read. Apps you mark as private use recognition on this computer and leave no history.</p></div>
+      <div><h3>Nothing said is lost</h3><p>If the microphone drops, the computer sleeps or the app quits, the recording can be retried for seven days.</p></div>
     </div>
   </section>
-  <section class="pair" id="providers">
-    <div>
-      <p class="eyebrow">Local by default</p>
-      <h2>Choose where audio goes.</h2>
-      <p>Use X-ASR for live previews in English and Chinese. Choose SenseVoice for lightweight CPU dictation or reuse a Qwen3-ASR service from TaroBird. Both support Japanese. You can also connect a cloud provider with your own key. AI polish is optional and can run locally.</p>
-      <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">Local setup ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/docs/PROVIDERS.md">Provider guide ↗</a></div>
+
+  <section id="download">
+    <div class="rest">
+      <canvas class="pearl" aria-hidden="true"></canvas>
+      <div class="seat" aria-hidden="true"></div>
     </div>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/engines-dark-en.webp"><img loading="lazy" src="assets/pages/engines-en.webp" width="1600" height="1067" alt="Speech &amp; Style page with SenseVoice, Paraformer, X-ASR and Qwen3-ASR side by side"></picture>
-  </section>
-  <section id="install">
-    <p class="eyebrow">Getting started</p>
-    <h2>Your first dictation in three steps.</h2>
-    <ol>
-      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Download QingYu ↓</a></h3>Open the DMG and drag QingYu to Applications on Mac, or run the <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Windows installer</a>. Quit any older copy first.</li>
-      <li><h3>Select a speech engine</h3>Choose Qwen, SenseVoice, Paraformer, X-ASR or a cloud provider. For local setup, copy the AI prompt from the welcome screen. No model or API key is bundled. Try a built-in text example first if you prefer.</li>
-      <li><h3>Press the shortcut</h3>Allow microphone access. On Mac, also allow Accessibility for direct insertion. Press Option + Space on Mac or Alt + Space on Windows, then press again to finish.</li>
+    <h2>Say your first sentence.</h2>
+    <div class="get">
+      <div><a class="key mac" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Download for Mac</a><p>macOS 14 or later, Apple silicon. Signed and notarized.</p></div>
+      <div><a class="key win" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Download for Windows</a><p>Windows 10 / 11, x64. Not signed yet.</p></div>
+    </div>
+    <p class="also">v0.11.3 <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64.zip">Portable version</a> <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/SHA256SUMS.txt">Checksums</a> <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.3">Release notes</a></p>
+    <ol class="three">
+      <li><h3>Install and allow</h3><p>Turn on the microphone. On a Mac it also needs Accessibility, to write into other apps.</p></li>
+      <li><h3>Choose an engine</h3><p>No model comes with the download. Click “Copy AI prompt” and let the AI assistant on your computer set one up, or follow the <a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">guide</a> (in Chinese).</p></li>
+      <li><h3>Talk</h3><p>In any text box press <kbd><i class="on-mac">⌥</i><i class="on-win">Alt</i></kbd> <kbd>Space</kbd>, talk, then press it again. You can change it to press and hold.</p></li>
     </ol>
-    <a href="https://github.com/cloveric/tarovoice/releases/latest">Release notes and checksums ↗</a>
   </section>
-  <section id="status">
-    <h2>Open source and reproducible.</h2>
-    <p>Built with SwiftUI and AppKit on Mac (no third-party Swift packages) and pure Rust + egui on Windows. Version 0.11.3 passed the Swift tests, 30 Python tests and the Windows Rust test suite (including 173 shared AI polish quality cases). Automated tests use offline mocks for cloud APIs. The synthetic baseline is for regression testing.</p>
-    <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/DEVELOPMENT.md">Build and test ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">Privacy and security ↗</a></div>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <div>
+      <details><summary>Does it cost anything?</summary><p>TaroVoice is open source (Apache 2.0). Download it and use it. If you connect an online service, that provider bills you directly.</p></details>
+      <details><summary>Does it work offline?</summary><p>Yes, with an engine on this computer. AI polish can run here as well, through Ollama, LM Studio, llama.cpp or MLX.</p></details>
+      <details><summary>Will it send messages for me?</summary><p>No. It writes the words and never presses Return. Sending is up to you.</p></details>
+      <details><summary>Will it run on an older computer?</summary><p>Try Paraformer, which takes about 0.3 GB of memory once loaded. It is mainly for Chinese. The Mac version needs Apple silicon.</p></details>
+      <details><summary>Windows says “Unknown publisher”?</summary><p>The Windows version has no code signature yet, which is why it says so. Download it only from the GitHub release page, and check it against the <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/SHA256SUMS.txt">checksums</a> if you like.</p></details>
+    </div>
   </section>
 </main>
-<footer class="wrap">
-  <span>QingYu · TaroVoice &nbsp; / &nbsp; <a href="https://github.com/cloveric/tarovoice/blob/main/LICENSE">Apache 2.0</a></span>
-  <span>Thank you to the <a href="https://linux.do/">LINUX DO</a> community</span>
+
+<footer>
+  <p><a href="https://cloveric.github.io/tarobird-site/">Part of the TaroBird family</a> <a href="https://github.com/cloveric/tarovoice/blob/main/LICENSE">Apache 2.0</a></p>
+  <p><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">Privacy and security</a> <a href="https://github.com/cloveric/tarovoice/blob/main/CHANGELOG.md">Changelog</a> <a href="https://github.com/cloveric/tarovoice/issues">Report a problem</a></p>
+  <p>Thanks to the <a href="https://linux.do/">LINUX DO</a> community</p>
 </footer>
-<script>
-  const buttons = document.querySelectorAll('.examples button');
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      for (const item of buttons) {
-        item.setAttribute('aria-pressed', String(item === button));
-        document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
-      }
-    });
-  }
-</script>
 </body>
 </html>

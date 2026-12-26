@@ -1,140 +1,161 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-pearl="dawn">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>清語 · Mac・Windows 対応の多言語音声入力 | TaroVoice</title>
-  <meta name="description" content="キーを押して話すと、整った文章がカーソルの位置に入ります。Mac と Windows で使えるローカル音声入力。直した人名や用語を覚え、口調や言語も切り替えられます。">
-  <meta property="og:title" content="清語 | TaroVoice">
-  <meta property="og:description" content="キーを押して話すと、整った文章がカーソルの位置に入ります。Mac と Windows で使えるローカル音声入力。直した人名や用語を覚え、口調や言語も切り替えられます。">
-  <meta property="og:image" content="https://raw.githubusercontent.com/cloveric/tarovoice/main/docs/assets/hero-banner-ja.png">
+  <title>清語 · 話すだけで、文章になる</title>
+  <meta name="description" content="キーを押して話し、離すだけ。整った文章がカーソルの位置に入ります。すべて手元のパソコンで動かせる、Mac と Windows の音声入力です。">
+  <link rel="canonical" href="https://cloveric.github.io/tarovoice/ja/">
+  <link rel="alternate" hreflang="en" href="https://cloveric.github.io/tarovoice/">
+  <link rel="alternate" hreflang="zh-CN" href="https://cloveric.github.io/tarovoice/zh-CN/">
+  <link rel="alternate" hreflang="ja" href="https://cloveric.github.io/tarovoice/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://cloveric.github.io/tarovoice/">
   <meta property="og:type" content="website">
-  <link rel="alternate" hreflang="en" href="../index.html">
-  <link rel="alternate" hreflang="zh-CN" href="../zh-CN/index.html">
-  <link rel="alternate" hreflang="ja" href="index.html">
-  <link rel="icon" href="../assets/app-icon-macos.png">
-  <link rel="stylesheet" href="../assets/site.css">
+  <meta property="og:url" content="https://cloveric.github.io/tarovoice/ja/">
+  <meta property="og:title" content="清語 · 話すだけで、文章になる">
+  <meta property="og:description" content="キーを押して話し、離すだけ。整った文章がカーソルの位置に入ります。すべて手元のパソコンで動かせる、Mac と Windows の音声入力です。">
+  <meta property="og:image" content="https://cloveric.github.io/tarovoice/assets/hero-banner-ja.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fdfbfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#231a20" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/app-icon-macos-small.png">
+  <link rel="preload" href="../assets/site/spoken-ja.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/site/written-ja.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/site/site.css">
+  <script>
+    { const root = document.documentElement
+      root.classList.add('js')
+      if (/Win/.test(navigator.platform)) root.dataset.os = 'win'
+      try { root.dataset.pearl = localStorage.getItem('pearl') || 'dawn' } catch {} }
+  </script>
+  <script type="module" src="../assets/site/site.js"></script>
 </head>
 <body>
+<a class="skip" href="#keys">本文へ移動</a>
+
 <header>
-  <nav class="wrap">
-    <a class="brand" href="index.html"><img src="../assets/app-icon-macos.png" width="39" height="39" alt="">清語 <small>TaroVoice</small></a>
-    <a class="wide" href="#try">整形例</a>
-    <a class="wide" href="#providers">認識エンジン</a>
-    <a class="wide" href="#install">導入手順</a>
-    <a href="../index.html" lang="en">English</a>
-    <a href="../zh-CN/index.html" lang="zh-CN">简体中文</a>
-    <a class="repo" href="https://github.com/cloveric/tarovoice">GitHub ↗</a>
+  <nav aria-label="サイト内リンク">
+    <a class="brand" href="../ja/"><img src="../assets/app-icon-macos-small.png" width="34" height="34" alt="">清語<small>TaroVoice</small></a>
+    <a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">中文</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+    <a class="wide" href="https://github.com/cloveric/tarovoice">GitHub</a>
+    <a class="wide" href="#download">ダウンロード</a>
   </nav>
-  <div class="wrap pair hero">
-    <div>
-      <p class="eyebrow">macOS 14+ &nbsp; / &nbsp; Windows 10/11</p>
-      <h1>話すだけで、<br><em>文章になる。</em></h1>
-      <p>キーを押して話し、放すだけ。整った文章がカーソルの位置に入ります。清語は直した人名や用語を覚え、音声認識も整形もパソコンの中で完結できます。</p>
-      <p class="keys">初期設定は、Mac が <kbd>Option</kbd> <kbd>スペース</kbd>、Windows が <kbd>Alt</kbd> <kbd>スペース</kbd>。押して開始、もう一度押して終了です。押している間だけ話す方式にも変えられます。</p>
-      <div class="actions"><a class="button" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Mac 版をダウンロード <span>↓</span></a><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Windows x64 ↓</a><a href="#install">導入手順 →</a></div>
-      <small>v0.11.3 &nbsp; · &nbsp; Mac DMG（公証済み） &nbsp; · &nbsp; Windows EXE（未署名）<br>日本語・英語・簡体字中国語に対応 · Mac は SwiftUI、Windows は純 Rust + egui。</small>
+
+  <div class="stage">
+    <canvas class="pearl" aria-hidden="true"></canvas>
+    <h1><span class="spoken">話すだけで、</span> <span class="written">文章になる。</span></h1>
+    <div class="seat" aria-hidden="true"></div>
+    <ol class="takes" aria-label="例：話した言葉と、書かれた文章">
+      <li><p class="spoken">えっと、土曜日の三時、あ、違う、四時にカフェで会いましょう。</p><p class="written">土曜日の4時にカフェで会いましょう。</p></li>
+      <li hidden><p class="spoken">一つ目、資料を確認する。二つ目、辞書を更新する。三つ目、新しい版を出す。</p><p class="written">1. 資料を確認する。<br>2. 辞書を更新する。<br>3. 新しい版を出す。</p></li>
+      <li hidden><p class="spoken">あの、あとで Git Hub のリンクを送ります。</p><p class="written">あとで GitHub のリンクを送ります。</p></li>
+    </ol>
+    <div class="try">
+      <button class="key" type="button"><span class="idle">押してみる</span><span class="held">話し終えたら離す</span></button>
+      <small>デモです。マイクは使いません。言いよどみや言い直しの整理には AI 整形を使います。</small>
     </div>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/platforms-dark-ja.webp"><img src="../assets/home/platforms-ja.webp" width="2000" height="1280" alt="Mac の「キーと翻訳」と Windows の「テーマ」"></picture>
+  </div>
+
+  <div class="lead">
+    <p>キーを押して話し、離すだけ。整った文章がカーソルの位置に入ります。</p>
+    <div class="get">
+      <a class="key mac" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Mac 版をダウンロード</a>
+      <a class="key win" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Windows 版をダウンロード</a>
+    </div>
   </div>
 </header>
-<main class="wrap">
-  <section id="features">
-    <p class="eyebrow">できること</p>
-    <h2>話すだけ。あとは清語が。</h2>
-    <div class="cards">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-dictate-dark-ja.webp"><img loading="lazy" src="../assets/home/card-dictate-ja.webp" width="960" height="808" alt="キーを押して、話すだけ。どのアプリでもカーソルの位置に入力され、キーも押し方も変えられます。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-live-dark-ja.webp"><img loading="lazy" src="../assets/home/card-live-ja.webp" width="960" height="808" alt="話しながら、文字が見える。X-ASR なら中国語と英語をその場で表示します。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-learn-dark-ja.webp"><img loading="lazy" src="../assets/home/card-learn-ja.webp" width="960" height="808" alt="一度直せば、次から正しく。入力欄で美崎を美咲に直すと、次からは正しい書き方で入力します。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-polish-dark-ja.webp"><img loading="lazy" src="../assets/home/card-polish-ja.webp" width="960" height="808" alt="話し言葉を、送れる文章に。口ぐせを消し、言い直しは最後だけ残します。整え方は 3 段階。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-tone-dark-ja.webp"><img loading="lazy" src="../assets/home/card-tone-ja.webp" width="960" height="808" alt="口調も、言語も切り替え。口調、翻訳、翻訳＋口調にそれぞれキーを。7 種類の口調と 4 言語。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-local-dark-ja.webp"><img loading="lazy" src="../assets/home/card-local-ja.webp" width="960" height="808" alt="声は、自分のパソコンの中だけ。4 つのローカルモデルはオフラインで動き、8 種類の API も選べます。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-language-dark-ja.webp"><img loading="lazy" src="../assets/home/card-language-ja.webp" width="960" height="808" alt="話した言語のまま、文字に。日本語、英語、中国語を混ぜて話せ、AI 整形後も元の言語のままです。"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/card-history-dark-ja.webp"><img loading="lazy" src="../assets/home/card-history-ja.webp" width="960" height="808" alt="話した言葉をなくさない。マイク切断、スリープ、強制終了のあとも、録音を 7 日間やり直せます。"></picture>
+
+<main>
+  <section id="keys">
+    <h2>同じひと言を、四つのキーで書き分ける。</h2>
+    <p class="body">ふだんは「話す」だけで十分です。口調を変えたいとき、相手が別の言語を話すときは、ほかの三つを。四つともアプリのホームで設定できます。</p>
+    <div class="said"><span>話した言葉</span><p class="spoken">えっと、今夜は早めに寝てね、明日は朝8時から会議があるから</p></div>
+    <dl class="rows">
+      <div><dt><kbd class="key lit"><i class="on-mac">⌥</i><i class="on-win">Alt</i> Space</kbd><b>話す</b><small>話したとおりに</small></dt><dd>今夜は早めに寝てね、明日は朝8時から会議があるから。</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 1</kbd><b>口調</b><small>やさしく親しみやすい、ほか六種</small></dt><dd>今夜は早めにゆっくり休んでくださいね。明日は朝8時から会議がありますから。</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 2</kbd><b>翻訳</b><small>英語へ。中国語、韓国語も</small></dt><dd lang="en">Go to bed early tonight. We have a meeting at eight tomorrow morning.</dd></div>
+      <div><dt><kbd class="key"><i class="on-mac">⌥</i><i class="on-win">Alt</i> 3</kbd><b>翻訳＋口調</b><small>訳文も、その口調で</small></dt><dd lang="en">Get to bed a little early tonight and have a good rest, okay? We’ve got a meeting at eight tomorrow morning.</dd></div>
+    </dl>
+  </section>
+
+  <section id="learn">
+    <h2>一度直せば、覚えます。</h2>
+    <div class="proof">
+      <span>最初の一回</span>
+      <p><del>美崎</del><ins>美咲</ins>さんが午後に来ます。</p>
+      <span>次からは</span>
+      <p><mark>美咲</mark>さんから、案は問題ないとのこと。</p>
+      <p class="body">名前を聞き違えたら、入力欄でそのまま直すだけ。ふだんの打ち間違いと同じです。どの言葉だったかを覚え、次からは正しく書きます。覚えた内容は「学習・予測と辞書」に並び、いつでも消せます。</p>
     </div>
   </section>
-  <section id="pearl">
-    <p class="eyebrow">テーマ</p>
-    <h2>声に合わせて光る珠。</h2>
-    <p>話している間、デスクトップに浮かんで声に合わせて動きます。8 色から選べ、ライトもダークも。画面の色も変わります。</p>
-    <div class="strip"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/home/pearls-dark-ja.webp"><img loading="lazy" src="../assets/home/pearls-ja.webp" width="2000" height="472" alt="一列に並んだ 8 色のガラスの珠"></picture></div>
-  </section>
-  <section class="pair" id="try">
-    <div>
-      <p class="eyebrow">ローカルでの整形例</p>
-      <h2>どこが変わるか、見比べる。</h2>
-      <p>例を選ぶと、音声認識の結果と、清語が端末内で整形した文章を比較できます。</p>
-      <div class="examples" role="group" aria-label="整形例を選択">
-        <button aria-pressed="false" aria-controls="example-0">メッセージ</button>
-        <button aria-pressed="true" aria-controls="example-1">英語の略語</button>
-        <button aria-pressed="false" aria-controls="example-2">開発ツール</button>
-      </div>
+
+  <section id="pearls">
+    <h2>八つの珠から、ひとつ。</h2>
+    <p class="body">話している間、デスクトップに浮かび、声に合わせて光ります。珠を替えると、ウインドウの色も変わります。このページも。</p>
+    <div class="choice" role="group" aria-label="八つの珠から、ひとつ。">
+      <button type="button" value="dawn" aria-pressed="true"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/dawn-dark.webp"><img src="../assets/site/pearl/dawn.webp" width="192" height="224" alt=""></picture>霞</button>
+      <button type="button" value="sea" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/sea-dark.webp"><img src="../assets/site/pearl/sea.webp" width="192" height="224" alt=""></picture>海</button>
+      <button type="button" value="jade" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/jade-dark.webp"><img src="../assets/site/pearl/jade.webp" width="192" height="224" alt=""></picture>翡翠</button>
+      <button type="button" value="peach" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/peach-dark.webp"><img src="../assets/site/pearl/peach.webp" width="192" height="224" alt=""></picture>桃</button>
+      <button type="button" value="violet" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/violet-dark.webp"><img src="../assets/site/pearl/violet.webp" width="192" height="224" alt=""></picture>紫</button>
+      <button type="button" value="amber" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/amber-dark.webp"><img src="../assets/site/pearl/amber.webp" width="192" height="224" alt=""></picture>琥珀</button>
+      <button type="button" value="moon" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/moon-dark.webp"><img src="../assets/site/pearl/moon.webp" width="192" height="224" alt=""></picture>月白</button>
+      <button type="button" value="smoke" aria-pressed="false"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/pearl/smoke-dark.webp"><img src="../assets/site/pearl/smoke.webp" width="192" height="224" alt=""></picture>黒水晶</button>
     </div>
-    <div class="paper" aria-live="polite">
-      <div id="example-0" hidden>
-        <small>原文</small><p>あとで Git Hub のリンクを送ります。</p>
-        <hr><small>整形後</small><p>あとで <strong>GitHub</strong> のリンクを送ります。</p>
-      </div>
-      <div id="example-1">
-        <small>原文</small><p>金曜日までに A P I の資料を共有してください。</p>
-        <hr><small>整形後</small><p>金曜日までに <strong>API</strong> の資料を共有してください。</p>
-      </div>
-      <div id="example-2" hidden>
-        <small>原文</small><p>X code で Swift UI のプロジェクトを開きます。</p>
-        <hr><small>整形後</small><p><strong>Xcode</strong> で <strong>SwiftUI</strong> のプロジェクトを開きます。</p>
-      </div>
-    </div>
+    <div class="window"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/site/window/dawn-dark-ja.webp"><img loading="lazy" src="../assets/site/window/dawn-ja.webp" width="1600" height="1067" alt="清語のホーム：左に珠、右に四つのキー"></picture></div>
   </section>
-  <section id="screenshots">
-    <p class="eyebrow">すべてのページ</p>
-    <h2>一行に一つ。</h2>
-    <p>左に名前、右にスイッチ。あまり使わない項目はたたんであります。</p>
-    <div class="cards pages">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/shortcuts-dark-ja.webp"><img loading="lazy" src="../assets/pages/shortcuts-ja.webp" width="1600" height="1067" alt="キーと翻訳"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/learning-dark-ja.webp"><img loading="lazy" src="../assets/pages/learning-ja.webp" width="1600" height="1067" alt="学習・予測と辞書"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/theme-dark-ja.webp"><img loading="lazy" src="../assets/pages/theme-ja.webp" width="1600" height="1067" alt="テーマ"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/history-dark-ja.webp"><img loading="lazy" src="../assets/pages/history-ja.webp" width="1600" height="1067" alt="履歴"></picture>
+
+  <section id="local">
+    <h2>声は、あなたのパソコンの中に。</h2>
+    <p class="body">四つのモデルが手元のパソコンで動き、入れたあとはオフラインでも使えます。はじめの三つは小さなモデルなので、AI 整形との併用がおすすめです。クラウドのキーがあれば、八種類のオンライン認識にもつなげます。</p>
+    <dl class="rows engines">
+      <div><dt>SenseVoice</dt><dd>短い文がすばやく出ます。ふつうの CPU で動き、日本語にも対応。</dd></div>
+      <div><dt>Paraformer</dt><dd>メモリの使用が最も少なく、古いパソコンでも動きます。中国語向け。</dd></div>
+      <div><dt>X-ASR</dt><dd>中国語と英語が混ざる話し方に。話しながら文字が見えます。</dd></div>
+      <div><dt>Qwen3-ASR</dt><dd>多くの言語に対応し、日本語も使えます。TaroBird と同じサービスを共用できます。</dd></div>
+    </dl>
+    <div class="three">
+      <div><h3>クラウドは許可してから</h3><p>オンライン認識は、サービスごとに許可したときだけ使います。認識のリクエストに辞書は含めません。</p></div>
+      <div><h3>パスワード欄は見ません</h3><p>パスワード欄は読み取りません。プライバシー指定のアプリでは手元の認識だけを使い、履歴も残しません。</p></div>
+      <div><h3>話した言葉はなくなりません</h3><p>マイクの切断、スリープ、予期しない終了のあとも、録音は七日間やり直せます。</p></div>
     </div>
   </section>
-  <section class="pair" id="providers">
-    <div>
-      <p class="eyebrow">標準はローカル認識</p>
-      <h2>音声の処理先を選ぶ。</h2>
-      <p>日本語の音声入力には軽量な SenseVoice または Qwen3-ASR がおすすめです。TaroBird のサービスも利用できます。中国語と英語なら X-ASR で入力中の文章を確認できます。お持ちの API キーでクラウド認識を利用したり、端末内で AI 整形を行ったりすることもできます。</p>
-      <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">ローカル設定 ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/docs/PROVIDERS.md">オンライン設定 ↗</a></div>
+
+  <section id="download">
+    <div class="rest">
+      <canvas class="pearl" aria-hidden="true"></canvas>
+      <div class="seat" aria-hidden="true"></div>
     </div>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/engines-dark-ja.webp"><img loading="lazy" src="../assets/pages/engines-ja.webp" width="1600" height="1067" alt="「認識と文章整形」のページ。SenseVoice、Paraformer、X-ASR、Qwen3-ASR が並ぶ"></picture>
-  </section>
-  <section id="install">
-    <p class="eyebrow">使い方</p>
-    <h2>3 ステップで音声入力。</h2>
-    <ol>
-      <li><h3><a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">清語をダウンロード ↓</a></h3>Mac は DMG を開いて「アプリケーション」にドラッグ、Windows は <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">インストーラー</a> を実行します。旧版は先に終了してください。</li>
-      <li><h3>認識エンジンを選ぶ</h3>Qwen、SenseVoice、Paraformer、X-ASR またはオンライン認識を選びます。ローカル設定用の手順は初期画面でコピーできます。モデルと API キーは付属していません。例文だけで整形を試すこともできます。</li>
-      <li><h3>ショートカットを押す</h3>マイクの使用を許可します。Mac で直接入力するにはアクセシビリティの許可も必要です。Mac では Option + スペース、Windows では Alt + スペースで録音を開始・終了します。</li>
+    <h2>さっそく、ひと言。</h2>
+    <div class="get">
+      <div><a class="key mac" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-arm64.dmg">Mac 版をダウンロード</a><p>macOS 14 以降、Apple シリコン。署名と公証済み。</p></div>
+      <div><a class="key win" href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64-setup.exe">Windows 版をダウンロード</a><p>Windows 10 / 11、x64。署名はまだありません。</p></div>
+    </div>
+    <p class="also">v0.11.3 <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/QingYu-v0.11.3-win-x64.zip">インストール不要版</a> <a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/SHA256SUMS.txt">チェックサム</a> <a href="https://github.com/cloveric/tarovoice/releases/tag/v0.11.3">リリースノート</a></p>
+    <ol class="three">
+      <li><h3>入れて、許可する</h3><p>マイクをオンに。Mac では、ほかのアプリに書き込むためのアクセシビリティ権限も必要です。</p></li>
+      <li><h3>認識エンジンを選ぶ</h3><p>モデルは同梱していません。「AI 用手順をコピー」を押してパソコン上の AI に任せるか、<a href="https://github.com/cloveric/tarovoice/blob/main/docs/LOCAL_ASR.md">手順書</a>（中国語）に沿って入れます。</p></li>
+      <li><h3>話す</h3><p>どの入力欄でも <kbd><i class="on-mac">⌥</i><i class="on-win">Alt</i></kbd> <kbd>Space</kbd> を押して話し、もう一度押すだけ。押している間だけ話す設定にもできます。</p></li>
     </ol>
-    <a href="https://github.com/cloveric/tarovoice/releases/latest">リリースノートとチェックサム ↗</a>
   </section>
-  <section id="status">
-    <h2>ソースコードとテストを公開。</h2>
-    <p>Mac 版は SwiftUI と AppKit（サードパーティ製 Swift パッケージ不使用）、Windows 版は純 Rust + egui で構築されています。v0.11.3 は Swift テスト、Python 30 件、Windows 版の Rust テスト一式（共通 AI 品質ケース 173 件を含む）のテストに合格しました。自動テストではクラウド API をオフラインで模擬し、回帰テストには合成音声を使用しています。</p>
-    <div class="actions"><a href="https://github.com/cloveric/tarovoice/blob/main/docs/DEVELOPMENT.md">ビルドとテスト ↗</a><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">プライバシーとセキュリティ ↗</a></div>
+
+  <section id="faq">
+    <h2>よくある質問</h2>
+    <div>
+      <details><summary>料金はかかりますか？</summary><p>清語はオープンソース（Apache 2.0）で、ダウンロードしてすぐ使えます。オンラインの認識や整形をつなぐ場合の料金は、そのサービスに支払います。</p></details>
+      <details><summary>オフラインで使えますか？</summary><p>使えます。手元の認識エンジンを選んでください。AI 整形も Ollama、LM Studio、llama.cpp、MLX で手元だけで動かせます。</p></details>
+      <details><summary>勝手に送信されませんか？</summary><p>されません。文字を書くだけで、Return キーは押しません。送るかどうかはあなたが決めます。</p></details>
+      <details><summary>古いパソコンでも動きますか？</summary><p>Paraformer なら、読み込み後のメモリは約 0.3 GB です（中国語向け）。Mac 版には Apple シリコンが必要です。</p></details>
+      <details><summary>Windows に「不明な発行元」と出ます。</summary><p>Windows 版にはまだコード署名がないためです。必ず GitHub のリリースページから入手し、気になる場合は<a href="https://github.com/cloveric/tarovoice/releases/download/v0.11.3/SHA256SUMS.txt">チェックサム</a>で確認してください。</p></details>
+    </div>
   </section>
 </main>
-<footer class="wrap">
-  <span>QingYu · TaroVoice &nbsp; / &nbsp; <a href="https://github.com/cloveric/tarovoice/blob/main/LICENSE">Apache 2.0</a></span>
-  <span><a href="https://linux.do/">LINUX DO</a> コミュニティの皆さまに感謝します</span>
+
+<footer>
+  <p><a href="https://cloveric.github.io/tarobird-site/ja/">TaroBird シリーズ</a> <a href="https://github.com/cloveric/tarovoice/blob/main/LICENSE">Apache 2.0</a></p>
+  <p><a href="https://github.com/cloveric/tarovoice/blob/main/SECURITY.md">プライバシーとセキュリティ</a> <a href="https://github.com/cloveric/tarovoice/blob/main/CHANGELOG.md">更新履歴</a> <a href="https://github.com/cloveric/tarovoice/issues">問題を報告</a></p>
+  <p><a href="https://linux.do/">LINUX DO</a> コミュニティに感謝します</p>
 </footer>
-<script>
-  const buttons = document.querySelectorAll('.examples button');
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      for (const item of buttons) {
-        item.setAttribute('aria-pressed', String(item === button));
-        document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
-      }
-    });
-  }
-</script>
 </body>
 </html>
