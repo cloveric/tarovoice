@@ -49,6 +49,8 @@ macOS 可从[发布页](https://github.com/cloveric/tarovoice/releases/latest)�
 
 桌面应用会加载内置常用词表（common-words.txt），两端 CLI 默认省略这份词表。复核同音纠错时，请在桌面应用中验证，并在评测记录里注明是否加载了词表。
 
+桌面端的「参考当前窗口」只在实时听写时启动。两个 CLI 不读取前台窗口，也不会隐式读取管道或终端历史。在项目根目录运行 `swift test --filter WindowContext`，或在 `windows/` 运行 `cargo test --workspace --locked window_context`，可用同一组 [合成用例](../eval/window_context_cases.json) 复核匹配、干扰和撤销。原生输入框的可读性与按键延迟需要另外实测。
+
 `--data-dir` 用于切换设置和词库目录。Windows CLI 仍可调用系统凭据。手写配置时请注意，`rewritePresetID` 大小写敏感。启用 AI 润色但拼错字段名时，程序可能回退到默认的在线服务。离线试用可以指定一个全新空目录，保留默认关闭的 AI 润色和音频上传设置。
 
 ```bash
