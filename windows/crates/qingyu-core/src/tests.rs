@@ -812,6 +812,24 @@ fn test_formatter_self_correction_and_associations() {
         ChineseFormatter::resolve_self_corrections("我们今天把原型跑通。不对，是先用测一下延迟"),
         "我们今天先用测一下延迟"
     );
+    // A correction that names its own day must not inherit the day it just took back.
+    assert_eq!(
+        ChineseFormatter::resolve_self_corrections("我明天去公司，不对，是后天去公司。"),
+        "我后天去公司。"
+    );
+    assert_eq!(
+        ChineseFormatter::resolve_self_corrections("我们今天开会。不对，是明天开会。"),
+        "我们明天开会。"
+    );
+    // A correction that names its own time of day keeps the day, not the old half of it.
+    assert_eq!(
+        ChineseFormatter::resolve_self_corrections("我明天上午十点开会，不对，是下午三点开始。"),
+        "我明天下午三点开始。"
+    );
+    assert_eq!(
+        ChineseFormatter::resolve_self_corrections("我今天下午开会，不对，是上午十点。"),
+        "我今天上午十点。"
+    );
 
     // Partial association continuation & trailing whitespace preservation.
     let rules = vec![

@@ -1150,12 +1150,27 @@ public enum ChineseFormatter {
     private static func extractLeadingSubjectPrefix(from oldClause: String, newClause: String) -> String {
         let subjects = ["我们", "你们", "他们", "大家", "这边", "我", "你", "他"]
         let times = ["今天下午", "今天上午", "今天", "明天下午", "明天上午", "明天", "现在", "待会", "稍后"]
+        // Day-level words a correction can move to. A new clause that names its own day must not
+        // inherit the one the speaker just took back ("我明天去公司，不对，是后天去公司").
+        let dayWords = ["大后天", "大前天", "今天", "明天", "后天", "昨天", "前天", "今晚", "明晚", "今早", "明早", "这周", "本周", "下周", "上周", "周末", "下个月", "这个月", "上个月", "今年", "明年", "去年"]
+        let parts = ["上午", "中午", "下午", "晚上", "早上", "凌晨", "夜里"]
         guard !subjects.contains(where: { newClause.hasPrefix($0) }) else { return "" }
+
+        // The new clause names its own day: only the speaker survives from the old one.
+        if dayWords.contains(where: { newClause.contains($0) }) {
+            return subjects.first(where: { oldClause.hasPrefix($0) }) ?? ""
+        }
+        // The new clause names its own time of day ("下午三点"): keep the day, not the old half of it.
+        let newPart = parts.contains(where: { newClause.hasPrefix($0) })
 
         for subj in subjects where oldClause.hasPrefix(subj) {
             let rest = String(oldClause.dropFirst(subj.count))
-            for t in times where rest.hasPrefix(t) {
-                if !newClause.hasPrefix(t) { return subj + t }
+            if let t = times.first(where: { rest.hasPrefix($0) }) {
+                var keep = t
+                if newPart, let p = parts.first(where: { t.hasSuffix($0) }) {
+                    keep = String(t.dropLast(p.count))
+                }
+                return newClause.hasPrefix(keep) ? subj : subj + keep
             }
             if newClause.first.map({ "先用改把去写发看做再换".contains($0) }) == true {
                 return subj

@@ -2347,28 +2347,57 @@ fn collect_self_correction_edits(text: &str) -> Vec<TextEditItem> {
         .collect()
 }
 
+/// Day-level words a correction can move to. A new clause that names its own day must not
+/// inherit the one the speaker just took back ("我明天去公司，不对，是后天去公司").
+const DAY_WORDS: &[&str] = &[
+    "大后天", "大前天", "今天", "明天", "后天", "昨天", "前天", "今晚", "明晚", "今早", "明早",
+    "这周", "本周", "下周", "上周", "周末", "下个月", "这个月", "上个月", "今年", "明年", "去年",
+];
+
+fn names_its_own_day(text: &str) -> bool {
+    DAY_WORDS.iter().any(|w| text.contains(w))
+}
+
 fn extract_leading_subject_prefix(old_clause: &str, new_clause: &str) -> String {
     const SUBJECTS: &[&str] = &["我们", "你们", "他们", "大家", "这边", "我", "你", "他"];
     const TIMES: &[&str] = &[
         "今天下午", "今天上午", "今天", "明天下午", "明天上午", "明天", "现在", "待会", "稍后",
     ];
+    const PARTS: &[&str] = &["上午", "中午", "下午", "晚上", "早上", "凌晨", "夜里"];
     if SUBJECTS.iter().any(|s| new_clause.starts_with(s)) {
         return String::new();
     }
+    // The new clause names its own day: only the speaker survives from the old one.
+    if names_its_own_day(new_clause) {
+        return SUBJECTS
+            .iter()
+            .find(|s| old_clause.starts_with(**s))
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+    }
+    // The new clause names its own time of day ("下午三点"): keep the day, not the old half of it.
+    let new_part = PARTS.iter().any(|p| new_clause.starts_with(p));
     for &subj in SUBJECTS {
-        if let Some(rest) = old_clause.strip_prefix(subj) {
-            for &t in TIMES {
-                if rest.starts_with(t) && !new_clause.starts_with(t) {
-                    return format!("{subj}{t}");
-                }
+        let Some(rest) = old_clause.strip_prefix(subj) else {
+            continue;
+        };
+        if let Some(t) = TIMES.iter().find(|t| rest.starts_with(*t)) {
+            let keep = if new_part {
+                PARTS.iter().find_map(|p| t.strip_suffix(p)).unwrap_or(t)
+            } else {
+                t
+            };
+            if !new_clause.starts_with(keep) {
+                return format!("{subj}{keep}");
             }
-            if new_clause
-                .chars()
-                .next()
-                .is_some_and(|c| "先用改把去写发看做再换".contains(c))
-            {
-                return subj.to_string();
-            }
+            return subj.to_string();
+        }
+        if new_clause
+            .chars()
+            .next()
+            .is_some_and(|c| "先用改把去写发看做再换".contains(c))
+        {
+            return subj.to_string();
         }
     }
     String::new()

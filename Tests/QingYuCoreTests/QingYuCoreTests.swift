@@ -60,6 +60,19 @@ final class QingYuCoreTests: XCTestCase {
         XCTAssertFalse(appliedText.contains("不对"))
     }
 
+    func testSelfCorrectionDoesNotKeepTheRetractedDayOrTimeOfDay() {
+        // The new clause names its own day: only the speaker survives from the old clause.
+        XCTAssertEqual(ChineseFormatter.resolveSelfCorrections("我明天去公司，不对，是后天去公司。"), "我后天去公司。")
+        XCTAssertEqual(ChineseFormatter.resolveSelfCorrections("我们今天开会。不对，是明天开会。"), "我们明天开会。")
+
+        // The new clause names its own time of day: the day survives, the retracted half does not.
+        XCTAssertEqual(ChineseFormatter.resolveSelfCorrections("我明天上午十点开会，不对，是下午三点开始。"), "我明天下午三点开始。")
+        XCTAssertEqual(ChineseFormatter.resolveSelfCorrections("我今天下午开会，不对，是上午十点。"), "我今天上午十点。")
+
+        // Without a time in the new clause the old subject and day are still kept.
+        XCTAssertEqual(ChineseFormatter.resolveSelfCorrections("我们今天把原型跑通。不对，是先用测一下延迟"), "我们今天先用测一下延迟")
+    }
+
     func testShortNumericTimeSelfCorrectionSuggestion() {
         let store = LexiconStore(dataDirectory: tempDir)
         let raw = "明天两点开会，不对，是三点。"
