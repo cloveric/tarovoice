@@ -814,11 +814,13 @@ pub struct AppState {
 
     // Modes & Privacy
     pub new_private_app_draft: String,
+    pub new_terminal_app_draft: String,
 
     // Engines & Credentials (drafts stay strictly in RAM)
     pub engines_ui: EnginesUiState,
     pub modes_example_open: bool,
     pub private_apps_open: bool,
+    pub terminal_apps_open: bool,
     /// The record whose original text is shown.
     pub history_open: Option<Uuid>,
     pub engine_primary_draft: String,
@@ -1063,9 +1065,11 @@ impl AppState {
             assoc_new_category: String::new(),
             assoc_editing_id: None,
             new_private_app_draft: String::new(),
+            new_terminal_app_draft: String::new(),
             engines_ui: EnginesUiState::default(),
             modes_example_open: false,
             private_apps_open: false,
+            terminal_apps_open: false,
             history_open: None,
             engine_primary_draft: String::new(),
             engine_secondary_draft: String::new(),
@@ -3607,7 +3611,13 @@ impl AppState {
             self.commit_to_clipboard(&session, text, raw_text, style, note);
             return;
         }
-        let outcome = TextInjector::paste_text(&text, target_snap.as_ref(), self.settings.restore_clipboard, self.settings.terminal_paste);
+        let outcome = TextInjector::paste_text(
+            &text,
+            target_snap.as_ref(),
+            self.settings.restore_clipboard,
+            self.settings.terminal_paste,
+            &self.settings.terminal_process_names,
+        );
         self.apply_injection_outcome(session, text, raw_text, style, outcome);
     }
 
@@ -3846,7 +3856,13 @@ impl AppState {
                     session.is_private_app = true;
                 }
                 activate_and_wait_for_target(prompt.actual.hwnd);
-                let outcome = TextInjector::paste_text(&prompt.text, Some(&prompt.actual), self.settings.restore_clipboard, self.settings.terminal_paste);
+                let outcome = TextInjector::paste_text(
+                    &prompt.text,
+                    Some(&prompt.actual),
+                    self.settings.restore_clipboard,
+                    self.settings.terminal_paste,
+                    &self.settings.terminal_process_names,
+                );
                 if matches!(outcome, InjectionOutcome::FocusMismatch) {
                     // Never rewrite the focus-mismatch target to our own HUD if reactivation failed.
                     let fallback = if self.copy_text(&prompt.text) {
@@ -3861,7 +3877,13 @@ impl AppState {
             }
             FocusMismatchResolution::ReturnToExpected => {
                 activate_and_wait_for_target(prompt.expected.hwnd);
-                let outcome = TextInjector::paste_text(&prompt.text, Some(&prompt.expected), self.settings.restore_clipboard, self.settings.terminal_paste);
+                let outcome = TextInjector::paste_text(
+                    &prompt.text,
+                    Some(&prompt.expected),
+                    self.settings.restore_clipboard,
+                    self.settings.terminal_paste,
+                    &self.settings.terminal_process_names,
+                );
                 if matches!(outcome, InjectionOutcome::FocusMismatch) {
                     let fallback = if self.copy_text(&prompt.text) {
                         InjectionOutcome::CopiedOnly(ui_text("文本已保存到剪贴板，请按 ⌘V 粘贴。"))
@@ -4011,6 +4033,7 @@ impl AppState {
                         Some(target),
                         self.settings.restore_clipboard,
                         self.settings.terminal_paste,
+                        &self.settings.terminal_process_names,
                     );
                     if matches!(outcome, InjectionOutcome::PasteRequested { .. }) {
                         if last.may_observe_replacement {

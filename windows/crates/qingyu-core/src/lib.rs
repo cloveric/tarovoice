@@ -23,6 +23,7 @@ mod sound_alike;
 mod spelling_context;
 pub use spelling_context::SpellingContext;
 pub mod store;
+mod terminal_processes;
 pub mod update_check;
 mod word_judge;
 pub mod word_pack;
@@ -54,6 +55,7 @@ pub use local_install::{
     MODEL_DOWNLOAD_URL, PARAFORMER_MODEL_URL, paraformer_setup_prompt, tiny_asr_setup_prompt,
     TINY_ASR_MODEL_URL, XASR_MODEL_URL, xasr_setup_prompt,
 };
+pub use terminal_processes::{default_terminal_processes, is_terminal_process_name, normalize_terminal_process_entry};
 pub use models::{
     default_private_apps, has_query_or_userinfo, is_bundle_identifier, normalize_private_app_entry,
     private_app_display_order, redact_secrets, ASREngineMode, ASRError,

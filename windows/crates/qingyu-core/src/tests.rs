@@ -3101,6 +3101,33 @@ fn settings_from_a_mac_still_protect_windows_password_managers() {
 }
 
 #[test]
+fn terminal_process_list_is_configurable_and_defaults_include_emacs() {
+    assert_eq!(normalize_terminal_process_entry("emacs-29.4").as_deref(), Some("emacs-29.4.exe"));
+    assert_eq!(normalize_terminal_process_entry(r#" "C:\Tools\Extra" "#).as_deref(), Some("Extra.exe"));
+    assert_eq!(normalize_terminal_process_entry("EMACS.EXE").as_deref(), Some("EMACS.EXE"));
+    assert_eq!(normalize_terminal_process_entry("   "), None);
+
+    let mut settings = AppSettings::default();
+    assert!(settings.is_terminal_process("runemacs.exe"));
+    assert!(settings.is_terminal_process("EMACS.EXE"));
+    assert!(!settings.is_terminal_process("https://example.com/cmd.exe"));
+    assert!(!settings.is_terminal_process("foo\\emacs.exe"));
+    settings.terminal_process_names.push("myterm.exe".into());
+    settings.terminal_process_names.push("emacs-29.4".into());
+    let json = serde_json::to_value(&settings).unwrap();
+    assert!(json.get("terminalProcessNames").is_some());
+    let decoded: AppSettings = serde_json::from_value(json).unwrap();
+    assert!(decoded.is_terminal_process("MyTerm.exe"));
+    assert!(decoded.is_terminal_process("emacs-29.4.exe"));
+    assert!(decoded.is_terminal_process("emacs.exe"));
+    let emptied: AppSettings = serde_json::from_value(json!({"terminalProcessNames": []})).unwrap();
+    assert!(emptied.terminal_process_names.is_empty());
+    assert!(!emptied.is_terminal_process("emacs.exe"));
+    let legacy: AppSettings = serde_json::from_value(json!({})).unwrap();
+    assert!(legacy.is_terminal_process("runemacs.exe"));
+}
+
+#[test]
 fn chosen_homophones_are_learned_unless_turned_off_since() {
     let load = |value: serde_json::Value| serde_json::from_value::<AppSettings>(value).unwrap();
     assert!(AppSettings::default().learn_chosen_homophones);

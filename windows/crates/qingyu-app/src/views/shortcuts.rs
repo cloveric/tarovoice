@@ -1,14 +1,18 @@
 use egui::{pos2, vec2, Align, Align2, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense, Ui, Vec2};
-use qingyu_core::{ui_text, ui_text_fmt, AppSettings, CustomHotkey, DictationAction, HotkeyPreset, TerminalPaste};
+use qingyu_core::{
+    default_terminal_processes, normalize_terminal_process_entry, ui_text, ui_text_fmt, AppSettings, CustomHotkey,
+    DictationAction, HotkeyPreset, TerminalPaste,
+};
 
 use crate::hud::action_icon;
 use crate::icons::{draw_icon, paint_icon, Icon};
 use crate::state::AppState;
 use crate::theme::{Theme, TypeScale};
 use crate::widgets::{
-    centered_row, choice_menu, elided_line, icon_button, key_menu, line_row, lit_key_menu, menu_width, page_title_bar, part_title, primary_button, row_divider,
-    secondary_button, secondary_button_width, section_card, segmented_control, segmented_width, segments_row, set_button_row_height,
-    switch_row, text_width, MenuItem, MENU_H, PAGE_MARGIN, ROW_INSET,
+    centered_row, choice_menu, elided_line, fold_body, fold_row, icon_button, key_menu, line_row, lit_key_menu, menu_width, page_title_bar, part_title,
+    primary_button, removable_chip, row_divider, secondary_button, secondary_button_width, section_card, segmented_control,
+    segmented_width, segments_row, set_button_row_height, styled_button, styled_text_edit, switch_row, text_width, ButtonStyle, MenuItem, MENU_H,
+    PAGE_MARGIN, ROW_INSET,
 };
 
 /// How to use the dictation key.
@@ -560,4 +564,52 @@ fn insertion_rows(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
     if changed {
         state.persist_settings();
     }
+    row_divider(ui, theme);
+    terminal_apps(ui, theme, state);
+}
+
+/// Executables that receive the terminal paste shortcut, following the private-app list pattern.
+fn terminal_apps(ui: &mut Ui, theme: &Theme, state: &mut AppState) {
+    let open = state.terminal_apps_open;
+    let count = state.settings.terminal_process_names.len();
+    if fold_row(ui, theme, Icon::Terminal, &ui_text("适用应用"), Some(count), &ui_text("点进程名右侧的 × 移除"), open) {
+        state.terminal_apps_open = !open;
+    }
+    if !open {
+        return;
+    }
+    fold_body(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 10.0;
+        let mut removed = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 7.0);
+            for (i, app) in state.settings.terminal_process_names.iter().enumerate() {
+                if removable_chip(ui, theme, Icon::Terminal, app, false) {
+                    removed = Some(i);
+                }
+            }
+        });
+        if let Some(i) = removed {
+            state.settings.terminal_process_names.remove(i);
+            state.persist_settings();
+        }
+        ui.horizontal(|ui| {
+            let field = styled_text_edit(ui, theme, &mut state.new_terminal_app_draft, &ui_text("添加进程名（如 emacs.exe）"), false, 260.0, None);
+            let can_add = !state.new_terminal_app_draft.trim().is_empty();
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && can_add;
+            if styled_button(ui, theme, &ui_text("添加"), None, None, ButtonStyle::secondary(theme), can_add).clicked() || entered {
+                if let Some(next) = normalize_terminal_process_entry(&state.new_terminal_app_draft) {
+                    if !state.settings.is_terminal_process(&next) {
+                        state.settings.terminal_process_names.push(next);
+                        state.persist_settings();
+                    }
+                }
+                state.new_terminal_app_draft.clear();
+            }
+            if styled_button(ui, theme, &ui_text("恢复默认"), None, None, ButtonStyle::ghost(theme), true).clicked() {
+                state.settings.terminal_process_names = default_terminal_processes();
+                state.persist_settings();
+            }
+        });
+    });
 }

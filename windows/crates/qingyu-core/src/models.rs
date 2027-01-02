@@ -12,6 +12,7 @@ use crate::diff::{DiffSegment, TextDiff};
 use crate::focus_guard::FocusTarget;
 use crate::i18n::{ui_text, ui_text_fmt, InterfaceLanguage};
 use crate::pinyin::PinyinHelper;
+use crate::terminal_processes::default_terminal_processes;
 use crate::dictation_action::{DictationAction, DictationShortcut, TranslationLanguage};
 
 /// ISO-8601 UTC serde matching Swift's `JSONEncoder.DateEncodingStrategy.iso8601`
@@ -2040,6 +2041,9 @@ pub struct AppSettings {
     #[serde(default)]
     pub show_paste_notice: bool,
     pub terminal_paste: TerminalPaste,
+    /// Executables that receive the terminal paste shortcut instead of Ctrl+V. Editable in settings.
+    #[serde(default)]
+    pub terminal_process_names: Vec<String>,
     pub guard_focus_change: bool,
 
     pub hotkey_mode: HotkeyTriggerMode,
@@ -2125,6 +2129,7 @@ impl Default for AppSettings {
             restore_clipboard: true,
             show_paste_notice: false,
             terminal_paste: TerminalPaste::default(),
+            terminal_process_names: default_terminal_processes(),
             guard_focus_change: true,
 
             hotkey_mode: HotkeyTriggerMode::Toggle,
@@ -2415,6 +2420,10 @@ impl AppSettings {
                 self.allow_external_audio_upload = false;
             }
         }
+    }
+
+    pub fn is_terminal_process(&self, executable: &str) -> bool {
+        crate::terminal_processes::is_terminal_process_name(executable, &self.terminal_process_names)
     }
 
     pub fn is_private_app(&self, bundle_id: &str) -> bool {
@@ -2732,6 +2741,9 @@ impl<'de> Deserialize<'de> for AppSettings {
         }
         if let Some(x) = decode_field(obj, "terminalPaste") {
             s.terminal_paste = x;
+        }
+        if let Some(x) = decode_field(obj, "terminalProcessNames") {
+            s.terminal_process_names = x;
         }
         if let Some(x) = decode_field(obj, "guardFocusChange") {
             s.guard_focus_change = x;

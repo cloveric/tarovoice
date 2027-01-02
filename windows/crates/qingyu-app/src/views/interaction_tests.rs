@@ -519,6 +519,52 @@ fn right_ctrl_and_terminal_paste_are_independent_settings() {
 }
 
 #[test]
+fn terminal_process_list_is_user_editable() {
+    let mut page = Page::open(AppTab::Shortcuts);
+    assert!(page.stored().terminal_process_names.iter().any(|p| p == "emacs.exe"));
+    page.screen.y = 2400.0;
+    // Two chips keep the row of buttons below them on screen.
+    page.state.settings.terminal_process_names = vec!["emacs.exe".into(), "cmd.exe".into()];
+    page.frame(vec![]);
+    assert!(!page.shows("添加进程名（如 emacs.exe）"));
+    page.click("适用应用");
+    assert!(page.shows("添加进程名（如 emacs.exe）"));
+
+    // Hand-edited duplicates must not clash on widget IDs; `frame` fails on egui's warning.
+    page.state.settings.terminal_process_names.push("emacs.exe".into());
+    page.frame(vec![]);
+    page.state.settings.terminal_process_names.pop();
+    page.frame(vec![]);
+
+    page.state.new_terminal_app_draft = "emacs-29.4".into();
+    page.frame(vec![]);
+    page.click("添加");
+    assert!(page.stored().terminal_process_names.iter().any(|p| p.eq_ignore_ascii_case("emacs-29.4.exe")));
+    let count = page.stored().terminal_process_names.len();
+
+    // The same entry in another case is not added again.
+    page.state.new_terminal_app_draft = "EMACS-29.4.EXE".into();
+    page.frame(vec![]);
+    page.click("添加");
+    assert_eq!(page.stored().terminal_process_names.len(), count);
+
+    // The × on a chip drops only that entry.
+    let close = page.rect("emacs-29.4.exe").right_center() + vec2(12.0, 0.0);
+    page.click_at(close);
+    assert!(!page.stored().terminal_process_names.iter().any(|p| p.eq_ignore_ascii_case("emacs-29.4.exe")));
+
+    page.state.new_terminal_app_draft = "MyTerm".into();
+    page.frame(vec![]);
+    page.click("添加");
+    assert!(page.stored().terminal_process_names.iter().any(|p| p.eq_ignore_ascii_case("myterm.exe")));
+
+    page.click("恢复默认");
+    let reset = page.stored().terminal_process_names;
+    assert!(!reset.iter().any(|p| p.eq_ignore_ascii_case("myterm.exe")));
+    assert!(reset.iter().any(|p| p == "emacs.exe"));
+}
+
+#[test]
 fn local_switch_persists_and_never_enables_uploads() {
     use qingyu_core::LocalQwenASRClient;
     let mut page = Page::open(AppTab::Engines);

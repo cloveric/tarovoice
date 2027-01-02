@@ -332,10 +332,10 @@ pub fn removable_chip(ui: &mut Ui, theme: &Theme, icon: Icon, label: &str, muted
     let height = (galley.size().y + 9.0).max(26.0).round();
     let width = (PAD_L + ICON + ICON_GAP + galley.size().x + 2.0 + CLOSE).ceil();
 
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let close_rect = Rect::from_min_max(pos2(rect.right() - CLOSE, rect.top()), rect.max);
     let close = ui
-        .interact(close_rect, ui.id().with(("chip_remove", label)), Sense::click())
+        .interact(close_rect, resp.id.with("chip_remove"), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
